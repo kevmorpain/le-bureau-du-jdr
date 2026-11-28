@@ -89,7 +89,7 @@
                 Préférences de cette fiche
               </p>
               <UFormField
-                v-for="key in PREFERENCE_KEYS"
+                v-for="key in SWITCH_PREFERENCE_KEYS"
                 :key
                 :label="PREFERENCES[key].label"
                 :description="PREFERENCES[key].description"
@@ -169,7 +169,7 @@
 </template>
 
 <script lang="ts" setup>
-import { PREFERENCES, PREFERENCE_KEYS, type PreferenceKey } from '~~/shared/rules/preferences'
+import { PREFERENCES, SWITCH_PREFERENCE_KEYS, type SwitchPreferenceKey } from '~~/shared/rules/preferences'
 import { conditionLabels } from '~~/shared/utils/labels'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
@@ -206,16 +206,16 @@ const {
 type Choice = 'inherit' | 'on' | 'off'
 
 // Tri-état (D18) : « hérite » n'est pas « non ».
-const choiceOf = (key: PreferenceKey): Choice => {
+const choiceOf = (key: SwitchPreferenceKey): Choice => {
   const own = ownPreferences.value?.[key]
   return own === undefined ? 'inherit' : own ? 'on' : 'off'
 }
-const choicesFor = (key: PreferenceKey) => [
+const choicesFor = (key: SwitchPreferenceKey) => [
   { label: `Défaut du compte (${(accountPreferences.value?.[key] ?? PREFERENCES[key].default) ? 'oui' : 'non'})`, value: 'inherit' },
   { label: 'Oui', value: 'on' },
   { label: 'Non', value: 'off' },
 ]
-const choose = (key: PreferenceKey, choice: Choice) => setPreference(key, choice === 'inherit' ? null : choice === 'on')
+const choose = (key: SwitchPreferenceKey, choice: Choice) => setPreference(key, choice === 'inherit' ? null : choice === 'on')
 
 const confirmingLongRest = ref(false)
 // Conditions : l'épuisement ne baisse « qu'à condition que la créature ait aussi mangé et bu ».

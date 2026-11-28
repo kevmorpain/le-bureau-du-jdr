@@ -16,7 +16,7 @@
       {{ $t(`sheet.settings.account.errors.${error}`) }}
     </p>
     <div
-      v-for="key in PREFERENCE_KEYS"
+      v-for="key in SWITCH_PREFERENCE_KEYS"
       :key="key"
       class="setting"
     >
@@ -34,6 +34,22 @@
         {{ PREFERENCES[key].description }}
       </p>
     </div>
+    <div class="setting">
+      <p class="setting__label">
+        {{ $t('sheet.settings.theme') }}
+      </p>
+      <DsThemePicker
+        v-if="isLoaded"
+        class="setting__wide"
+        :model-value="resolved.theme"
+        :options="themeOptions"
+        :label="$t('sheet.settings.theme')"
+        @update:model-value="theme => theme && save('theme', theme)"
+      />
+      <p class="setting__help">
+        {{ $t('sheet.settings.theme_help') }}
+      </p>
+    </div>
 
     <template #footer="{ close }">
       <DsButton
@@ -45,7 +61,7 @@
 </template>
 
 <script lang="ts" setup>
-import { PREFERENCES, PREFERENCE_KEYS, type Preferences } from '~~/shared/rules/preferences'
+import { PREFERENCES, SHEET_THEMES, SWITCH_PREFERENCE_KEYS, type Preferences } from '~~/shared/rules/preferences'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
 const open = defineModel<boolean>('open', { default: false })
@@ -67,6 +83,10 @@ const yesNoOptions = computed(() => [
   { value: 'on' as const, label: t('sheet.settings.yes') },
   { value: 'off' as const, label: t('sheet.settings.no') },
 ])
+
+const themeOptions = computed(() =>
+  SHEET_THEMES.map(theme => ({ value: theme, theme, label: t(`sheet.settings.themes.${theme}`) })),
+)
 </script>
 
 <style scoped>
@@ -92,6 +112,8 @@ const yesNoOptions = computed(() => [
   font-size: 14px;
   font-weight: 700;
 }
+
+.setting__wide { grid-column: 1 / -1; }
 
 .setting__help {
   grid-column: 1 / -1;

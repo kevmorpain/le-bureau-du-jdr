@@ -1,4 +1,4 @@
-import { resolvePreferences, type PreferenceKey, type Preferences } from '~~/shared/rules/preferences'
+import { resolvePreferences, type PreferenceKey, type Preferences, type PreferenceValue } from '~~/shared/rules/preferences'
 
 export const useCharacterPreferences = (characterSheet?: Ref<CharacterSheet>) => {
   const ownPreferences = computed<Preferences | null>(() => characterSheet?.value?.preferences ?? null)
@@ -8,7 +8,7 @@ export const useCharacterPreferences = (characterSheet?: Ref<CharacterSheet>) =>
   const preferences = computed(() => resolvePreferences(ownPreferences.value, accountPreferences.value))
 
   // `null` rend la main au compte. Mutation en place de la fiche (pas de réassignation de `.value`), comme `sheetTextField`.
-  const setPreference = (key: PreferenceKey, value: boolean | null) => {
+  const setPreference = <K extends PreferenceKey>(key: K, value: PreferenceValue<K> | null) => {
     const sheet = characterSheet?.value
     if (!sheet) return
     const { [key]: _replaced, ...others } = ownPreferences.value ?? {}

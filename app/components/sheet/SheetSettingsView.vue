@@ -40,6 +40,21 @@
             {{ $t('sheet.settings.design_help') }}
           </p>
         </div>
+        <div class="setting">
+          <p class="setting__label">
+            {{ $t('sheet.settings.theme') }}
+          </p>
+          <DsThemePicker
+            class="setting__wide"
+            :model-value="ownPreferences?.theme ?? 'inherit'"
+            :options="themeOptions"
+            :label="$t('sheet.settings.theme')"
+            @update:model-value="handleChooseTheme"
+          />
+          <p class="setting__help">
+            {{ $t('sheet.settings.theme_help') }} {{ $t('sheet.settings.theme_inherit_help') }}
+          </p>
+        </div>
       </DsBlock>
     </section>
 
@@ -49,7 +64,7 @@
           <dt>{{ $t('sheet.settings.ruleset') }}</dt>
           <dd>{{ $t(`sheet.settings.rulesets.${RULESET_YEARS[characterSheet.ruleset ?? '5']}`) }}</dd>
           <dt>{{ $t('sheet.settings.defaults') }}</dt>
-          <dd>{{ $t('sheet.settings.own_settings', ownRuleCount) }}</dd>
+          <dd>{{ $t('sheet.settings.own_settings', ownSettingCount) }}</dd>
         </dl>
         <DsLinkButton
           :label="$t('sheet.settings.account_defaults')"
@@ -94,7 +109,7 @@
 </template>
 
 <script lang="ts" setup>
-import { PREFERENCES, type PreferenceKey } from '~~/shared/rules/preferences'
+import { PREFERENCES, SHEET_THEMES, type PreferenceKey, type SheetTheme, type SwitchPreferenceKey } from '~~/shared/rules/preferences'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
@@ -111,16 +126,17 @@ const { ownPreferences, accountPreferences, setPreference, species, mainClass, m
 // A dotted ruleset ('5.5') cannot be an i18n key.
 const RULESET_YEARS = { 5: '2014', 5.5: '2024' } as const satisfies Record<Ruleset, string>
 
-// The design has its own row; the other preferences change how the game is played.
-const GAME_RULE_KEYS = ['diceRolls', 'ammunition', 'encumbrance'] as const satisfies PreferenceKey[]
+// The design has its own row; these preferences change how the game is played.
+const GAME_RULE_KEYS = ['diceRolls', 'ammunition', 'encumbrance'] as const satisfies SwitchPreferenceKey[]
+const COUNTED_KEYS: PreferenceKey[] = [...GAME_RULE_KEYS, 'theme']
 type Choice = 'inherit' | 'on' | 'off'
 
-const choiceOf = (key: PreferenceKey): Choice => {
+const choiceOf = (key: SwitchPreferenceKey): Choice => {
   const own = ownPreferences.value?.[key]
   return own === undefined ? 'inherit' : own ? 'on' : 'off'
 }
 
-const choicesFor = (key: PreferenceKey) => {
+const choicesFor = (key: SwitchPreferenceKey) => {
   const inherited = accountPreferences.value?.[key] ?? PREFERENCES[key].default
   return [
     { value: 'inherit' as const, label: t('sheet.settings.inherit', { value: inherited ? t('sheet.settings.yes_lower') : t('sheet.settings.no_lower') }) },
@@ -129,10 +145,23 @@ const choicesFor = (key: PreferenceKey) => {
   ]
 }
 
-const handleChoose = (key: PreferenceKey, choice: Choice) =>
+const handleChoose = (key: SwitchPreferenceKey, choice: Choice) =>
   setPreference(key, choice === 'inherit' ? null : choice === 'on')
 
-const ownRuleCount = computed(() => GAME_RULE_KEYS.filter(key => ownPreferences.value?.[key] !== undefined).length)
+const themeOptions = computed(() => {
+  const names = SHEET_THEMES.map(theme => ({ value: theme, theme, label: t(`sheet.settings.themes.${theme}`) }))
+  const inherited = accountPreferences.value?.theme ?? PREFERENCES.theme.default
+  return [
+    { value: 'inherit' as const, theme: inherited, label: t('sheet.settings.inherit', { value: t(`sheet.settings.themes.${inherited}`) }) },
+    ...names,
+  ]
+})
+
+const handleChooseTheme = (choice?: SheetTheme | 'inherit') => {
+  if (choice) setPreference('theme', choice === 'inherit' ? null : choice)
+}
+
+const ownSettingCount = computed(() => COUNTED_KEYS.filter(key => ownPreferences.value?.[key] !== undefined).length)
 
 const designOptions = computed(() => [
   { value: 'new' as const, label: t('sheet.settings.design_new') },
@@ -199,6 +228,8 @@ const handleDelete = async () => {
 }
 
 .setting :deep([role="radio"]) { white-space: nowrap; }
+
+.setting__wide { grid-column: 1 / -1; }
 
 .setting__help {
   grid-column: 1 / -1;

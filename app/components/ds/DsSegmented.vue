@@ -11,11 +11,11 @@
       type="button"
       role="radio"
       :aria-checked="option.value === model"
-      :tabindex="option.value === model || (model === undefined && index === 0) ? 0 : -1"
+      :tabindex="getTabindex(option.value, index)"
       class="segmented__option"
       :class="{ 'segmented__option--on': option.value === model }"
       @click="model = option.value"
-      @keydown="onKeydown($event, index)"
+      @keydown="handleKeydown($event, index)"
     >
       <slot
         name="option"
@@ -34,16 +34,11 @@ const { options, label } = defineProps<{ options: DsOption<T>[], label: string }
 const model = defineModel<T>()
 const buttons = useTemplateRef<HTMLButtonElement[]>('buttons')
 
-const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
-
-const onKeydown = (event: KeyboardEvent, index: number) => {
-  const step = STEP[event.key]
-  if (!step) return
-  event.preventDefault()
-  const next = (index + step + options.length) % options.length
-  model.value = options[next]!.value
-  buttons.value?.[next]?.focus()
-}
+const { getTabindex, handleKeydown } = useRadioKeyboard<T>({
+  values: () => options.map(option => option.value),
+  model,
+  buttons,
+})
 </script>
 
 <style scoped>

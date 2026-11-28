@@ -55,17 +55,56 @@
   --ds-cut-button: 12px;
 }
 
-/* Posé sur <html> et non sur la fiche : les fenêtres de Nuxt UI sont téléportées dans <body>. */
-:root[data-ds-theme='prune'] {
+/* Not limited to <html>: a theme preview sets the attribute on itself. Black repeats the defaults of @theme, to be
+   previewed from another theme. */
+[data-ds-theme='black'] {
+  --color-ds-bg: #0a0a0b;
+  --color-ds-panel: #141416;
+  --color-ds-panel-raised: #1d1d20;
+  --color-ds-line: #36363b;
+  --color-ds-ink: #efe9dd;
+  --color-ds-mute: #aaa69e;
+  --color-ds-faint: #6d6a70;
+}
+
+[data-ds-theme='plum'] {
   --color-ds-bg: #140c15;
   --color-ds-panel: #1e1420;
   --color-ds-panel-raised: #291c2c;
+  --color-ds-line: #47334a;
+  --color-ds-ink: #efe5d8;
+  --color-ds-mute: #b6a3b4;
+  --color-ds-faint: #7a667b;
 }
 
-:root[data-ds-theme='sapin'] {
+[data-ds-theme='fir'] {
   --color-ds-bg: #0b1512;
   --color-ds-panel: #12201b;
   --color-ds-panel-raised: #1a2c25;
+  --color-ds-line: #2c443a;
+  --color-ds-ink: #ece6d4;
+  --color-ds-mute: #a3b2a4;
+  --color-ds-faint: #6a8073;
+}
+
+[data-ds-theme='midnight'] {
+  --color-ds-bg: #090f1b;
+  --color-ds-panel: #101a2c;
+  --color-ds-panel-raised: #18253c;
+  --color-ds-line: #2d3f5f;
+  --color-ds-ink: #e9e7df;
+  --color-ds-mute: #a2aec2;
+  --color-ds-faint: #6b7c99;
+}
+
+[data-ds-theme='burgundy'] {
+  --color-ds-bg: #1b080b;
+  --color-ds-panel: #2a0e13;
+  --color-ds-panel-raised: #3b171d;
+  --color-ds-line: #633039;
+  --color-ds-ink: #f2e5d9;
+  --color-ds-mute: #c7a6a6;
+  --color-ds-faint: #916c70;
 }
 
 @layer components {

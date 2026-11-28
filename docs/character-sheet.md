@@ -54,7 +54,8 @@ Vues de gestion de la nouvelle fiche, en deux colonnes (contenu, côté) :
   (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. `SheetAddSpellWindow`
   filtre le catalogue par classe, école et niveau (`useSpellCatalogSearch`, partagé avec `AddSpellSlideover`) ; un
   sort ajouté pendant la visite se reprend au même endroit.
-- **Réglages** (`SheetSettingsView`) : préférences de jeu de la fiche (Compte / Oui / Non), design, défauts du compte
+- **Réglages** (`SheetSettingsView`) : préférences de jeu de la fiche (Compte / Oui / Non), design, thème de fond
+  (`DsThemePicker`, posé sur `<html>` par `nouvelle.vue` dès le rendu serveur), défauts du compte
   (`SheetAccountPreferencesWindow`, logique `useAccountPreferences` partagée avec `AccountPreferencesModal`) et
   suppression confirmée. `useSheetPersistence.deleteCharacter` annule la sauvegarde en attente avant
   `deleteCharacterSheet`, qui efface aussi l'état local du personnage (`forgetCharacterStorage`).
