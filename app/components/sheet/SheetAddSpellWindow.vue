@@ -33,7 +33,10 @@
       />
     </div>
 
-    <div class="catalog">
+    <div
+      class="catalog"
+      :class="{ 'catalog--preview': isPreviewShown }"
+    >
       <ul
         class="catalog__list"
         :aria-busy="pending || isClassListLoading"
@@ -55,7 +58,7 @@
           <button
             type="button"
             class="result__body"
-            @click="focusedId = spell.id"
+            @click="handleFocus(spell.id)"
           >
             <span class="result__name">
               <DsCostTag
@@ -89,6 +92,11 @@
         v-if="focusedSpell"
         class="preview"
       >
+        <DsLinkButton
+          :label="$t('sheet.add_spell.back')"
+          class="preview__back"
+          @click="isPreviewShown = false"
+        />
         <p class="ds-label">
           {{ levelLabel(focusedSpell.level) }} · {{ schoolOf(focusedSpell) }}
         </p>
@@ -185,6 +193,13 @@ const isOwned = (spellId: number) => ownedBefore.value.has(spellId)
 
 const focusedId = ref<number | null>(null)
 const focusedSpell = computed(() => filteredSpells.value.find(spell => spell.id === focusedId.value) ?? filteredSpells.value[0] ?? null)
+// Phone only: the list and the preview take turns, so the preview shows once a spell is tapped.
+const isPreviewShown = ref(false)
+
+const handleFocus = (spellId: number) => {
+  focusedId.value = spellId
+  isPreviewShown.value = true
+}
 
 const handleToggle = async (spell: CatalogSpell) => {
   if (isOwned(spell.id) || busyIds.value.includes(spell.id)) return
@@ -212,6 +227,7 @@ watch(open, (isOpen) => {
   addedIds.value = []
   hasError.value = false
   focusedId.value = null
+  isPreviewShown.value = false
   const casterClass = activeCasterClass.value?.className
   reset(casterClass && CASTER_CLASSES.includes(casterClass) ? [casterClass] : [])
 })
@@ -322,4 +338,36 @@ watch(open, (isOpen) => {
 .preview__status { margin-top: auto; }
 
 .footer__count { margin-right: auto; }
+
+.preview__back { display: none; }
+
+@media (max-width: 767px) {
+  .filters { grid-template-columns: minmax(0, 1fr); }
+
+  .filters :deep(.chips) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .filters :deep(.chip) { flex-shrink: 0; }
+
+  .catalog {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .catalog__list { max-height: none; }
+
+  .catalog .preview,
+  .catalog--preview .catalog__list { display: none; }
+
+  .catalog--preview .preview { display: flex; }
+
+  .preview__back {
+    display: inline-flex;
+    align-self: flex-start;
+  }
+
+  .preview__description { max-height: none; }
+}
 </style>

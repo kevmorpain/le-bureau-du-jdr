@@ -548,4 +548,22 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   line-height: 1.55;
   color: var(--color-ds-mute);
 }
+
+@media (max-width: 767px) {
+  .manage {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .manage__side {
+    flex: none;
+    min-width: 0;
+  }
+
+  .skills {
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+  }
+}
 </style>

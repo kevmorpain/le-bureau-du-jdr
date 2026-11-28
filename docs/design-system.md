@@ -26,7 +26,9 @@ Les jetons sont préfixés `ds-` pour que l'ancienne fiche garde les couleurs Nu
   de l'appelant.
 - **Props déstructurées** (`const { label, variant = 'primary' } = defineProps<…>()`), pas de `withDefaults`.
 - **Un seul point de rupture, en CSS** : sous 768 px de large (téléphone en portrait), la page passe en mise en page
-  compacte. Le choix se fait par media query et pas en JavaScript, pour que le rendu serveur soit déjà le bon.
+  compacte. Le choix se fait par media query et pas en JavaScript, pour que le rendu serveur soit déjà le bon. Les
+  composants qui changent de forme portent leur propre `@media (max-width: 767px)` : `DsModal` (plein écran),
+  `DsCategoryTabs` (une ligne qui défile), `SheetPlayDrawer` (feuille du bas).
 - **Thèmes de fond** (Prune, Sapin) : attribut `data-ds-theme` sur `<html>`. Un thème ne change que le fond, les
   panneaux, les filets et les encres ; l'or et les couleurs de sens restent fixes.
 

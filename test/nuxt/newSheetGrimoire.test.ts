@@ -218,4 +218,25 @@ describe('nouvelle fiche — vue Grimoire', () => {
     Array.from(dialog().querySelectorAll<HTMLButtonElement>('[aria-label="Classe"] button')).find(button => button.textContent?.trim() === 'Clerc')!.click()
     await vi.waitFor(() => expect(names()).toContain('Projectile magique'))
   })
+
+  it('sur téléphone, la liste et l\'aperçu d\'un sort alternent : toucher un sort l\'ouvre, « Retour à la liste » y revient', async () => {
+    const wrapper = await mountGrimoire()
+
+    await wrapper.findAll('button').find(button => labelOf(button.text()) === 'Ajouter un sort')!.trigger('click')
+    await vi.waitFor(() => expect(dialog().querySelectorAll('.result').length).toBe(5))
+    const catalog = () => dialog().querySelector('.catalog')!
+    const guidance = () => Array.from(dialog().querySelectorAll('.result')).find(row => row.textContent?.includes('Assistance'))!
+    expect(catalog().classList).not.toContain('catalog--preview')
+
+    guidance().querySelector('input')!.click()
+    await vi.waitFor(() => expect(dialog().textContent).toContain('1 sort ajouté pendant cette visite'))
+    expect(catalog().classList).not.toContain('catalog--preview')
+
+    guidance().querySelector<HTMLButtonElement>('.result__body')!.click()
+    await vi.waitFor(() => expect(catalog().classList).toContain('catalog--preview'))
+    expect(dialog().querySelector('.preview__name')?.textContent?.trim()).toBe('Assistance')
+
+    Array.from(dialog().querySelectorAll<HTMLButtonElement>('.preview button')).find(button => labelOf(button.textContent) === 'Retour à la liste')!.click()
+    await vi.waitFor(() => expect(catalog().classList).not.toContain('catalog--preview'))
+  })
 })

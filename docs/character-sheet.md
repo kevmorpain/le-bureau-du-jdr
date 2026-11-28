@@ -11,12 +11,15 @@ l'autre. Les deux partagent le chargement et la sauvegarde (`useSheetPersistence
 Sur téléphone (moins de 768 px de large), la tranche devient une barre d'onglets en bas (`SheetTabBar` : En jeu,
 Personnage, Inventaire, Grimoire, et « Plus » pour Notes, Réglages et Personnages) et le rail un en-tête compact
 (`SheetHeader` : identité, sauvegarde, PV, CA, concentration), qui déplie le rail entier dans une feuille du bas.
+Les fenêtres passent en plein écran, le tiroir de détail monte du bas en pleine largeur, les vues à deux colonnes
+(Personnage, Notes, Réglages) s'empilent et le Grimoire ne garde que le nom et l'incantation. Dans « Ajouter un sort »,
+la liste et l'aperçu alternent.
 
 Vue **En jeu** de la nouvelle fiche (`SheetPlayView`) : sorts lançables, capacités qui coûtent une action ou ont des
 utilisations, armes équipées et objets à charges, projetés en cartes par les fonctions pures de `app/utils/playCards.ts`
 (catégorie, coût A / B / R ou autre, ressource consommée, disponibilité) via `usePlayCards`, filtrés par catégorie,
 coût, facettes et recherche, groupés par coût. Le tiroir de détail (`SheetPlayDrawer`) est le même pour les quatre
-types ; il s'ouvre à côté de la grille, pas en fenêtre, et ses tuiles et actions viennent de `usePlayCardDetails`. Les
+types ; il s'ouvre à côté de la grille, pas en fenêtre (sur téléphone, il monte du bas), et ses tuiles et actions viennent de `usePlayCardDetails`. Les
 gestes reprennent la logique de l'ancienne fiche, extraite et non copiée : `useSpellCasting` (lancement, emplacement,
 Arcanum, rituel, jets ; partagé avec `MagicSection`), `useWeaponAttacks` (partagé avec `InventorySection`),
 `useClassResources.setFeatureSpent`. Les emplacements sont ceux que la page fournit (`provide('spellSlots')`), comme

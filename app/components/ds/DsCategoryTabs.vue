@@ -71,4 +71,17 @@ const model = defineModel<T>()
 }
 
 .tab--on .tab__count { color: var(--color-ds-gold); }
+
+@media (max-width: 767px) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
 </style>
