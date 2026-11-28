@@ -7,7 +7,7 @@
     <template #body>
       <div class="space-y-4">
         <USwitch
-          v-for="key in PREFERENCE_KEYS"
+          v-for="key in SWITCH_PREFERENCE_KEYS"
           :key
           :model-value="resolved[key]"
           :label="PREFERENCES[key].label"
@@ -21,7 +21,7 @@
 </template>
 
 <script lang="ts" setup>
-import { PREFERENCES, PREFERENCE_KEYS } from '~~/shared/rules/preferences'
+import { PREFERENCES, SWITCH_PREFERENCE_KEYS } from '~~/shared/rules/preferences'
 
 const open = defineModel<boolean>('open', { default: false })
 

@@ -6,6 +6,7 @@ import DsCounter from '../../app/components/ds/DsCounter.vue'
 import DsCheckbox from '../../app/components/ds/DsCheckbox.vue'
 import DsNumberField from '../../app/components/ds/DsNumberField.vue'
 import DsSelectField from '../../app/components/ds/DsSelectField.vue'
+import DsThemePicker from '../../app/components/ds/DsThemePicker.vue'
 import DsTextField from '../../app/components/ds/DsTextField.vue'
 import DsDeathSaves from '../../app/components/ds/DsDeathSaves.vue'
 import DsHitDie from '../../app/components/ds/DsHitDie.vue'
@@ -38,6 +39,32 @@ describe('barre segmentée — choix exclusif', () => {
 
     await wrapper.findAll('[role="radio"]')[0]!.trigger('keydown', { key: 'ArrowLeft' })
     expect(wrapper.emitted('update:modelValue')).toEqual([['temp']])
+  })
+})
+
+describe('vignettes de thème', () => {
+  const themes = [
+    { value: 'inherit', theme: 'fir' as const, label: 'Compte (Sapin)' },
+    { value: 'black', theme: 'black' as const, label: 'Noir' },
+    { value: 'fir', theme: 'fir' as const, label: 'Sapin' },
+  ]
+  const mountPicker = () => mountSuspended(DsThemePicker, { props: { options: themes, label: 'Thème', modelValue: 'inherit' } })
+
+  it('chaque vignette porte son propre thème, et une seule est cochée', async () => {
+    const wrapper = await mountPicker()
+
+    expect(wrapper.findAll('[data-ds-theme]').map(preview => preview.attributes('data-ds-theme'))).toEqual(['fir', 'black', 'fir'])
+    expect(wrapper.findAll('[role="radio"]').map(radio => radio.attributes('aria-checked'))).toEqual(['true', 'false', 'false'])
+  })
+
+  it('se choisit au toucher et aux flèches', async () => {
+    const wrapper = await mountPicker()
+
+    await wrapper.findAll('[role="radio"]')[0]!.trigger('keydown', { key: 'ArrowLeft' })
+    expect(wrapper.emitted('update:modelValue')).toEqual([['fir']])
+
+    await wrapper.findAll('[role="radio"]')[1]!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')!.at(-1)).toEqual(['black'])
   })
 })
 

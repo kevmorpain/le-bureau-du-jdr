@@ -20,7 +20,7 @@ const unarmoredDefense = featureRow(named(barbareFeatures, 'Défense sans armure
 let stored: Record<string, unknown>
 const puts: Record<string, unknown>[] = []
 const accountPuts: Record<string, unknown>[] = []
-let accountPreferences: Record<string, boolean> | null = null
+let accountPreferences: Record<string, boolean | string> | null = null
 let deletes = 0
 let isDeleteFailing = false
 
@@ -240,6 +240,51 @@ describe('nouvelle fiche — vue Réglages', () => {
 
     await vi.waitFor(() => expect(accountPuts.at(-1)).toEqual({ ammunition: true }))
     await vi.waitFor(() => expect(radioByText(wrapper.get(AMMUNITION).element, 'Compte (oui)')).toBeDefined())
+  })
+
+  const THEME = '[role="radiogroup"][aria-label="Thème de fond"]'
+  const getPageTheme = () => document.documentElement.getAttribute('data-ds-theme')
+
+  it('le thème de la fiche s\'applique aussitôt, garde les autres réglages, et « Compte » revient à celui du compte', async () => {
+    stored = buildSheet({ preferences: { ammunition: true }, owner: { id: 1, name: 'PM', preferences: { theme: 'plum' } } })
+    const wrapper = await mountView('settings')
+    const themes = wrapper.get(THEME).element
+
+    expect(radioByText(themes, 'Compte (Prune)')!.getAttribute('aria-checked')).toBe('true')
+    await vi.waitFor(() => expect(getPageTheme()).toBe('plum'))
+
+    radioByText(themes, 'Sapin')!.click()
+    await vi.waitFor(() => expect(getPageTheme()).toBe('fir'))
+    expect(wrapper.text()).toContain('Ceux du compte, sauf 2 réglages propres')
+    await vi.waitFor(() => expect(puts.at(-1)?.preferences).toEqual({ ammunition: true, theme: 'fir' }), SAVED)
+
+    radioByText(themes, 'Compte (Prune)')!.click()
+    await vi.waitFor(() => expect(getPageTheme()).toBe('plum'))
+    await vi.waitFor(() => expect(puts.at(-1)?.preferences).toEqual({ ammunition: true }), SAVED)
+  })
+
+  it('le thème du compte se règle dans sa fenêtre sans perdre les autres défauts, et la fiche en hérite', async () => {
+    accountPreferences = { ammunition: true }
+    const wrapper = await mountView('settings')
+
+    buttonByText(wrapper.element, 'Régler les défauts du compte')!.click()
+    await vi.waitFor(() => expect(dialog().querySelector(THEME)).not.toBeNull())
+    expect(dialog().querySelectorAll(`${THEME} [role="radio"]`)).toHaveLength(5)
+    radioByText(dialog().querySelector(THEME)!, 'Bordeaux')!.click()
+
+    await vi.waitFor(() => expect(accountPuts.at(-1)).toEqual({ ammunition: true, theme: 'burgundy' }))
+    await vi.waitFor(() => expect(getPageTheme()).toBe('burgundy'))
+    expect(radioByText(wrapper.get(THEME).element, 'Compte (Bordeaux)')!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('le thème quitte la page avec la nouvelle fiche', async () => {
+    stored = buildSheet({ preferences: { theme: 'midnight' } })
+    const wrapper = await mountView('play')
+    await vi.waitFor(() => expect(getPageTheme()).toBe('midnight'))
+
+    wrapper.unmount()
+    mounted.length = 0
+    await vi.waitFor(() => expect(getPageTheme()).toBeNull())
   })
 
   it('supprimer passe par une confirmation, puis renvoie à la liste sans rien laisser sur l\'appareil', async () => {

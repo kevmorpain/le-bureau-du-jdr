@@ -29,8 +29,11 @@ Les jetons sont préfixés `ds-` pour que l'ancienne fiche garde les couleurs Nu
   compacte. Le choix se fait par media query et pas en JavaScript, pour que le rendu serveur soit déjà le bon. Les
   composants qui changent de forme portent leur propre `@media (max-width: 767px)` : `DsModal` (plein écran),
   `DsCategoryTabs` (une ligne qui défile), `SheetPlayDrawer` (feuille du bas).
-- **Thèmes de fond** (Prune, Sapin) : attribut `data-ds-theme` sur `<html>`. Un thème ne change que le fond, les
-  panneaux, les filets et les encres ; l'or et les couleurs de sens restent fixes.
+- **Thèmes de fond** (Noir, Prune, Sapin, Bleu nuit, Bordeaux) : attribut `data-ds-theme`, posé sur `<html>` par
+  `nouvelle.vue` (les fenêtres sont téléportées dans `<body>`) et sur chaque vignette de `DsThemePicker`. Un thème ne
+  change que le fond, les panneaux, les filets et les encres ; l'or et les couleurs de sens restent fixes. Un thème de
+  plus : une valeur de `SHEET_THEMES` (`shared/rules/preferences.ts`), son bloc dans `ds.css` et son nom dans
+  `sheet.settings.themes` ; `test/unit/sheetThemes.test.ts` vérifie que les trois concordent.
 
 ## Formes
 
@@ -95,6 +98,7 @@ Le pied d'une fenêtre aligne à droite : action légère, puis action principal
 | Composant | Quand | Pas quand |
 |---|---|---|
 | `DsSegmented` | un choix exclusif : mode, onglet de fenêtre, Oui / Non ; le slot `option` ajoute une étiquette (coût A / B / R) devant le libellé | plusieurs choix possibles → `DsChips` |
+| `DsThemePicker` | choisir le thème de fond, sur des vignettes à ses couleurs | un choix qui se lit à son libellé → `DsSegmented` |
 | `DsChips` | plusieurs choix cochés ou non : états, conditions | un seul choix → `DsSegmented` |
 | `DsCheckbox` | une option isolée à cocher | une liste d'options → `DsChips` |
 | `DsCategoryTabs` | filtrer une liste par catégorie, avec compteur et icône de catégorie (`icon`) | changer de mode dans une fenêtre → `DsSegmented` |

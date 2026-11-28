@@ -105,6 +105,10 @@ const view = computed(() => getSheetView(route.query.view))
 const { characterSheet, refreshSheet, retrySave, switchSheetDesign, deleteCharacter } = await useSheetPersistence(charId)
 
 const { refreshInventory, refreshSpells, preferences, spellSlots, rollEngine } = useCharacterSheet(characterSheet)
+
+// On <html> and not on the sheet: Nuxt UI teleports its windows to <body>.
+useHead({ htmlAttrs: { 'data-ds-theme': () => preferences.value.theme } })
+
 provide('spellSlots', spellSlots)
 provide(rollEngineKey, rollEngine)
 useSheetUnconsciousEndings(characterSheet)

@@ -1,4 +1,4 @@
-import { resolvePreferences, type PreferenceKey, type Preferences } from '~~/shared/rules/preferences'
+import { resolvePreferences, type PreferenceKey, type Preferences, type PreferenceValue } from '~~/shared/rules/preferences'
 
 type AccountPreferencesError = 'load' | 'save'
 
@@ -19,7 +19,7 @@ export const useAccountPreferences = ({ onSaved }: { onSaved?: (preferences: Pre
     }
   }
 
-  const save = async (key: PreferenceKey, value: boolean) => {
+  const save = async <K extends PreferenceKey>(key: K, value: PreferenceValue<K>) => {
     error.value = null
     try {
       preferences.value = (await $fetch<{ preferences: Preferences | null }>('/api/account/preferences', {
