@@ -480,8 +480,9 @@ const handleToggle = (item: CatalogItem) => {
   focusedId.value = item.id
 }
 
-const effectTypeOptions = EFFECT_TYPE_OPTIONS.filter(option => TEMPORARY_EFFECT_TYPES.includes(option.value as typeof TEMPORARY_EFFECT_TYPES[number]))
-const isEditableEffect = (effect: Effect) => TEMPORARY_EFFECT_TYPES.includes(effect.type as typeof TEMPORARY_EFFECT_TYPES[number])
+const EDITABLE_EFFECT_TYPES: readonly EffectType[] = [...TEMPORARY_EFFECT_TYPES, ...ITEM_ONLY_EFFECT_TYPES]
+const effectTypeOptions = EFFECT_TYPE_OPTIONS.filter(option => EDITABLE_EFFECT_TYPES.includes(option.value))
+const isEditableEffect = (effect: Effect) => EDITABLE_EFFECT_TYPES.includes(effect.type)
 const keptEffectLabels = computed(() => form.value.effects
   .filter(effect => !isEditableEffect(effect))
   .map(effect => EFFECT_TYPE_OPTIONS.find(option => option.value === effect.type)?.label ?? effect.type))

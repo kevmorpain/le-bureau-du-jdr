@@ -268,8 +268,8 @@ import {
   armorProficiencyLabels,
   weaponProficiencyLabels,
 } from '~~/shared/utils/item'
-import { TOOL_CATEGORIES } from '~~/shared/rules/tools'
-import { LANGUAGE_LABELS, languageLabel } from '~~/shared/rules/languages'
+import { PROFICIENCY_OPTIONS, type ProficiencyOptionGroup } from '~/utils/proficiencyOptions'
+import { languageLabel } from '~~/shared/rules/languages'
 
 const props = defineProps<{
   characterSheet: CharacterSheet
@@ -304,65 +304,16 @@ const removeProficiency = (type: ProficiencyOverrideType, value: string) => {
   }
 }
 
-const weaponAddOptions = [
-  { type: 'label' as const, label: 'Catégories' },
-  ...Object.entries(weaponProficiencyLabels).map(([value, label]) => ({ label, value })),
-  { type: 'separator' as const },
-  { type: 'label' as const, label: 'Armes simples de mêlée' },
-  { label: 'Gourdin', value: 'Gourdin' },
-  { label: 'Dague', value: 'Dague' },
-  { label: 'Massue', value: 'Massue' },
-  { label: 'Hachette', value: 'Hachette' },
-  { label: 'Javeline', value: 'Javeline' },
-  { label: 'Marteau léger', value: 'Marteau léger' },
-  { label: 'Masse d\'armes', value: 'Masse d\'armes' },
-  { label: 'Bâton', value: 'Bâton' },
-  { label: 'Serpe', value: 'Serpe' },
-  { label: 'Lance', value: 'Lance' },
-  { type: 'separator' as const },
-  { type: 'label' as const, label: 'Armes simples à distance' },
-  { label: 'Arbalète légère', value: 'Arbalète légère' },
-  { label: 'Fléchette', value: 'Fléchette' },
-  { label: 'Fronde', value: 'Fronde' },
-  { label: 'Arc court', value: 'Arc court' },
-  { type: 'separator' as const },
-  { type: 'label' as const, label: 'Armes de guerre de mêlée' },
-  { label: 'Hache d\'armes', value: 'Hache d\'armes' },
-  { label: 'Fléau d\'armes', value: 'Fléau d\'armes' },
-  { label: 'Coutille', value: 'Coutille' },
-  { label: 'Hache à deux mains', value: 'Hache à deux mains' },
-  { label: 'Épée à deux mains', value: 'Épée à deux mains' },
-  { label: 'Hallebarde', value: 'Hallebarde' },
-  { label: 'Lance d\'arçon', value: 'Lance d\'arçon' },
-  { label: 'Maillet', value: 'Maillet' },
-  { label: 'Pique', value: 'Pique' },
-  { label: 'Épée longue', value: 'Épée longue' },
-  { label: 'Morgenstern', value: 'Morgenstern' },
-  { label: 'Pic de guerre', value: 'Pic de guerre' },
-  { label: 'Rapière', value: 'Rapière' },
-  { label: 'Cimeterre', value: 'Cimeterre' },
-  { label: 'Épée courte', value: 'Épée courte' },
-  { label: 'Trident', value: 'Trident' },
-  { label: 'Fouet', value: 'Fouet' },
-  { label: 'Marteau de guerre', value: 'Marteau de guerre' },
-  { type: 'separator' as const },
-  { type: 'label' as const, label: 'Armes de guerre à distance' },
-  { label: 'Arbalète de poing', value: 'Arbalète de poing' },
-  { label: 'Arbalète lourde', value: 'Arbalète lourde' },
-  { label: 'Arc long', value: 'Arc long' },
-  { label: 'Filet', value: 'Filet' },
-  { label: 'Sarbacane', value: 'Sarbacane' },
-]
-
-const armorAddOptions = Object.entries(armorProficiencyLabels).map(([value, label]) => ({ label, value }))
-
-const languageAddOptions = Object.entries(LANGUAGE_LABELS).map(([value, label]) => ({ label, value }))
-
-const toolAddOptions = Object.entries(TOOL_CATEGORIES).flatMap(([category, tools], i) => [
-  ...(i > 0 ? [{ type: 'separator' as const }] : []),
-  { type: 'label' as const, label: category },
-  ...tools.map(t => ({ label: t, value: t })),
+const toSelectItems = (groups: ProficiencyOptionGroup[]) => groups.flatMap(({ label, options }, index) => [
+  ...(index > 0 ? [{ type: 'separator' as const }] : []),
+  ...(label ? [{ type: 'label' as const, label }] : []),
+  ...options,
 ])
+
+const weaponAddOptions = toSelectItems(PROFICIENCY_OPTIONS.weapon)
+const armorAddOptions = toSelectItems(PROFICIENCY_OPTIONS.armor)
+const languageAddOptions = toSelectItems(PROFICIENCY_OPTIONS.language)
+const toolAddOptions = toSelectItems(PROFICIENCY_OPTIONS.tool)
 
 const addWeaponOpen = ref(false)
 const addWeaponSelect = ref('')

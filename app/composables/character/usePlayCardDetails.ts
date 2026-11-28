@@ -1,23 +1,27 @@
 import type { WeaponProperties } from '~~/server/db/schema/items'
-import { SpellComponent } from '~~/server/db/schema/spells'
 import type { ActionCost } from '~~/shared/rules/actionCost'
-import { resolveDamageDie, resolveHealDie, type CastLevels } from '~~/shared/rules/spellScaling'
+import { resolveAttackCount, resolveDamageDie, resolveHealDie, type CastLevels } from '~~/shared/rules/spellScaling'
 import { weaponCategoryLabels, weaponPropertyLabels } from '~~/shared/utils/item'
-import type { PlayCard } from '~/utils/playCards'
+import { needsToAct, type PlayCard } from '~/utils/playCards'
+import { hasSpellComponent } from '~/utils/spellComponents'
+import type { WeaponStats } from './useCharacterInventory'
 import type { CharacterSpellWithSpell, SlotType } from './useCharacterSpells'
 import type { SlotsByType } from './useCharacterSpellcasting'
 import type { PlayCardSource } from './usePlayCards'
+import type { useFeatureFacts } from './useFeatureFacts'
 import type { useSpellCasting } from './useSpellCasting'
 
 type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
-type PlayCardDetailsDeps = Pick<CharacterSheetApi, 'statsForSpell' | 'characterLevel'> & {
+type PlayCardDetailsDeps = Pick<CharacterSheetApi, 'statsForSpell' | 'characterLevel' | 'classTraits'> & {
+  getFeatureFacts?: ReturnType<typeof useFeatureFacts>['getFacts']
   spellSlots: Ref<SlotsByType>
-  spellCasting: Pick<ReturnType<typeof useSpellCasting>, 'isAttackSpell' | 'isArcanumSpell' | 'canRitual' | 'getCastLevel'>
+  spellCasting: Pick<ReturnType<typeof useSpellCasting>,
+    | 'isAttackSpell' | 'isArcanumSpell' | 'isRitualOnly' | 'canRitual' | 'getCastLevel' | 'isEldritchBlast' | 'eldritchBlastMods' | 'getDamageModifier'>
 }
 
 type TaggedCost = Exclude<ActionCost, 'other'>
 
-export type PlayFactIcon = 'range' | 'attack' | 'save' | 'damage' | 'concentration' | 'ritual' | 'recharge'
+export type PlayFactIcon = 'range' | 'attack' | 'save' | 'damage' | 'concentration' | 'ritual' | 'recharge' | 'note'
 
 export interface PlayFact {
   icon: PlayFactIcon
@@ -45,7 +49,15 @@ export interface PlaySlotOption {
   effect: string
 }
 
-export type PlayActionKey = 'cast-slot' | 'cast-cantrip' | 'cast-arcanum' | 'cast-ritual' | 'spell-damage' | 'attack' | 'damage' | 'offhand-damage' | 'use' | 'activate' | 'end'
+export type PlayActionKey = 'cast-slot' | 'cast-cantrip' | 'cast-arcanum' | 'cast-ritual' | 'spell-damage' | 'attack' | 'damage' | 'offhand-damage' | 'use' | 'open-reserve' | 'activate' | 'end'
+
+// Rolled after the fact, or undoing something: never blocked by a condition.
+const FREE_ACTIONS: readonly PlayActionKey[] = ['spell-damage', 'damage', 'end']
+
+export interface PlayContext {
+  blockedBy: string | null
+  isInCombat: boolean
+}
 
 export interface PlayAction {
   key: PlayActionKey
@@ -61,6 +73,7 @@ export interface PlayDetail {
   subtitle: string
   tiles: PlayTile[]
   components: { verbal: boolean, somatic: boolean, material: boolean, materialText: string | null } | null
+  breakdown: string | null
   properties: string[]
   description: string | null
   usesLabel: string | null
@@ -68,24 +81,38 @@ export interface PlayDetail {
   rollTableId: number | null
 }
 
-export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, spellCasting }: PlayCardDetailsDeps) => {
+const isMeleeAttack = (weapon: WeaponStats): boolean => !weapon.isRanged && !weapon.throwing
+
+export const usePlayCardDetails = ({ statsForSpell, characterLevel, classTraits, getFeatureFacts, spellSlots, spellCasting }: PlayCardDetailsDeps) => {
   const { t } = useI18n()
   const { previewAt } = useSpellEffectPreview()
 
   const getCostTag = (card: PlayCard): TaggedCost | undefined =>
     card.cost === 'other' ? undefined : card.cost
 
-  const getSpellRange = (spell: CharacterSpellWithSpell['spell']): string =>
-    spell.areaOfEffect ? areaLabel(spell.areaOfEffect) : formatRange(spell.range)
+  const getSpellRange = (characterSpell: CharacterSpellWithSpell): string => {
+    const { spell } = characterSpell
+    if (spellCasting.isEldritchBlast(characterSpell) && spellCasting.eldritchBlastMods.value.rangeExtended) return t('sheet.play.eldritch_blast.range')
+    return spell.areaOfEffect ? areaLabel(spell.areaOfEffect) : formatRange(spell.range)
+  }
 
-  const getSpellEffects = (spell: CharacterSpellWithSpell['spell'], levels: CastLevels): PlayFact[] => {
+  const getEldritchBlastNotes = (characterSpell: CharacterSpellWithSpell): string[] =>
+    spellCasting.isEldritchBlast(characterSpell) && spellCasting.eldritchBlastMods.value.repelling ? [t('sheet.play.eldritch_blast.repelling')] : []
+
+  const formatBonus = (bonus: number): string => (bonus ? ` ${formatModifier(bonus).replace(/^([+-])/, '$1 ')}` : '')
+
+  const getSpellEffects = (characterSpell: CharacterSpellWithSpell, levels: CastLevels): PlayFact[] => {
+    const { spell } = characterSpell
     const facts: PlayFact[] = []
+    // The seeded dice of a multi-attack spell are the total of its attacks, and the modifier applies to each of them.
+    const attackCount = resolveAttackCount(spell.multiAttack, levels)?.count ?? 1
     for (const damage of spell.damages ?? []) {
       const die = resolveDamageDie(damage, levels)
-      if (die) facts.push({ icon: 'damage', text: `${die} ${t(`damage_types.${damage.damage_type}`, 1)}`, damageType: damage.damage_type })
+      if (die) facts.push({ icon: 'damage', text: `${die}${formatBonus(spellCasting.getDamageModifier(characterSpell, damage) * attackCount)} ${t(`damage_types.${damage.damage_type}`, 1)}`, damageType: damage.damage_type })
     }
     const healDie = spell.heal ? resolveHealDie(spell.heal, levels) : undefined
-    if (spell.heal && healDie) facts.push({ icon: 'damage', text: `${healDie} ${t(`heal_types.${spell.heal.heal_type}`, 2)}`, damageType: 'heal' })
+    const healBonus = spell.heal?.isSpellcastingModifierAdded ? statsForSpell(characterSpell)?.modifier ?? 0 : 0
+    if (spell.heal && healDie) facts.push({ icon: 'damage', text: `${healDie}${formatBonus(healBonus)} ${t(`heal_types.${spell.heal.heal_type}`, 2)}`, damageType: 'heal' })
     return facts
   }
 
@@ -100,13 +127,44 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
     return null
   }
 
-  const getWeaponDamage = (weapon: Extract<PlayCardSource, { kind: 'weapon' }>['weapon']): string => {
-    const bonus = weapon.damageBonus ? ` ${formatModifier(weapon.damageBonus).replace(/^([+-])/, '$1 ')}` : ''
-    return `${weapon.damageDice}${bonus} ${t(`damage_types.${weapon.damageType}`, 1)}`
+  const getWeaponAttack = (weapon: WeaponStats) => (weapon.throwing && weapon.thrown ? weapon.thrown : weapon)
+
+  const getWeaponDamage = (weapon: WeaponStats): string => {
+    const { damageDice, damageBonus } = getWeaponAttack(weapon)
+    return `${damageDice}${formatBonus(damageBonus)} ${t(`damage_types.${weapon.damageType}`, 1)}`
   }
+
+  const getWeaponBreakdown = (weapon: WeaponStats): string => {
+    const { attackParts, damageParts } = getWeaponAttack(weapon)
+    const isThrown = weapon.throwing && !!weapon.thrown
+    const format = (parts: { label: string, amount: number }[]) =>
+      parts.filter(({ amount }) => amount).map(({ label, amount }) => `${label} ${formatModifier(amount)}`).join(', ') || '0'
+    const base = [{ label: t(`ability_scores.${weapon.ability}`), amount: weapon.abilityModifier }]
+    const magic = [{ label: t('sheet.play.weapon.magic'), amount: weapon.magicBonus }]
+    return t('sheet.play.weapon.breakdown', {
+      attack: format([
+        ...base,
+        { label: t('sheet.play.weapon.proficiency'), amount: weapon.proficiencyBonus },
+        ...magic,
+        { label: t('sheet.play.weapon.archery'), amount: isThrown ? 0 : weapon.archeryBonus },
+        ...attackParts,
+      ]),
+      damage: format([
+        ...base,
+        ...magic,
+        { label: t('sheet.play.weapon.dueling'), amount: isThrown ? 0 : weapon.duelingBonus },
+        { label: t('sheet.play.weapon.rage'), amount: isThrown ? 0 : weapon.rageBonus },
+        ...damageParts,
+      ]),
+    })
+  }
+
+  const getWeaponSmites = (weapon: WeaponStats) => (isMeleeAttack(weapon) ? classTraits.value.slotDamage : [])
 
   const getRechargeLabel = (card: PlayCard): string | null =>
     card.rechargeType ? t(`sheet.play.recharge.${card.rechargeType}`) : null
+
+  const getPaymentLabel = ({ resource, amount }: NonNullable<PlayCard['payment']>): string => t(`sheet.resources.amounts.${resource}`, amount)
 
   const getCardFacts = (card: PlayCard, source: PlayCardSource): PlayFact[] => {
     switch (source.kind) {
@@ -115,19 +173,25 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
         const levels = { characterLevel: characterLevel.value, slotLevel: spellCasting.getCastLevel(source.characterSpell) }
         const check = getSpellCheck(source.characterSpell)
         return [
-          { icon: 'range', text: getSpellRange(spell) },
+          { icon: 'range', text: getSpellRange(source.characterSpell) },
           ...(check ? [check] : []),
           ...(spell.concentration ? [{ icon: 'concentration' as const, text: t('sheet.play.concentration') }] : []),
-          ...getSpellEffects(spell, levels),
+          ...getSpellEffects(source.characterSpell, levels),
+          ...getEldritchBlastNotes(source.characterSpell).map(text => ({ icon: 'note' as const, text })),
         ]
       }
       case 'weapon':
         return [
           ...(source.weapon.rangeText ? [{ icon: 'range' as const, text: source.weapon.rangeText }] : []),
-          { icon: 'attack', text: formatModifier(source.weapon.attackBonus) },
+          { icon: 'attack', text: formatModifier(getWeaponAttack(source.weapon).attackBonus) },
           { icon: 'damage', text: getWeaponDamage(source.weapon), damageType: source.weapon.damageType },
+          ...(source.weapon.attacksPerAction > 1 ? [{ icon: 'note' as const, text: t('sheet.play.weapon.attacks', source.weapon.attacksPerAction) }] : []),
+          ...source.weapon.extraDamageDice.map(dice => ({ icon: 'note' as const, text: `+ ${dice.count}d${dice.sides} ${dice.name}` })),
+          ...getWeaponSmites(source.weapon).map(smite => ({ icon: 'note' as const, text: smite.name, damageType: smite.damageType })),
         ]
       default: {
+        if (card.payment) return [{ icon: 'note', text: getPaymentLabel(card.payment) }]
+        if (card.points) return [{ icon: 'note', text: t('ds.count_of', { value: card.points.remaining, max: card.points.max }) }]
         const recharge = getRechargeLabel(card)
         return recharge && !card.uses ? [{ icon: 'recharge', text: recharge }] : []
       }
@@ -139,7 +203,7 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
 
   const getSlotOptions = (characterSpell: CharacterSpellWithSpell): PlaySlotOption[] => {
     const { spell } = characterSpell
-    if (spell.level === 0 || spellCasting.isArcanumSpell(characterSpell)) return []
+    if (spell.level === 0 || spellCasting.isArcanumSpell(characterSpell) || spellCasting.isRitualOnly(characterSpell)) return []
     const stats = statsForSpell(characterSpell)
     const detail = stats ? t('sheet.play.slot_dc', { dc: stats.dc, ability: t(`sheet.rail.abilities.${stats.ability}`) }) : null
     const damageType = spell.damages?.[0]?.damage_type ?? (spell.heal ? 'heal' : undefined)
@@ -184,24 +248,25 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
       subtitle: school ? t(`schools.${school}`) : '',
       tiles: [
         { label: t('sheet.play.tiles.casting_time'), value: spell.castingTime, cost: getCostTag(card) },
-        { label: spell.areaOfEffect ? t('sheet.play.tiles.area') : t('sheet.play.tiles.range'), value: getSpellRange(spell) },
+        { label: spell.areaOfEffect ? t('sheet.play.tiles.area') : t('sheet.play.tiles.range'), value: getSpellRange(characterSpell) },
         { label: t('sheet.play.tiles.duration'), value: spell.duration },
         ...(spell.concentration ? [{ label: t('sheet.play.concentration'), value: t('sheet.play.yes') }] : []),
         ...(check?.icon === 'attack' ? [{ label: t('sheet.play.tiles.attack'), value: check.text }] : []),
         ...(check?.icon === 'save' ? [{ label: t('sheet.play.tiles.save'), value: check.text }] : []),
-        ...getSpellEffects(spell, levels).map(effect => ({
+        ...getSpellEffects(characterSpell, levels).map(effect => ({
           label: effect.damageType === 'heal' ? t('sheet.play.tiles.healing') : t('sheet.play.tiles.damage'),
           value: effect.text,
           damageType: effect.damageType,
         })),
       ],
       components: {
-        verbal: spell.components.includes(SpellComponent.Vocal),
-        somatic: spell.components.includes(SpellComponent.Somatic),
-        material: spell.components.includes(SpellComponent.Material),
+        verbal: hasSpellComponent(spell.components, 'verbal'),
+        somatic: hasSpellComponent(spell.components, 'somatic'),
+        material: hasSpellComponent(spell.components, 'material'),
         materialText: spell.material ?? null,
       },
-      properties: [],
+      breakdown: null,
+      properties: getEldritchBlastNotes(characterSpell),
       description: spell.description ?? null,
       usesLabel: getUsesLabel(card),
       slotOptions: getSlotOptions(characterSpell),
@@ -210,7 +275,7 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
   }
 
   const getDetail = (card: PlayCard, source: PlayCardSource): PlayDetail => {
-    const base = { badges: [], components: null, properties: [], usesLabel: getUsesLabel(card), slotOptions: [], rollTableId: null }
+    const base = { badges: [], components: null, breakdown: null, properties: [], usesLabel: getUsesLabel(card), slotOptions: [], rollTableId: null }
     switch (source.kind) {
       case 'spell':
         return getSpellDetail(card, source.characterSpell)
@@ -221,10 +286,12 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
           typeLabel: t('sheet.play.kinds.weapon'),
           subtitle: properties ? weaponCategoryLabels[properties.weapon_category] ?? '' : '',
           tiles: [
-            { label: t('sheet.play.tiles.attack'), value: formatModifier(source.weapon.attackBonus), cost: 'action' },
+            { label: t('sheet.play.tiles.attack'), value: formatModifier(getWeaponAttack(source.weapon).attackBonus), cost: 'action' },
             { label: t('sheet.play.tiles.damage'), value: getWeaponDamage(source.weapon), damageType: source.weapon.damageType },
             ...(source.weapon.rangeText ? [{ label: t('sheet.play.tiles.range'), value: source.weapon.rangeText }] : []),
+            ...(source.weapon.attacksPerAction > 1 ? [{ label: t('sheet.play.tiles.attacks'), value: t('sheet.play.weapon.per_action', { n: source.weapon.attacksPerAction }) }] : []),
           ],
+          breakdown: getWeaponBreakdown(source.weapon),
           properties: source.weapon.properties.map(property => weaponPropertyLabels[property] ?? property),
           description: source.entry?.item?.description ?? null,
         }
@@ -236,8 +303,11 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
           subtitle: source.feature.origin.label,
           tiles: [
             { label: t('sheet.play.tiles.cost'), value: card.cost === 'other' ? t('sheet.play.no_cost') : t(`sheet.play.costs.${card.cost}`), cost: getCostTag(card) },
+            ...(card.payment ? [{ label: card.payment.name, value: getPaymentLabel(card.payment) }] : []),
+            ...(card.points ? [{ label: t('sheet.play.tiles.points'), value: t('ds.count_of', { value: card.points.remaining, max: card.points.max }) }] : []),
             ...(card.rechargeType ? [{ label: t('sheet.play.tiles.recharge'), value: getRechargeLabel(card)! }] : []),
           ],
+          properties: (getFeatureFacts?.(source.feature) ?? []).map(({ label, value }) => t('sheet.play.feature_fact', { label, value })),
           description: source.feature.description ?? null,
           rollTableId: source.feature.rollTableId ?? null,
         }
@@ -252,13 +322,20 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
     }
   }
 
-  const getActions = (card: PlayCard, source: PlayCardSource, slot: PlaySlotOption | null): PlayAction[] => {
+  const getUseDetail = (card: PlayCard): string | undefined => {
+    if (card.payment) return getPaymentLabel(card.payment)
+    return card.resource ? t(`sheet.play.actions.spend.${card.resource}`) : undefined
+  }
+
+  const getAllActions = (card: PlayCard, source: PlayCardSource, slot: PlaySlotOption | null, isInCombat: boolean): PlayAction[] => {
     switch (source.kind) {
       case 'spell': {
         const characterSpell = source.characterSpell
         const actions: PlayAction[] = []
         if (card.spellLevel === 0) {
           actions.push({ key: 'cast-cantrip', label: t('sheet.play.actions.cast'), detail: t('sheet.play.actions.no_slot'), variant: 'primary', isDisabled: false })
+        } else if (spellCasting.isRitualOnly(characterSpell)) {
+          return [{ key: 'cast-ritual', label: t('sheet.play.actions.cast_ritual'), detail: t('sheet.play.actions.no_slot'), variant: 'primary', isDisabled: false }]
         } else if (card.resource === 'arcanum') {
           actions.push({ key: 'cast-arcanum', label: t('sheet.play.actions.cast'), detail: t('sheet.play.actions.arcanum'), variant: 'primary', isDisabled: !card.isAvailable })
         } else {
@@ -280,9 +357,9 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
       }
       case 'weapon':
         return [
-          { key: 'attack', label: t('sheet.play.actions.attack'), detail: formatModifier(source.weapon.attackBonus), variant: 'primary', isDisabled: !card.isAvailable },
+          { key: 'attack', label: t('sheet.play.actions.attack'), detail: formatModifier(getWeaponAttack(source.weapon).attackBonus), variant: 'primary', isDisabled: !card.isAvailable },
           { key: 'damage', label: t('sheet.play.actions.damage'), variant: 'secondary', isDisabled: false },
-          ...(source.weapon.isLight ? [{ key: 'offhand-damage' as const, label: t('sheet.play.actions.offhand_damage'), variant: 'secondary' as const, isDisabled: false }] : []),
+          ...(source.weapon.isLight && !source.weapon.throwing ? [{ key: 'offhand-damage' as const, label: t('sheet.play.actions.offhand_damage'), detail: `${source.weapon.damageDice}${formatBonus(source.weapon.damageBonusOffhand)}`, variant: 'secondary' as const, isDisabled: false }] : []),
         ]
       case 'feature':
         if (source.feature.meta?.whileActive) {
@@ -291,8 +368,10 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
             ? { key: 'end', label: t('sheet.play.actions.end'), variant: 'secondary', isDisabled: false }
             : { key: 'activate', label: t('sheet.play.actions.activate'), detail: card.uses ? t('sheet.play.actions.spend.uses') : undefined, variant: 'primary', isDisabled: !card.isAvailable }]
         }
-        return card.uses
-          ? [{ key: 'use', label: t('sheet.play.actions.use'), detail: t(`sheet.play.actions.spend.${card.resource}`), variant: 'primary', isDisabled: !card.isAvailable }]
+        if (card.points) return [{ key: 'open-reserve', label: t('sheet.play.actions.open_reserve'), variant: 'primary', isDisabled: false }]
+        // Nothing to spend: using it only ticks the action of the turn.
+        return card.uses || card.payment || (isInCombat && card.cost !== 'other')
+          ? [{ key: 'use', label: t('sheet.play.actions.use'), detail: getUseDetail(card), variant: 'primary', isDisabled: !card.isAvailable }]
           : []
       default:
         return card.uses
@@ -301,5 +380,10 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, spellSlots, 
     }
   }
 
-  return { getCardFacts, getCardUsesLabel, getDetail, getActions }
+  const getActions = (card: PlayCard, source: PlayCardSource, slot: PlaySlotOption | null, { blockedBy, isInCombat }: PlayContext): PlayAction[] =>
+    getAllActions(card, source, slot, isInCombat).map(action => (blockedBy && needsToAct(card) && !FREE_ACTIONS.includes(action.key)
+      ? { ...action, detail: blockedBy, isDisabled: true }
+      : action))
+
+  return { getWeaponSmites, getCardFacts, getCardUsesLabel, getDetail, getActions }
 }

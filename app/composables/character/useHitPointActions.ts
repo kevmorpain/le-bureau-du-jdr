@@ -18,7 +18,7 @@ export interface DamageSourceInput {
 export const useHitPointActions = (characterSheet: Ref<CharacterSheet>) => {
   const { t } = useI18n()
   const toaster = useToast()
-  const { effectiveMaxHp, defenseEntries, hitPointState, setHitPointState, isConcentrating, allEffects } = useCharacterSheet(characterSheet)
+  const { effectiveMaxHp, initialMaxHp, defenseEntries, hitPointState, setHitPointState, isConcentrating, allEffects } = useCharacterSheet(characterSheet)
   const concentration = useConcentrationCheck(characterSheet)
 
   const canDodge = computed(() => allEffects.value.some(e => e.type === 'halve_damage_reaction'))
@@ -63,5 +63,11 @@ export const useHitPointActions = (characterSheet: Ref<CharacterSheet>) => {
 
   const gainTemporary = (amount: number) => setHitPointState(previewTemporary(amount))
 
-  return { canDodge, defenseFor, damageOf, previewDamage, previewHealing, previewTemporary, applyDamage, heal, gainTemporary, concentration }
+  // The total is typed, the gap is stored: the computed maximum still follows the level and Constitution.
+  const setMaximum = (total: number) => {
+    characterSheet.value.hpAdjustment = Math.max(1, total) - initialMaxHp.value
+    characterSheet.value.currentHp = Math.min(characterSheet.value.currentHp, effectiveMaxHp.value)
+  }
+
+  return { canDodge, defenseFor, damageOf, previewDamage, previewHealing, previewTemporary, applyDamage, heal, gainTemporary, setMaximum, concentration }
 }

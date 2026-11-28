@@ -933,7 +933,9 @@
         "damage": "Dégâts",
         "healing": "Soins",
         "cost": "Coût",
-        "recharge": "Recharge"
+        "recharge": "Recharge",
+        "attacks": "Attaques",
+        "points": "Points"
       },
       "components": {
         "verbal": "Verbale",
@@ -964,15 +966,61 @@
         "arcanum": "Arcanum mystique",
         "attack": "Attaquer",
         "damage": "Dégâts",
-        "offhand_damage": "Dégâts, main secondaire",
+        "offhand_damage": "Main secondaire",
         "use": "Utiliser",
         "activate": "Activer",
         "end": "Mettre fin",
         "spend": {
           "uses": "1 utilisation",
           "charges": "1 charge"
-        }
-      }
+        },
+        "open_reserve": "Ouvrir la réserve"
+      },
+      "blocked": ": actions, actions bonus et réactions bloquées.",
+      "dying": "À 0 PV, ton personnage est inconscient. Rien n'est bloqué ici.",
+      "components_title": "Composantes",
+      "without_component": "Sans {letter}",
+      "feature_fact": "{label} : {value}",
+      "eldritch_blast": {
+        "range": "90 m",
+        "repelling": "Repousse de 3 m"
+      },
+      "weapon": {
+        "breakdown": "Attaque : {attack} · Dégâts : {damage}",
+        "magic": "Magie",
+        "proficiency": "Maîtrise",
+        "archery": "Archerie",
+        "dueling": "Duel",
+        "rage": "Rage",
+        "attacks": "{n} attaque | {n} attaques",
+        "per_action": "{n} par action",
+        "mode": "Utiliser en",
+        "modes": {
+          "melee": "Mêlée",
+          "throw": "Lancer"
+        },
+        "long_range": "Longue portée",
+        "adjacent": "Ennemi à 1,50 m",
+        "two_handed": "Tenue à deux mains ({dice})",
+        "disadvantage": "Désavantage au jet : {reasons}",
+        "extra_damage": "En plus des dégâts",
+        "limits": {
+          "each_hit": "À chaque attaque",
+          "once_per_turn": "Une fois par tour"
+        },
+        "eligibility": {
+          "eligible": "Avantage au dernier jet d'attaque : possible",
+          "blocked": "Désavantage au dernier jet d'attaque : impossible",
+          "unconfirmed": "Sans avantage : il faut un ennemi de la cible à 1,50 m d'elle"
+        },
+        "on_hit": "S'ajoute aux dégâts quand l'attaque touche",
+        "no_slot": "Aucun emplacement de sort.",
+        "smite_level": "Emplacement dépensé",
+        "slots_left": "Emplacements restants",
+        "smite": "Châtier",
+        "counts_as": "Compte comme"
+      },
+      "lifted": ": désactivé."
     },
     "nav_label": "Vues de la fiche",
     "characters": "Personnages",
@@ -1017,7 +1065,7 @@
         "languages": "Langues"
       },
       "none": "Aucune",
-      "senses": "Sens",
+      "senses": "Sens et déplacement",
       "darkvision": "Vision dans le noir",
       "passive_perception": "Perception passive",
       "passive_investigation": "Investigation passive",
@@ -1029,7 +1077,33 @@
         "vulnerability": "Vulnérabilités"
       },
       "passives": "Traits et passifs",
-      "no_passives": "Aucun trait passif."
+      "no_passives": "Aucun trait passif.",
+      "level_up": "Monter de niveau",
+      "show_detail": "Voir le détail",
+      "hide_detail": "Masquer le détail",
+      "check_disadvantage": "Désavantage aux jets de caractéristique : {reasons}",
+      "stealth_disadvantage": "Désavantage : armure",
+      "score_parts": {
+        "base": "Base {value}",
+        "species": "Espèce {value}",
+        "feature": "Classe {value}",
+        "asi": "Améliorations {value}",
+        "items": "Objets et effets {value}",
+        "capped": "Maximum {max} : −{value}"
+      },
+      "save_bonus": "Sauvegarde : {label} {amount}",
+      "edit_proficiencies": "Modifier les maîtrises",
+      "movements": {
+        "flying": "Vol",
+        "swimming": "Nage",
+        "climbing": "Escalade",
+        "burrowing": "Creusement"
+      },
+      "background": "Historique",
+      "level": "Niveau {n}",
+      "choice": "Choix",
+      "increase": "Caractéristique augmentée",
+      "on_sheet": "Sur la fiche"
     },
     "inventory": {
       "load": "Charge",
@@ -1061,7 +1135,7 @@
         "state": "État"
       },
       "empty": "L'inventaire est vide : « Ajouter un objet » le remplit.",
-      "empty_filtered": "Aucun objet dans cette catégorie.",
+      "empty_filtered": "Aucun objet ne correspond.",
       "groups": {
         "worn": "Équipé et lié",
         "consumable": "Consommables",
@@ -1101,6 +1175,21 @@
         "title": "Retirer de l'inventaire",
         "confirm": "Retirer",
         "body": "{name} quitte l'inventaire. | {name} quitte l'inventaire. | Les {n} exemplaires de {name} quittent l'inventaire."
+      },
+      "search": "Rechercher un objet",
+      "effects": "Effets",
+      "effects_on": "Actifs",
+      "effects_off": "Inactifs : équipe l'objet, et lie-le s'il le demande.",
+      "price": "Prix",
+      "price_lot": "{cost} les {n}",
+      "notes": "Notes",
+      "recharge": {
+        "title": "Recharger",
+        "all": "Tout recharger",
+        "roll": "Lancer",
+        "rolled": "Résultat de {dice}",
+        "add": "Ajouter",
+        "label": "Recharge — {name}"
       }
     },
     "purse": {
@@ -1220,7 +1309,8 @@
         "casting_time": "Incantation",
         "range": "Portée",
         "duration": "Durée",
-        "traits": "Particularités"
+        "traits": "Particularités",
+        "prepared": "Préparés"
       },
       "slots": "Emplacements",
       "slots_of": "{level} : {value} sur {max}",
@@ -1236,7 +1326,8 @@
       "flags_label": "Particularités",
       "flags": {
         "concentration": "Concentration",
-        "ritual": "Rituel"
+        "ritual": "Rituel",
+        "prepared": "Préparés"
       },
       "search": "Rechercher un sort",
       "add": "Ajouter un sort",
@@ -1262,7 +1353,8 @@
         "title": "Retirer du grimoire",
         "confirm": "Retirer",
         "body": "{name} quitte le grimoire. Il pourra y revenir par « Ajouter un sort »."
-      }
+      },
+      "active_hint": "La classe active règle la colonne Magie et le nombre de sorts préparés affiché."
     },
     "add_spell": {
       "title": "Ajouter un sort",
@@ -1448,7 +1540,15 @@
         "int": "Int",
         "wis": "Sag",
         "cha": "Cha"
-      }
+      },
+      "armor_class_detail": "CA {value} : voir le détail",
+      "speed_detail": "Vitesse {n} m : voir le détail",
+      "manage_concentration": "Gérer la concentration",
+      "blocked": "Bloqué : actions, actions bonus et réactions.",
+      "disabled": "Désactivé",
+      "expand": "Tout voir",
+      "expand_count": "Tout voir (+{n})",
+      "collapse": "Réduire"
     },
     "save": {
       "titles": {
@@ -1518,7 +1618,8 @@
         "errors": {
           "load": "Impossible de lire les défauts du compte.",
           "save": "Le réglage n'a pas été enregistré."
-        }
+        },
+        "theme": "Thème de fond des fiches"
       },
       "delete": {
         "action": "Supprimer ce personnage",
@@ -1563,7 +1664,23 @@
         "concentration_ends": "Concentration ({spell}) : à 0 PV, elle prend fin.",
         "concentration_save": "Concentration ({spell}){source} : jet de sauvegarde de Constitution, DD {dc}."
       },
-      "apply": "Appliquer"
+      "apply": "Appliquer",
+      "maximum": {
+        "edit": "Modifier le maximum",
+        "title": "Maximum",
+        "less": "Baisser le maximum",
+        "more": "Augmenter le maximum",
+        "dice": "Dés de vie",
+        "constitution": "Constitution {modifier}, {n} niveau | Constitution {modifier}, {n} niveaux",
+        "per_level": "Bonus par niveau",
+        "initial": "Maximum initial",
+        "gap": "Modification",
+        "edited": "Maximum modifié",
+        "hint": "Le maximum initial continue de suivre ta Constitution et ton niveau. La modification s'y ajoute.",
+        "reset": "Revenir au maximum initial",
+        "save": "Enregistrer",
+        "summary": "{value} · initial {initial}, modification {gap}"
+      }
     },
     "death_saves": {
       "title": "Jets contre la mort",
@@ -1615,7 +1732,17 @@
       "failure_note": "« Raté » met fin à la concentration : {spell} disparaît du rail.",
       "roll": "Lancer le jet",
       "success": "Réussi",
-      "failure": "Raté"
+      "failure": "Raté",
+      "save_rule": "Après des dégâts : jet de sauvegarde de Constitution, DD 10 ou la moitié des dégâts si c'est plus.",
+      "break_hint": "Rompre la concentration met fin à l'effet suivi sur la fiche.",
+      "sheet_spells": "Un sort de la fiche",
+      "start": "Se concentrer",
+      "start_on": "Se concentrer sur {name}",
+      "no_slot_spent": "N'utilise pas d'emplacement : pour un sort déjà lancé, ou lancé hors de l'application.",
+      "other": "Autre chose",
+      "other_label": "Effet de monstre, sort hors catalogue…",
+      "keep": "Garder",
+      "break": "Rompre"
     },
     "rest": {
       "title": "Repos",
@@ -1693,7 +1820,7 @@
         "save_auto_fail": "échec automatique aux sauvegardes de {abilities}",
         "resist_all_damage": "résistance à tous les dégâts",
         "immune_poison": "immunité au poison",
-        "incapacitating": "fin de la concentration"
+        "incapacitating": "blocage des actions et fin de la concentration"
       },
       "name": "Nom",
       "duration": "Durée (rounds)",
@@ -1707,11 +1834,28 @@
         "weapons": "Armes",
         "meters": "Mètres",
         "score": "Valeur",
-        "amount": "Bonus"
+        "amount": "Bonus",
+        "name": "Nom",
+        "dice": "Nombre de dés",
+        "sides": "Faces",
+        "limit": "Limite",
+        "roll": "Jet",
+        "condition": "Condition (facultatif)"
       },
       "invalid": "Une valeur d'effet ou de durée est invalide.",
       "add_effect": "Ajouter l'effet",
-      "done": "Terminé"
+      "done": "Terminé",
+      "edit": "Modifier",
+      "disable": "Désactiver",
+      "enable": "Réactiver",
+      "disable_of": "Désactiver : {name}",
+      "enable_of": "Réactiver : {name}",
+      "disabled": "Désactivés",
+      "disabled_hint": "Un effet désactivé ne compte plus. Le réactiver relance sa durée si elle était terminée.",
+      "expired": "{lines} · durée terminée",
+      "save_effect": "Enregistrer",
+      "no_concentration": "Aucune",
+      "manage": "Gérer"
     },
     "spell_damage": {
       "title": "Dégâts · {spell}",
@@ -1755,7 +1899,75 @@
       "lapse_keep": "Elle continue",
       "lapse_end": "Elle prend fin",
       "lapse_kept": "{name} continue.",
-      "lapse_ended": "{name} prend fin."
+      "lapse_ended": "{name} prend fin.",
+      "attacks_left": "{n} attaque restante | {n} attaques restantes",
+      "attacks_made": "{n} attaque faite | {n} attaques faites"
+    },
+    "resources": {
+      "title": "Ressources",
+      "manage": "Gérer : {name}",
+      "description": "Dépenser ou regagner cette réserve",
+      "of": "sur {max}",
+      "save_dc": "DD {dc}",
+      "amount": "Quantité",
+      "spend": "Dépenser",
+      "regain": "Regagner",
+      "pay": "Payer",
+      "spend_for": "Dépenser pour",
+      "metamagic": "Métamagie",
+      "spell_level": "Niveau du sort",
+      "cantrip": "Mineur",
+      "flexible_casting": "Flexibilité des sorts",
+      "conversions": {
+        "create": "Créer un emplacement",
+        "convert": "Regagner des points",
+        "create_action": "Créer",
+        "convert_action": "Convertir"
+      },
+      "no_slot": "Aucun emplacement de sort.",
+      "slots": "{current} sur {max} emplacements",
+      "beast_shape": "Bêtes : FP {challenge} au plus, {flying}, {swimming}, {hours} h.",
+      "flying": {
+        "true": "vol permis",
+        "false": "sans vitesse de vol"
+      },
+      "swimming": {
+        "true": "nage permise",
+        "false": "sans vitesse de nage"
+      },
+      "amounts": {
+        "rage": "{n} rage | {n} rages",
+        "ki": "{n} ki | {n} ki",
+        "sorcery_points": "{n} point | {n} points",
+        "bardic_inspiration": "{n} utilisation | {n} utilisations",
+        "channel_divinity": "{n} utilisation | {n} utilisations",
+        "wild_shape": "{n} utilisation | {n} utilisations",
+        "lay_on_hands": "{n} point | {n} points",
+        "superiority_dice": "{n} dé | {n} dés"
+      },
+      "spell_level_cost": "Le niveau du sort (1 pour un sort mineur)"
+    },
+    "proficiencies": {
+      "help": "Ce que les règles donnent reste calculé. Tes changements s'y ajoutent.",
+      "kind": "Type de maîtrise",
+      "kinds": {
+        "skill": "Compétences",
+        "saving_throw": "Sauvegardes",
+        "weapon": "Armes",
+        "armor": "Armures",
+        "tool": "Outils",
+        "language": "Langues"
+      },
+      "levels": {
+        "none": "Aucune",
+        "proficient": "Maîtrise",
+        "expert": "Expertise"
+      },
+      "level_hint": "On peut ajouter à ce que les règles donnent, pas descendre en dessous.",
+      "owned": "Maîtrisées",
+      "add": "Ajouter",
+      "remove": "Retirer : {name}",
+      "owned_hint": "Bord doré : ajout manuel. Une maîtrise donnée par les règles peut aussi être retirée."
     }
   },
   "spell_casting": {
@@ -1786,7 +1998,11 @@
       "attack": "Attaque — {weapon}",
       "damage": "Dégâts — {weapon}",
       "damage_two_handed": "Dégâts (2 mains) — {weapon}",
-      "damage_offhand": "Dégâts main sec. — {weapon}"
+      "damage_offhand": "Dégâts main sec. — {weapon}",
+      "throw": "Lancer — {weapon}",
+      "damage_thrown": "Dégâts (lancer) — {weapon}",
+      "extra": "{name} — {weapon}",
+      "slot_damage": "{name} (niv. {level})"
     }
   },
   "class_resources": {

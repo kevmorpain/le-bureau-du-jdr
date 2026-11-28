@@ -5,16 +5,18 @@ import {
   isPlayableFeature,
   toFeatureCard,
   toItemCard,
+  needsToAct,
   toSpellCard,
   toWeaponCard,
 } from '../../app/utils/playCards'
+import { SpellComponent } from '../../server/db/schema/spells'
 
 const spellCard = (name: string, level: number, castingTime: string, over: Partial<Parameters<typeof toSpellCard>[0]> = {}) => toSpellCard({
   spellId: name.length,
   isArcanum: false,
   hasSlotAvailable: true,
   arcanumUses: null,
-  spell: { name, level, castingTime, concentration: false, ritual: false },
+  spell: { name, level, castingTime, concentration: false, ritual: false, components: [SpellComponent.Vocal, SpellComponent.Somatic] },
   ...over,
 })
 
@@ -51,6 +53,29 @@ describe('projection en cartes', () => {
     expect(isPlayableFeature(feature({ actionType: 'free', maxUses: null }))).toBe(false)
   })
 
+  it('une réserve sans action ne se joue pas : elle est dans la colonne ; avec une action, elle garde sa carte', () => {
+    expect(isPlayableFeature(feature({ actionType: null, maxUses: 5, isPool: true }))).toBe(false)
+    expect(isPlayableFeature(feature({ actionType: 'action', maxUses: 25, isPool: true }))).toBe(true)
+  })
+
+  it('une réserve de points se lit en points, pas en utilisations', () => {
+    const points = { resource: 'lay_on_hands', max: 25, remaining: 20 } as const
+    expect(toFeatureCard(feature({ maxUses: 25, currentUses: 5, points }))).toMatchObject({ uses: null, points, isAvailable: true })
+  })
+
+  it('une capacité à coût n\'est plus disponible quand la réserve ne peut pas la payer', () => {
+    const payment = { resource: 'ki', name: 'Ki', amount: 2 } as const
+    const card = (remaining: number | null) => toFeatureCard(feature({ maxUses: null, payment: { ...payment, remaining } }))
+    expect(card(2)).toMatchObject({ isAvailable: true, payment: { amount: 2 } })
+    expect(card(1).isAvailable).toBe(false)
+    expect(card(null).isAvailable).toBe(true)
+  })
+
+  it('un sort en rituel seulement n\'utilise ni emplacement ni action', () => {
+    expect(spellCard('Alarme', 1, '1 minute', { isRitualOnly: true, hasSlotAvailable: false }))
+      .toMatchObject({ cost: 'other', resource: null, isAvailable: true })
+  })
+
   it('une arme coûte une action ; sans munition elle n\'est plus disponible', () => {
     const base = { entryId: 4, name: 'Arc court', isRanged: true, maxUses: null, currentUses: 0, rechargeType: null }
     expect(toWeaponCard({ ...base, ammunition: null })).toMatchObject({ cost: 'action', reach: 'ranged', isAvailable: true, resource: null })
@@ -66,14 +91,14 @@ describe('projection en cartes', () => {
 describe('filtres et groupes', () => {
   const cards = [
     spellCard('Décharge occulte', 0, '1 action'),
-    spellCard('Maléfice', 1, '1 action bonus', { spell: { name: 'Maléfice', level: 1, castingTime: '1 action bonus', concentration: true, ritual: false } }),
+    spellCard('Maléfice', 1, '1 action bonus', { spell: { name: 'Maléfice', level: 1, castingTime: '1 action bonus', concentration: true, ritual: false, components: [SpellComponent.Vocal] } }),
     spellCard('Bouclier', 1, '1 réaction', { hasSlotAvailable: false }),
     toFeatureCard(feature()),
     toWeaponCard({ entryId: 4, name: 'Dague', isRanged: false, ammunition: null, maxUses: null, currentUses: 0, rechargeType: null }),
     toItemCard({ entryId: 7, name: 'Baguette', maxUses: 7, currentUses: 0, rechargeType: 'dawn' }),
   ]
   const names = (list: typeof cards) => list.map(card => card.name)
-  const all = { kind: 'all', cost: 'all', facets: [], search: '' } as const
+  const all = { kind: 'all', cost: 'all', facets: [], missingComponents: [], search: '' } as const
 
   it('par catégorie, par coût et par recherche', () => {
     expect(names(filterPlayCards(cards, { ...all, kind: 'spell' }))).toEqual(['Décharge occulte', 'Maléfice', 'Bouclier'])
@@ -87,6 +112,16 @@ describe('filtres et groupes', () => {
     expect(names(filterPlayCards(cards, { ...all, facets: ['cantrip'] }))).toEqual(['Décharge occulte'])
     expect(names(filterPlayCards(cards, { ...all, facets: ['melee'] }))).toEqual(['Dague'])
     expect(names(filterPlayCards(cards, { ...all, facets: ['short_rest', 'available'] }))).toEqual(['Second souffle'])
+  })
+
+  it('« Sans S » garde les sorts qui n\'ont pas cette composante, et ce qui n\'est pas un sort', () => {
+    expect(names(filterPlayCards(cards, { ...all, missingComponents: ['somatic'] }))).toEqual(['Maléfice', 'Second souffle', 'Dague', 'Baguette'])
+    expect(names(filterPlayCards(cards, { ...all, kind: 'spell', missingComponents: ['somatic', 'verbal'] }))).toEqual([])
+  })
+
+  it('un état bloquant vise les sorts et ce qui coûte une action, pas les objets à charges', () => {
+    expect(names(cards.filter(needsToAct))).toEqual(['Décharge occulte', 'Maléfice', 'Bouclier', 'Second souffle', 'Dague'])
+    expect(needsToAct(spellCard('Alarme', 1, '1 minute'))).toBe(true)
   })
 
   it('groupés dans l\'ordre action, bonus, réaction, autres ; groupes vides omis', () => {

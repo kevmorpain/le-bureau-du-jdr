@@ -59,6 +59,21 @@ describe('PV max dérivés — création', () => {
 })
 
 describe('PV max dérivés — équivalence serveur / fiche', () => {
+  it('l\'écart saisi à la main compte des deux côtés', async () => {
+    const payload = { ...clone(await loadCharacterSheet(db, sheetId)), hpAdjustment: 3 }
+    expect(sheetHitPointsOf(payload).maxHp).toBe(EXPECTED_MAX + 3)
+
+    let s!: ReturnType<typeof useCharacterSheet>
+    await mountSuspended(defineComponent({
+      setup() {
+        s = useCharacterSheet(ref(payload))
+        return () => h('div')
+      },
+    }))
+    expect(s.initialMaxHp.value).toBe(EXPECTED_MAX)
+    expect(s.effectiveMaxHp.value).toBe(EXPECTED_MAX + 3)
+  })
+
   it('le serveur et la fiche lisent le même maximum sur le même payload', async () => {
     const payload = clone(await loadCharacterSheet(db, sheetId))
     expect(sheetHitPointsOf(payload).maxHp).toBe(EXPECTED_MAX)

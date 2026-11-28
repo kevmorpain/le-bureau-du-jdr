@@ -24,6 +24,7 @@ export const updateCharacterSheetSchema = z.object({
   classes: z.array(classInputSchema).optional(),
   alignment: z.enum(ALIGNMENT_CODES).optional(),
   hpBase: z.number().int().min(0).optional(),
+  hpAdjustment: z.number().int().optional(),
   currentHp: z.number().int().min(0).optional(),
   temporaryHp: z.number().int().min(0).optional(),
   // `null` : fiche antérieure à la colonne — le client renvoie la fiche telle quelle.

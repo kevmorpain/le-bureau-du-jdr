@@ -1,6 +1,9 @@
 import type { ActionType, RechargeType } from '~~/server/db/schema/features'
+import type { SpellComponent } from '~~/server/db/schema/spells'
+import type { ResourceKey } from '~~/shared/rules/classResources'
 import { ACTION_COSTS, featureCostOf, spellCostOf, type ActionCost } from '~~/shared/rules/actionCost'
 import { matchesSearch } from '~~/shared/utils/search'
+import { isCastableWithout, type SpellComponentKey } from './spellComponents'
 
 export const PLAY_CARD_KINDS = ['spell', 'feature', 'weapon', 'item'] as const
 export type PlayCardKind = typeof PLAY_CARD_KINDS[number]
@@ -20,6 +23,18 @@ export interface PlayCardUses {
   remaining: number
 }
 
+export interface PlayCardPayment {
+  resource: ResourceKey
+  name: string
+  amount: number
+  // null: the reserve never runs out.
+  remaining: number | null
+}
+
+export interface PlayCardPoints extends PlayCardUses {
+  resource: ResourceKey
+}
+
 export interface PlayCard {
   key: string
   kind: PlayCardKind
@@ -34,14 +49,19 @@ export interface PlayCard {
   isRitual: boolean
   rechargeType: RechargeType | null
   reach: 'melee' | 'ranged' | null
+  components: readonly SpellComponent[] | null
+  payment: PlayCardPayment | null
+  // A pool of points (Lay on Hands): spent by any amount, from its own window.
+  points: PlayCardPoints | null
 }
 
 export interface PlayCardSpell {
   spellId: number
   isArcanum: boolean
+  isRitualOnly?: boolean
   hasSlotAvailable: boolean
   arcanumUses: PlayCardUses | null
-  spell: { name: string, level: number, castingTime: string, concentration: boolean, ritual: boolean }
+  spell: { name: string, level: number, castingTime: string, concentration: boolean, ritual: boolean, components: readonly SpellComponent[] }
 }
 
 export interface PlayCardFeature {
@@ -52,6 +72,9 @@ export interface PlayCardFeature {
   maxUses: number | null
   currentUses: number
   unlimited?: boolean
+  isPool?: boolean
+  payment?: PlayCardPayment | null
+  points?: PlayCardPoints | null
 }
 
 export interface PlayCardWeapon {
@@ -72,13 +95,13 @@ export interface PlayCardItem {
   rechargeType: RechargeType | null
 }
 
-const emptyCard = { resource: null, uses: null, spellLevel: null, isConcentration: false, isRitual: false, rechargeType: null, reach: null }
+const emptyCard = { resource: null, uses: null, spellLevel: null, isConcentration: false, isRitual: false, rechargeType: null, reach: null, components: null, payment: null, points: null }
 
 // Stored `currentUses` counts what has been SPENT; a card shows what is left.
 const getUses = (max: number | null | undefined, spent: number): PlayCardUses | null =>
   max && max > 0 ? { max, remaining: Math.max(0, max - spent) } : null
 
-export const toSpellCard = ({ spellId, isArcanum, hasSlotAvailable, arcanumUses, spell }: PlayCardSpell): PlayCard => {
+export const toSpellCard = ({ spellId, isArcanum, isRitualOnly = false, hasSlotAvailable, arcanumUses, spell }: PlayCardSpell): PlayCard => {
   const isCantrip = spell.level === 0
   return {
     ...emptyCard,
@@ -86,22 +109,27 @@ export const toSpellCard = ({ spellId, isArcanum, hasSlotAvailable, arcanumUses,
     kind: 'spell',
     id: spellId,
     name: spell.name,
-    cost: spellCostOf(spell.castingTime),
-    resource: isCantrip ? null : isArcanum ? 'arcanum' : 'slot',
+    // A ritual takes ten minutes more than the spell.
+    cost: isRitualOnly ? 'other' : spellCostOf(spell.castingTime),
+    resource: isCantrip || isRitualOnly ? null : isArcanum ? 'arcanum' : 'slot',
     uses: isArcanum ? arcanumUses : null,
-    isAvailable: isCantrip || (isArcanum ? (arcanumUses?.remaining ?? 0) > 0 : hasSlotAvailable),
+    isAvailable: isCantrip || isRitualOnly || (isArcanum ? (arcanumUses?.remaining ?? 0) > 0 : hasSlotAvailable),
     spellLevel: spell.level,
     isConcentration: spell.concentration,
     isRitual: spell.ritual,
+    components: spell.components,
   }
 }
 
-// A passive feature (no action, no limited use) has nothing to do during play.
+const hasActionCost = (feature: PlayCardFeature): boolean => feature.actionType !== null && feature.actionType !== 'free'
+
+// A passive feature (no action, no limited use) has nothing to do during play. A reserve is spent from the rail: its
+// feature keeps a card only when using it is an action in itself.
 export const isPlayableFeature = (feature: PlayCardFeature): boolean =>
-  (feature.actionType !== null && feature.actionType !== 'free') || (feature.maxUses ?? 0) > 0
+  hasActionCost(feature) || (!feature.isPool && (feature.maxUses ?? 0) > 0)
 
 export const toFeatureCard = (feature: PlayCardFeature): PlayCard => {
-  const uses = feature.unlimited ? null : getUses(feature.maxUses, feature.currentUses)
+  const uses = feature.unlimited || feature.points ? null : getUses(feature.maxUses, feature.currentUses)
   return {
     ...emptyCard,
     key: `feature-${feature.id}`,
@@ -111,8 +139,10 @@ export const toFeatureCard = (feature: PlayCardFeature): PlayCard => {
     cost: featureCostOf(feature.actionType),
     resource: uses ? 'uses' : null,
     uses,
-    isAvailable: !uses || uses.remaining > 0,
+    isAvailable: (!uses || uses.remaining > 0) && (feature.payment?.remaining ?? Infinity) >= (feature.payment?.amount ?? 0),
     rechargeType: feature.rechargeType,
+    payment: feature.payment ?? null,
+    points: feature.points ?? null,
   }
 }
 
@@ -171,18 +201,23 @@ export const FACETS_BY_KIND: Record<PlayCardKind | 'all', PlayFacet[]> = {
   item: ['available'],
 }
 
+// Casting takes an action on every turn it lasts, whatever the spell's casting time.
+export const needsToAct = (card: PlayCard): boolean => card.kind === 'spell' || card.cost !== 'other'
+
 export interface PlayCardFilters {
   kind: PlayCardKind | 'all'
   cost: ActionCost | 'all'
   facets: readonly PlayFacet[]
+  missingComponents: readonly SpellComponentKey[]
   search: string
 }
 
-export const filterPlayCards = (cards: readonly PlayCard[], { kind, cost, facets, search }: PlayCardFilters): PlayCard[] =>
+export const filterPlayCards = (cards: readonly PlayCard[], { kind, cost, facets, missingComponents, search }: PlayCardFilters): PlayCard[] =>
   cards.filter(card =>
     (kind === 'all' || card.kind === kind)
     && (cost === 'all' || card.cost === cost)
     && facets.every(facet => PLAY_FACETS[facet](card))
+    && isCastableWithout(card.components ?? [], missingComponents)
     && matchesSearch(card.name, search))
 
 export const groupPlayCardsByCost = (cards: readonly PlayCard[]): { cost: ActionCost, cards: PlayCard[] }[] =>

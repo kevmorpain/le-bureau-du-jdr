@@ -33,6 +33,8 @@ export const conditionMechanics: Record<ConditionKey, ConditionMechanics> = {
   exhaustion: {},
 }
 
+const INCAPACITATED_LINE = 'Neutralisé (aucune action ni réaction).'
+
 export const conditionTooltipLines: Record<ConditionKey, string[]> = {
   prone: [
     'Désavantage aux jets d\'attaque.',
@@ -73,7 +75,7 @@ export const conditionTooltipLines: Record<ConditionKey, string[]> = {
     'Les attaquants ont l\'avantage.',
   ],
   stunned: [
-    'Neutralisé (aucune action ni réaction).',
+    INCAPACITATED_LINE,
     'Vitesse réduite à 0.',
     'Rate automatiquement les jets de sauvegarde de Force et Dextérité.',
     'Les attaquants ont l\'avantage.',
@@ -82,7 +84,7 @@ export const conditionTooltipLines: Record<ConditionKey, string[]> = {
     'Ne peut pas effectuer d\'actions ni de réactions.',
   ],
   unconscious: [
-    'Neutralisé (aucune action ni réaction).',
+    INCAPACITATED_LINE,
     'Vitesse réduite à 0. Lâche tout ce qu\'il tient. Tombe à terre.',
     'Rate automatiquement les jets de sauvegarde de Force et Dextérité.',
     'Les attaquants ont l\'avantage.',
@@ -94,7 +96,7 @@ export const conditionTooltipLines: Record<ConditionKey, string[]> = {
     'Les attaquants ont le désavantage.',
   ],
   paralyzed: [
-    'Neutralisé (aucune action ni réaction).',
+    INCAPACITATED_LINE,
     'Vitesse réduite à 0.',
     'Rate automatiquement les jets de sauvegarde de Force et Dextérité.',
     'Les attaquants ont l\'avantage.',
@@ -102,7 +104,7 @@ export const conditionTooltipLines: Record<ConditionKey, string[]> = {
   ],
   petrified: [
     'Transformé en pierre. Poids multiplié par 10.',
-    'Neutralisé (aucune action ni réaction).',
+    INCAPACITATED_LINE,
     'Vitesse réduite à 0.',
     'Rate automatiquement les jets de sauvegarde de Force et Dextérité.',
     'Résistance à tous les types de dégâts.',
@@ -111,6 +113,10 @@ export const conditionTooltipLines: Record<ConditionKey, string[]> = {
   ],
   exhaustion: [],
 }
+
+// What a condition does besides preventing any action, which the sheet states on its own.
+export const conditionConsequences = (condition: ConditionKey): string[] =>
+  condition === 'incapacitated' ? [] : conditionTooltipLines[condition].filter(line => line !== INCAPACITATED_LINE)
 
 export const exhaustionImpactLines: string[] = [
   'Niv. 1 : Désavantage aux jets de caractéristique',

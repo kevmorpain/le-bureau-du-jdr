@@ -85,16 +85,18 @@ export const useCharacterAbilities = (
 
   // ─── Skills & saving throws ───────────────────────────────────────────────
 
-  const skillProficiencies = computed(() => proficiencyLevels(
-    [
-      ...(deps?.speciesEffects.value ?? []),
-      ...(deps?.featureEffects.value ?? []),
-      ...(deps?.backgroundEffects?.value ?? []),
-      ...(deps?.classSavingThrowEffects?.value ?? []),
-      ...(deps?.choiceEffects?.value ?? []),
-    ],
-    characterSheet?.value?.proficiencyOverrides ?? [],
-  ))
+  const proficiencyEffects = computed<Effect[]>(() => [
+    ...(deps?.speciesEffects.value ?? []),
+    ...(deps?.featureEffects.value ?? []),
+    ...(deps?.backgroundEffects?.value ?? []),
+    ...(deps?.classSavingThrowEffects?.value ?? []),
+    ...(deps?.choiceEffects?.value ?? []),
+  ])
+  const skillProficiencies = computed(() => proficiencyLevels(proficiencyEffects.value, characterSheet?.value?.proficiencyOverrides ?? []))
+  const ruleProficiencies = computed(() => proficiencyLevels(proficiencyEffects.value, []))
+
+  // What the rules give, before any manual change.
+  const getRuleProficiency = (skillKey: string): ProficiencyLevel => ruleProficiencies.value.get(skillKey) ?? 'none'
 
   const getEffectiveProficiency = (skillKey: string): ProficiencyLevel =>
     skillProficiencies.value.get(skillKey) ?? 'none'
@@ -178,6 +180,7 @@ export const useCharacterAbilities = (
     abilitySkillKeys,
     abilityScoreBonuses,
     getEffectiveProficiency,
+    getRuleProficiency,
     getSkillModifier,
     savingThrows,
     savingThrowBonuses,

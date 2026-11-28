@@ -30,6 +30,16 @@ export const EFFECT_TYPE_OPTIONS: { label: string, value: EffectType }[] = [
   { label: 'Bonus à une compétence passive', value: 'passive_skill_bonus' },
 ]
 
+// Read from an active item, but with no meaning as a temporary effect. The other types of the list are not applied (#214).
+export const ITEM_ONLY_EFFECT_TYPES = [
+  'weapon_damage_dice', 'advantage', 'swimming_speed', 'climbing_speed', 'burrowing_speed', 'darkvision',
+] as const satisfies EffectType[]
+
+export const EFFECT_DICE_LIMIT_OPTIONS = [
+  { label: 'À chaque attaque', value: 'each_hit' },
+  { label: 'Une fois par tour', value: 'once_per_turn' },
+]
+
 export const EFFECT_PASSIVE_SKILL_OPTIONS = [
   { label: 'Perception passive', value: 'perception' },
   { label: 'Investigation passive', value: 'investigation' },

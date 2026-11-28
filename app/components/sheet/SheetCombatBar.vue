@@ -61,6 +61,10 @@
                     :color="action.cost"
                   />
                 </button>
+                <span
+                  v-if="attacksText"
+                  class="combat__attacks"
+                >{{ attacksText }}</span>
               </span>
 
               <span class="combat__group">
@@ -96,6 +100,7 @@
 
           <DsButton
             :label="$t('sheet.combat.new_turn')"
+            class="combat__next"
             @click="handleNewTurn"
           />
         </div>
@@ -144,7 +149,7 @@ const characterSheetRef = toRef(() => characterSheet)
 const { t } = useI18n()
 const { effectiveSpeed } = useCharacterSheet(characterSheetRef)
 const {
-  round, initiative, movementUsed, usedActions, previousRound, advanceRound, moveBy, toggleAction, newTurn,
+  round, initiative, movementUsed, usedActions, attacks, previousRound, advanceRound, moveBy, toggleAction, newTurn,
   lapseQuestion, keepLapsed, endLapsed,
 } = useCombatTurn(characterSheetRef)
 
@@ -164,6 +169,13 @@ const turnActions = computed(() => TURN_ACTIONS.map(key => ({
   label: t(`ds.cost.${COSTS[key]}.name`),
   isSpent: usedActions.value[key],
 })))
+
+const attacksText = computed(() => {
+  const { made, allowed } = attacks.value
+  if (!made || allowed < 2) return null
+  const left = allowed - made
+  return left > 0 ? t('sheet.combat.attacks_left', left) : t('sheet.combat.attacks_made', made)
+})
 
 const lapsingNames = computed(() => lapseQuestion.value.map(f => f.name).join(', '))
 
@@ -190,6 +202,11 @@ const handleEnd = async () => {
 </script>
 
 <style scoped>
+.combat__attacks {
+  font-size: 11.5px;
+  color: var(--color-ds-mute);
+}
+
 .combat__frame {
   --ds-cut: var(--ds-cut-step);
   --ds-edge-color: var(--color-ds-gold-dim);
@@ -205,9 +222,12 @@ const handleEnd = async () => {
 
 .combat__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
+  gap: 8px 18px;
 }
+
+.combat__next { margin-left: auto; }
 
 .combat__stats {
   display: flex;

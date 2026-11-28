@@ -98,6 +98,12 @@ export interface WeaponStats {
   isProficient: boolean
   // Part de `damageBonus` due à la Rage (arme de corps à corps maniée avec la Force).
   rageBonus: number
+  // What the attack and damage bonuses start from, before the effects below.
+  ability: 'str' | 'dex'
+  abilityModifier: number
+  proficiencyBonus: number
+  archeryBonus: number
+  duelingBonus: number
   // Part de `attackBonus` / `damageBonus` due aux effets (capacités, objets, effets temporaires), source par source.
   attackParts: BonusPart[]
   damageParts: BonusPart[]
@@ -438,6 +444,11 @@ export const useCharacterInventory = (
           magicBonus: entry.magicBonus ?? 0,
           isProficient: proficient,
           rageBonus,
+          ability: isFinesse ? (dexMod > strMod ? 'dex' : 'str') : isRanged ? 'dex' : 'str',
+          abilityModifier: abilityMod,
+          proficiencyBonus: proficient ? profBonus : 0,
+          archeryBonus,
+          duelingBonus,
           attackParts,
           damageParts,
           extraDamageDice: [

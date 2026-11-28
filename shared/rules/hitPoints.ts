@@ -45,24 +45,25 @@ export const hitPointsPerLevelBonus = (effects: readonly Effect[]): number =>
 
 export interface MaxHitPointsInput {
   hpBase: number
+  adjustment?: number
   totalLevel: number
   conMod: number
   perLevelBonus: number
   exhaustionLevel: number
 }
 
+// Plancher : un malus de CON ne fait jamais passer le maximum sous 1.
+export const initialMaxHitPoints = ({ hpBase, conMod, perLevelBonus, totalLevel }: Omit<MaxHitPointsInput, 'adjustment' | 'exhaustionLevel'>): number =>
+  Math.max(1, hpBase + (conMod + perLevelBonus) * totalLevel)
+
 export const maxHitPoints = (input: MaxHitPointsInput): number => {
-  // Plancher : un malus de CON ne fait jamais passer le maximum sous 1.
-  const full = Math.max(1, input.hpBase + (input.conMod + input.perLevelBonus) * input.totalLevel)
+  const full = Math.max(1, initialMaxHitPoints(input) + (input.adjustment ?? 0))
   return input.exhaustionLevel >= EXHAUSTION_HALVES_MAX_HP_AT ? Math.floor(full / 2) : full
 }
 
-// Édition directe du maximum : on saisit le total affiché, on stocke ce qui reste hors CON et hors bonus par niveau.
-export const hpBaseFromTotal = (total: number, totalLevel: number, conMod: number, perLevelBonus: number): number =>
-  total - (conMod + perLevelBonus) * totalLevel
-
 export interface HitPointsSheet extends EffectInputsSheet {
   hpBase: number
+  hpAdjustment?: number
   exhaustionLevel: number
   baseAbilityScores?: { abilityId: string, value: number }[]
   inventory?: readonly InventoryEntryEffects[]
@@ -99,7 +100,7 @@ export const sheetHitPoints = (sheet: HitPointsSheet): SheetHitPoints => {
   const perLevelBonus = hitPointsPerLevelBonus([...speciesEffects, ...featureEffects, ...activeEffects])
 
   return {
-    maxHp: maxHitPoints({ hpBase: sheet.hpBase, totalLevel, conMod, perLevelBonus, exhaustionLevel: sheet.exhaustionLevel }),
+    maxHp: maxHitPoints({ hpBase: sheet.hpBase, adjustment: sheet.hpAdjustment, totalLevel, conMod, perLevelBonus, exhaustionLevel: sheet.exhaustionLevel }),
     conMod,
     naturalConMod: abilityMod(scores.con.total - scores.con.items),
     totalLevel,

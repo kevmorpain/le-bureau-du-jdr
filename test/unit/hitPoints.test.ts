@@ -6,7 +6,7 @@ import {
   baseHitPointsBounds,
   hitPointGain,
   hitPointsPerLevelBonus,
-  hpBaseFromTotal,
+  initialMaxHitPoints,
   maxHitPoints,
 } from '../../shared/rules/hitPoints'
 
@@ -84,11 +84,18 @@ describe('maxHitPoints', () => {
   })
 })
 
-describe('hpBaseFromTotal', () => {
-  it('retire la CON et les bonus par niveau du total saisi, et maxHitPoints le restitue', () => {
-    const hpBase = hpBaseFromTotal(50, 4, 3, 2)
-    expect(hpBase).toBe(30)
-    expect(maxHitPoints({ hpBase, totalLevel: 4, conMod: 3, perLevelBonus: 2, exhaustionLevel: 0 })).toBe(50)
+describe('écart saisi à la main', () => {
+  const parts = { hpBase: 30, totalLevel: 4, conMod: 3, perLevelBonus: 0 }
+
+  it('s\'ajoute au maximum initial, qui continue de suivre la CON et le niveau', () => {
+    expect(initialMaxHitPoints(parts)).toBe(42)
+    expect(maxHitPoints({ ...parts, adjustment: 2, exhaustionLevel: 0 })).toBe(44)
+    expect(maxHitPoints({ ...parts, conMod: 4, totalLevel: 5, adjustment: 2, exhaustionLevel: 0 })).toBe(52)
+  })
+
+  it('compte avant la moitié de l\'épuisement et ne fait pas passer le maximum sous 1', () => {
+    expect(maxHitPoints({ ...parts, adjustment: 4, exhaustionLevel: 4 })).toBe(23)
+    expect(maxHitPoints({ ...parts, adjustment: -100, exhaustionLevel: 0 })).toBe(1)
   })
 })
 
