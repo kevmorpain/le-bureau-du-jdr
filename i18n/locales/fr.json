@@ -976,6 +976,13 @@
     },
     "nav_label": "Vues de la fiche",
     "characters": "Personnages",
+    "tabs": {
+      "more": "Plus"
+    },
+    "header": {
+      "expand": "Déplier la fiche : caractéristiques, magie, effets, repos et combat",
+      "rail_title": "Fiche"
+    },
     "views": {
       "play": "En jeu",
       "character": "Personnage",
@@ -1272,6 +1279,7 @@
       "owned": "{name} est déjà dans le grimoire",
       "in_grimoire": "Dans le grimoire",
       "no_result": "Aucun sort trouvé.",
+      "back": "Retour à la liste",
       "status": {
         "owned": "Déjà dans le grimoire.",
         "added": "Ajouté au grimoire.",

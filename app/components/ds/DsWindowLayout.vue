@@ -84,4 +84,8 @@ const emit = defineEmits<{ close: [] }>()
   justify-content: flex-end;
   gap: 10px;
 }
+
+@media (max-width: 767px) {
+  .window__foot { flex-wrap: wrap; }
+}
 </style>

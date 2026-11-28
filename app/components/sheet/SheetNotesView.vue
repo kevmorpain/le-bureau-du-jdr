@@ -331,4 +331,16 @@ const identitySections = computed(() => [
   color: var(--color-ds-ink);
   white-space: pre-line;
 }
+
+@media (max-width: 767px) {
+  .manage {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .manage__side {
+    flex: none;
+    min-width: 0;
+  }
+}
 </style>

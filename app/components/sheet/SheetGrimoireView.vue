@@ -564,4 +564,12 @@ const handleConfirmRemove = async () => {
 }
 
 .grimoire__action { width: 240px; }
+
+@media (max-width: 767px) {
+  .list-head,
+  .spell-row { grid-template-columns: minmax(0, 1fr) auto; }
+
+  .list-head .wide,
+  .spell-row .wide { display: none; }
+}
 </style>

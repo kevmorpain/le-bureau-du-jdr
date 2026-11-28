@@ -243,4 +243,18 @@ const handleDelete = async () => {
   font-size: 12px;
   color: var(--color-ds-mute);
 }
+
+@media (max-width: 767px) {
+  .manage {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .manage__side {
+    flex: none;
+    min-width: 0;
+  }
+
+  .setting { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

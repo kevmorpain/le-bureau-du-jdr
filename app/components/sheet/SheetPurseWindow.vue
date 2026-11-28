@@ -122,4 +122,8 @@ const handleApply = () => {
   font-size: 13px;
   color: var(--color-ds-gold);
 }
+
+@media (max-width: 767px) {
+  .coins { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 </style>
