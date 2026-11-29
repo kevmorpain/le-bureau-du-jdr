@@ -45,13 +45,15 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
     .innerJoin(schema.items, eq(schema.characterInventory.itemId, schema.items.id))
     .where(eq(schema.characterInventory.characterSheetId, id))
 
-  const inventoryItemIds = inventoryRows.map(r => r.item.id)
-  const itemEffectsRows = inventoryItemIds.length
+  const itemEffectsRows = inventoryRows.length
     ? await db
         .select({ itemId: schema.itemEffects.itemId, effect: schema.effects })
         .from(schema.itemEffects)
         .innerJoin(schema.effects, eq(schema.itemEffects.effectId, schema.effects.id))
-        .where(inArray(schema.itemEffects.itemId, inventoryItemIds))
+        .where(inArray(schema.itemEffects.itemId, db
+          .select({ itemId: schema.characterInventory.itemId })
+          .from(schema.characterInventory)
+          .where(eq(schema.characterInventory.characterSheetId, id))))
     : []
 
   const effectsByItem = new Map<number, typeof schema.effects.$inferSelect[]>()

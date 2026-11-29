@@ -8,6 +8,7 @@ import type { PactBoon } from '~~/shared/rules/pactBoon'
 import { resolveExpertiseProgressionId, expertiseWriteStmts, expertiseGainedAtLevel } from '~~/server/utils/expertise'
 import { CharacterValidationError, featChoicesSchema } from '~~/server/utils/characterCreate'
 import { buildCatalog } from '~~/server/utils/catalog'
+import { chunkRows } from '~~/server/utils/chunkRows'
 import { getContentAccessError, isAccessible, loadSheetPackIds, type ContentRefs, type PackIds } from '~~/server/utils/contentPacks'
 import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
 import { levelUpReplacements } from '~~/server/utils/duplicateProficiencies'
@@ -475,11 +476,9 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     choices: gained,
   }))
 
-  if (newFeatureIds.length) {
-    stmts.push(db.insert(schema.characterFeatures)
-      .values(newFeatureIds.map(featureId => ({ characterSheetId, featureId, currentUses: 0 })))
-      .onConflictDoNothing())
-  }
+  const newFeatureRows = newFeatureIds.map(featureId => ({ characterSheetId, featureId, currentUses: 0 }))
+  stmts.push(...chunkRows(schema.characterFeatures, newFeatureRows)
+    .map(rows => db.insert(schema.characterFeatures).values(rows).onConflictDoNothing()))
 
   stmts.push(db.update(schema.characterSheets)
     .set({ hpBase: charSheet.hpBase + hpGained, currentHitDie: updatedHitDie as unknown as typeof charSheet.currentHitDie })
@@ -507,12 +506,10 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     )))
   }
 
-  const allNewSpellIds = [...(d.newCantripIds ?? []), ...(d.newSpellIds ?? [])]
-  if (allNewSpellIds.length) {
-    stmts.push(db.insert(schema.characterSpells)
-      .values(allNewSpellIds.map(spellId => ({ characterSheetId, spellId, classId: cls.id, isKnown: true, isPrepared: false })))
-      .onConflictDoNothing())
-  }
+  const newSpellRows = [...(d.newCantripIds ?? []), ...(d.newSpellIds ?? [])]
+    .map(spellId => ({ characterSheetId, spellId, classId: cls.id, isKnown: true, isPrepared: false }))
+  stmts.push(...chunkRows(schema.characterSpells, newSpellRows)
+    .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()))
 
   if (pactBoon === 'chain' && familiarSpellId != null) {
     stmts.push(db.insert(schema.characterSpells)

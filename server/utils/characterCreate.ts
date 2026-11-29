@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
 import { isPassiveGrant } from '~~/server/utils/features'
 import { buildCatalog } from '~~/server/utils/catalog'
+import { chunkRows } from '~~/server/utils/chunkRows'
 import { getContentAccessError, isAccessible, loadUserPackIds, type ContentRefs, type PackIds } from '~~/server/utils/contentPacks'
 import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
 import { featurePickSchema, featurePickStmts, pickedPactBoon } from '~~/server/utils/featurePicks'
@@ -353,7 +354,31 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
   return { picks, choices }
 }
 
+// Set as soon as the sheet row is written, for the cleanup of a creation that fails afterwards.
+interface CreationProgress { sheetId: number | null }
+
+// The sheet row is written before the batch, which needs its id: without this, a failed creation leaves an empty sheet.
 export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: number): Promise<{ id: number }> {
+  const progress: CreationProgress = { sheetId: null }
+  try {
+    return await writeCharacter(db, d, ownerId, progress)
+  } catch (error) {
+    if (progress.sheetId != null) {
+      await deletePartialSheet(db, progress.sheetId).catch((cleanupError: unknown) => {
+        console.error('[createCharacter] partial sheet not deleted:', progress.sheetId, cleanupError)
+      })
+    }
+    throw error
+  }
+}
+
+async function deletePartialSheet(db: Db, sheetId: number): Promise<void> {
+  await db.delete(schema.characterSheets).where(eq(schema.characterSheets.id, sheetId))
+  // No foreign key links a custom background to its sheet.
+  await db.delete(schema.backgrounds).where(eq(schema.backgrounds.characterSheetId, sheetId))
+}
+
+async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, progress: CreationProgress): Promise<{ id: number }> {
   const packIds = await loadUserPackIds(db, ownerId)
 
   // 1. Lectures des entités résolues côté client
@@ -531,6 +556,7 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
     } as any)
     .returning()
   const sheetId = sheet!.id
+  progress.sheetId = sheetId
 
   // Hors batch : son id est requis pour la liaison.
   let customBackgroundId: number | null = null
@@ -578,41 +604,34 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
 
   stmts.push(...await featurePickStmts(db, { characterSheetId: sheetId, classId: cls.id, ruleset, picks: d.featurePicks, choices: validated.choices }))
 
-  if (d.abilityScoreChoices?.length) {
-    stmts.push(db.insert(schema.characterChoices).values(
-      d.abilityScoreChoices.map(asc => ({
-        characterSheetId: sheetId,
-        progressionId: asc.progressionId,
-        payload: asc.payload as Partial<Record<AbilityKey, number>>,
-      })),
-    ))
-  }
+  const abilityScoreChoiceRows = (d.abilityScoreChoices ?? []).map(asc => ({
+    characterSheetId: sheetId,
+    progressionId: asc.progressionId,
+    payload: asc.payload as Partial<Record<AbilityKey, number>>,
+  }))
+  stmts.push(...chunkRows(schema.characterChoices, abilityScoreChoiceRows)
+    .map(rows => db.insert(schema.characterChoices).values(rows)))
 
-  if (d.weaponMasteryChoices?.length) {
-    const wmRows = d.weaponMasteryChoices.flatMap(wm =>
-      wm.weapons.map(weapon => ({ characterSheetId: sheetId, progressionId: wm.progressionId, selectedValue: weapon })),
-    )
-    if (wmRows.length) stmts.push(db.insert(schema.characterChoices).values(wmRows).onConflictDoNothing())
-  }
+  const weaponMasteryRows = (d.weaponMasteryChoices ?? []).flatMap(wm =>
+    wm.weapons.map(weapon => ({ characterSheetId: sheetId, progressionId: wm.progressionId, selectedValue: weapon })),
+  )
+  stmts.push(...chunkRows(schema.characterChoices, weaponMasteryRows)
+    .map(rows => db.insert(schema.characterChoices).values(rows).onConflictDoNothing()))
 
-  if (passiveFeatureIds.length) {
-    stmts.push(db.insert(schema.characterFeatures).values(
-      passiveFeatureIds.map(featureId => ({ characterSheetId: sheetId, featureId, currentUses: 0 })),
-    ))
-  }
+  const passiveFeatureRows = passiveFeatureIds.map(featureId => ({ characterSheetId: sheetId, featureId, currentUses: 0 }))
+  stmts.push(...chunkRows(schema.characterFeatures, passiveFeatureRows)
+    .map(rows => db.insert(schema.characterFeatures).values(rows)))
 
-  if (d.asiBonuses?.length) {
-    stmts.push(db.insert(schema.characterAbilityScoreImprovements).values(
-      d.asiBonuses.map(b => ({
-        characterSheetId: sheetId,
-        classId: cls.id,
-        classLevel: b.classLevel,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ability: b.ability as any,
-        amount: b.amount,
-      })),
-    ))
-  }
+  const asiBonusRows = (d.asiBonuses ?? []).map(b => ({
+    characterSheetId: sheetId,
+    classId: cls.id,
+    classLevel: b.classLevel,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ability: b.ability as any,
+    amount: b.amount,
+  }))
+  stmts.push(...chunkRows(schema.characterAbilityScoreImprovements, asiBonusRows)
+    .map(rows => db.insert(schema.characterAbilityScoreImprovements).values(rows)))
 
   const featRows = [
     ...(d.asiFeats ?? []).map(f => ({
@@ -634,10 +653,9 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
         }]
       : []),
   ]
-  if (featRows.length) {
+  stmts.push(...chunkRows(schema.characterFeatures, featRows)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    stmts.push(db.insert(schema.characterFeatures).values(featRows as any).onConflictDoNothing())
-  }
+    .map(rows => db.insert(schema.characterFeatures).values(rows as any).onConflictDoNothing()))
 
   // Faveur des fées (dons marqués `other:{kind:'fey_touched_spells'}`) : octroie Foulée brumeuse
   // (fixe) + le sort de niveau 1 choisi (choices.spellId) comme sorts connus (source 'feat').
@@ -670,12 +688,9 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
     }
   }
 
-  const abilityEntries = Object.entries(d.abilityScores)
-  if (abilityEntries.length) {
-    stmts.push(db.insert(schema.characterAbilityScores).values(
-      abilityEntries.map(([key, value]) => ({ characterSheetId: sheetId, abilityId: key, value })),
-    ))
-  }
+  const abilityScoreRows = Object.entries(d.abilityScores).map(([key, value]) => ({ characterSheetId: sheetId, abilityId: key, value }))
+  stmts.push(...chunkRows(schema.characterAbilityScores, abilityScoreRows)
+    .map(rows => db.insert(schema.characterAbilityScores).values(rows)))
 
   // Picks génériques (compétences de classe comprises) → character_choices ; les maîtrises sont dérivées à la lecture.
   stmts.push(...choicePickWriteStmts(db, sheetId, validated.picks))
@@ -690,11 +705,9 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
     ...d.selectedLanguages.map(value => ({ proficiencyType: 'language' as const, value })),
     ...(d.variantHumanSkill ? [{ proficiencyType: 'skill' as const, value: d.variantHumanSkill }] : []),
   ]
-  if (variantHumanGrants.length) {
-    stmts.push(db.insert(schema.characterProficiencyOverrides).values(
-      variantHumanGrants.map(g => ({ characterSheetId: sheetId, ...g, action: 'grant' as const })),
-    ))
-  }
+  const variantHumanRows = variantHumanGrants.map(g => ({ characterSheetId: sheetId, ...g, action: 'grant' as const }))
+  stmts.push(...chunkRows(schema.characterProficiencyOverrides, variantHumanRows)
+    .map(rows => db.insert(schema.characterProficiencyOverrides).values(rows)))
 
   const subclassName = (await subclassNamesById(db, [subclassId])).get(subclassId ?? -1) ?? null
   const casterType = effectiveCasterType(cls.ruleset, cls.spellcastingType, classSlugFromName(cls.name) ?? '', subclassName)
@@ -705,28 +718,23 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .map((total, i) => ({ characterSheetId: sheetId, slotLevel: i + 1, slotType: slotType as any, total, used: 0 }))
       .filter(r => r.total > 0)
-    if (slotRows.length) {
-      stmts.push(db.insert(schema.characterSpellSlots).values(slotRows))
-    }
+    stmts.push(...chunkRows(schema.characterSpellSlots, slotRows)
+      .map(rows => db.insert(schema.characterSpellSlots).values(rows)))
   }
 
-  if (d.spellIds.length) {
-    stmts.push(db.insert(schema.characterSpells).values(
-      d.spellIds.map(spellId => ({ characterSheetId: sheetId, spellId, classId: cls.id, isKnown: true, isPrepared: d.preparedSpellIds?.includes(spellId) ?? true })),
-    ))
-  }
+  const spellRows = d.spellIds.map(spellId => ({ characterSheetId: sheetId, spellId, classId: cls.id, isKnown: true, isPrepared: d.preparedSpellIds?.includes(spellId) ?? true }))
+  stmts.push(...chunkRows(schema.characterSpells, spellRows)
+    .map(rows => db.insert(schema.characterSpells).values(rows)))
 
   // isPactWeapon posé à l'insert pour éviter un read+update.
-  if (d.inventory.length) {
-    stmts.push(db.insert(schema.characterInventory).values(
-      d.inventory.map(({ itemId, quantity }) => ({
-        characterSheetId: sheetId,
-        itemId,
-        quantity,
-        isPactWeapon: pactBoon === 'blade' && d.pactWeaponItemId === itemId,
-      })),
-    ))
-  }
+  const inventoryRows = d.inventory.map(({ itemId, quantity }) => ({
+    characterSheetId: sheetId,
+    itemId,
+    quantity,
+    isPactWeapon: pactBoon === 'blade' && d.pactWeaponItemId === itemId,
+  }))
+  stmts.push(...chunkRows(schema.characterInventory, inventoryRows)
+    .map(rows => db.insert(schema.characterInventory).values(rows)))
 
   if (pactBoon === 'chain' && familiarSpellId != null) {
     stmts.push(db.insert(schema.characterSpells)
@@ -734,9 +742,9 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
       .values({ characterSheetId: sheetId, spellId: familiarSpellId, classId: cls.id, isKnown: true, isPrepared: false, source: 'pact_chain' } as any)
       .onConflictDoNothing())
   } else if (pactBoon === 'tome' && d.pactBoonCantripIds?.length) {
-    stmts.push(db.insert(schema.characterSpells)
-      .values(d.pactBoonCantripIds.map(spellId => ({ characterSheetId: sheetId, spellId, classId: cls.id, isKnown: true, isPrepared: false, source: 'pact_tome' as const })))
-      .onConflictDoNothing())
+    const pactCantripRows = d.pactBoonCantripIds.map(spellId => ({ characterSheetId: sheetId, spellId, classId: cls.id, isKnown: true, isPrepared: false, source: 'pact_tome' as const }))
+    stmts.push(...chunkRows(schema.characterSpells, pactCantripRows)
+      .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()))
   }
 
   // Sort mineur choisi par un trait d'espèce ou de lignée (Haut-elfe) : rangé avec les sorts innés.
@@ -745,11 +753,9 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
       c.progressionId === p.progressionId && (c.ownerSpeciesId != null || c.ownerLineageId != null)))
     .map(p => p.spellId!)
   const speciesSpellIds = [...new Set([...speciesGrantSpellIds, ...speciesChoiceSpellIds])]
-  if (speciesSpellIds.length) {
-    stmts.push(db.insert(schema.characterSpells)
-      .values(speciesSpellIds.map(spellId => ({ characterSheetId: sheetId, spellId, isKnown: true, isPrepared: false, source: 'species' as const })))
-      .onConflictDoNothing())
-  }
+  const speciesSpellRows = speciesSpellIds.map(spellId => ({ characterSheetId: sheetId, spellId, isKnown: true, isPrepared: false, source: 'species' as const }))
+  stmts.push(...chunkRows(schema.characterSpells, speciesSpellRows)
+    .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()))
 
   for (const arc of d.arcaneMysteria ?? []) {
     const source = ARCANUM_SPELL_LEVEL_TO_SOURCE[arc.spellLevel]

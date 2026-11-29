@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
+import { chunkRows } from '~~/server/utils/chunkRows'
 import type { Db } from '~~/server/utils/db'
 import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
 import type { FeaturePick } from '~~/shared/rules/featurePicks'
@@ -106,20 +107,11 @@ export async function featurePickStmts(db: Db, ctx: FeaturePickContext): Promise
         eq(schema.characterFeatures.featureId, r.featureId),
       )),
     ]),
-    ...(picks.length
-      ? [
-          db.insert(schema.characterChoices)
-            .values(picks.map(p => ({ characterSheetId, progressionId: p.progressionId, selectedFeatureId: p.featureId })))
-            .onConflictDoNothing(),
-          db.insert(schema.characterFeatures)
-            .values(picks.map(p => ({ characterSheetId, featureId: p.featureId, currentUses: 0 })))
-            .onConflictDoNothing(),
-        ]
-      : []),
-    ...(grantedSpellIds.length
-      ? [db.insert(schema.characterSpells)
-          .values(grantedSpellIds.map(spellId => ({ characterSheetId, spellId, classId, isKnown: true, isPrepared: false, source: 'invocation' as const })))
-          .onConflictDoNothing()]
-      : []),
+    ...chunkRows(schema.characterChoices, picks.map(p => ({ characterSheetId, progressionId: p.progressionId, selectedFeatureId: p.featureId })))
+      .map(rows => db.insert(schema.characterChoices).values(rows).onConflictDoNothing()),
+    ...chunkRows(schema.characterFeatures, picks.map(p => ({ characterSheetId, featureId: p.featureId, currentUses: 0 })))
+      .map(rows => db.insert(schema.characterFeatures).values(rows).onConflictDoNothing()),
+    ...chunkRows(schema.characterSpells, grantedSpellIds.map(spellId => ({ characterSheetId, spellId, classId, isKnown: true, isPrepared: false, source: 'invocation' as const })))
+      .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()),
   ]
 }

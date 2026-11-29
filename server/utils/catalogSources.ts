@@ -80,6 +80,12 @@ export async function loadSubclasses(db: Db, className: string, ruleset: Ruleset
 }
 
 export async function loadFeats(db: Db, ruleset: Ruleset = '5', extended = false, packIds: PackIds = PUBLIC_ONLY) {
+  const isListedFeat = and(
+    eq(schema.features.featureType, 'feat'),
+    isAccessible(schema.features.packId, packIds),
+    eq(schema.features.ruleset, ruleset),
+    ...(extended ? [] : [eq(schema.features.source, CORE_SOURCE)]),
+  )
   const feats = await db
     .select({
       id: schema.features.id,
@@ -89,21 +95,15 @@ export async function loadFeats(db: Db, ruleset: Ruleset = '5', extended = false
       featCategory: schema.features.featCategory, // catégorie 2024 (null pour les dons 2014)
     })
     .from(schema.features)
-    .where(and(
-      eq(schema.features.featureType, 'feat'),
-      isAccessible(schema.features.packId, packIds),
-      eq(schema.features.ruleset, ruleset),
-      ...(extended ? [] : [eq(schema.features.source, CORE_SOURCE)]),
-    ))
+    .where(isListedFeat)
 
   if (feats.length === 0) return []
 
-  const featIds = feats.map(f => f.id)
   const links = await db
     .select({ featureId: schema.featureEffects.featureId, effect: schema.effects })
     .from(schema.featureEffects)
     .innerJoin(schema.effects, eq(schema.featureEffects.effectId, schema.effects.id))
-    .where(inArray(schema.featureEffects.featureId, featIds))
+    .where(inArray(schema.featureEffects.featureId, db.select({ id: schema.features.id }).from(schema.features).where(isListedFeat)))
 
   const effectsByFeat = new Map<number, (typeof schema.effects.$inferSelect)[]>()
   for (const link of links) {
@@ -117,6 +117,12 @@ export async function loadFeats(db: Db, ruleset: Ruleset = '5', extended = false
 }
 
 export async function loadInvocations(db: Db, ruleset: Ruleset = '5', extended = false, packIds: PackIds = PUBLIC_ONLY) {
+  const isListedInvocation = and(
+    eq(schema.features.featureType, 'eldritch_invocation'),
+    isAccessible(schema.features.packId, packIds),
+    eq(schema.features.ruleset, ruleset),
+    ...(extended ? [] : [eq(schema.features.source, CORE_SOURCE)]),
+  )
   const features = await db
     .select({
       id: schema.features.id,
@@ -126,16 +132,10 @@ export async function loadInvocations(db: Db, ruleset: Ruleset = '5', extended =
       prerequisites: schema.features.prerequisites,
     })
     .from(schema.features)
-    .where(and(
-      eq(schema.features.featureType, 'eldritch_invocation'),
-      isAccessible(schema.features.packId, packIds),
-      eq(schema.features.ruleset, ruleset),
-      ...(extended ? [] : [eq(schema.features.source, CORE_SOURCE)]),
-    ))
+    .where(isListedInvocation)
 
   if (features.length === 0) return []
 
-  const featureIds = features.map(f => f.id)
   const effectRows = await db
     .select({
       featureId: schema.featureEffects.featureId,
@@ -144,7 +144,7 @@ export async function loadInvocations(db: Db, ruleset: Ruleset = '5', extended =
     })
     .from(schema.featureEffects)
     .innerJoin(schema.effects, eq(schema.featureEffects.effectId, schema.effects.id))
-    .where(inArray(schema.featureEffects.featureId, featureIds))
+    .where(inArray(schema.featureEffects.featureId, db.select({ id: schema.features.id }).from(schema.features).where(isListedInvocation)))
 
   const effectsByFeature = new Map<number, Effect[]>()
   for (const row of effectRows) {
@@ -174,6 +174,12 @@ export interface CatalogClassFeature {
 // Les capacités que `createCharacter` attribue d'office (même sélection, `isPassiveGrant`), réduites à celles qui portent
 // des effets : le builder en projette ce que la fiche créée en dérivera.
 export async function loadClassFeatures(db: Db, ruleset: Ruleset = '5', packIds: PackIds = PUBLIC_ONLY): Promise<CatalogClassFeature[]> {
+  const isListedFeature = and(
+    inArray(schema.features.featureType, ['class_feature', 'subclass_feature']),
+    isPassiveGrant(),
+    isAccessible(schema.features.packId, packIds),
+    eq(schema.features.ruleset, ruleset),
+  )
   const features = await db
     .select({
       id: schema.features.id,
@@ -183,12 +189,7 @@ export async function loadClassFeatures(db: Db, ruleset: Ruleset = '5', packIds:
       levelRequired: schema.features.levelRequired,
     })
     .from(schema.features)
-    .where(and(
-      inArray(schema.features.featureType, ['class_feature', 'subclass_feature']),
-      isPassiveGrant(),
-      isAccessible(schema.features.packId, packIds),
-      eq(schema.features.ruleset, ruleset),
-    ))
+    .where(isListedFeature)
     .orderBy(asc(schema.features.id))
 
   if (features.length === 0) return []
@@ -197,7 +198,7 @@ export async function loadClassFeatures(db: Db, ruleset: Ruleset = '5', packIds:
     .select({ featureId: schema.featureEffects.featureId, type: schema.effects.type, value: schema.effects.value })
     .from(schema.featureEffects)
     .innerJoin(schema.effects, eq(schema.featureEffects.effectId, schema.effects.id))
-    .where(inArray(schema.featureEffects.featureId, features.map(f => f.id)))
+    .where(inArray(schema.featureEffects.featureId, db.select({ id: schema.features.id }).from(schema.features).where(isListedFeature)))
 
   const effectsByFeature = new Map<number, Effect[]>()
   for (const row of effectRows) {
