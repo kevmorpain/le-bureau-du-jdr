@@ -34,7 +34,7 @@ Toutes les seeds de référence sont idempotentes — elles peuvent être relanc
 | `backgrounds` | `backgrounds.ts` | `upsertByName` | |
 | `barbare` … `warlock` | `[classe].ts` | Vérification par (classId, nom) | 12 classes, features + sous-classes. `warlock.ts` insère aussi le catalogue de manifestations occultes (`warlock_invocations.ts`, 33 entrées avec `featureType: 'eldritch_invocation'`) |
 | `spells` | `spells.ts` | `upsertByName` + `onConflictDoNothing` pour liens | Insère aussi les associations `spell_classes` |
-| `items` | `items.ts` | `onConflictDoNothing` | |
+| `items` | `items.ts` | Par (type, nom) parmi les objets publics, resynchronisé | L'identifiant du seed ne sert que s'il est libre : les objets personnalisés prennent les suivants. Une migration ne fixe donc jamais l'identifiant d'un objet et ne modifie un objet qu'avec une condition sur `is_custom` (gardé par `test/unit/itemMigrationContracts.test.ts`) |
 | `feats` | `feats.ts` | Par (nom, ruleset) | Dons, avec leurs effets |
 | `characterSheets` | `character_sheets.ts` | Vérification par nom | **Dev uniquement** — commenté dans `run.ts` |
 
