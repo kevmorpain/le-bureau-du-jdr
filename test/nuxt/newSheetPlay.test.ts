@@ -3,7 +3,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { readBody } from 'h3'
 import { clearNuxtData, useState } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { spells } from '../../server/db/seeds/data/spells'
 import { itemsData } from '../../server/db/seeds/data/items'
 import { guerrierFeatures } from '../../server/db/seeds/data/guerrier'
@@ -87,7 +87,7 @@ beforeEach(() => {
 })
 
 const mountPlay = async () => {
-  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle` })
+  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
   await flushPromises()
   return wrapper
 }

@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { getQuery, readBody } from 'h3'
 import { clearNuxtData } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { spells as spellSeeds } from '../../server/db/seeds/data/spells'
 import { abilityScores } from '../fixtures/classSheet'
 
@@ -116,7 +116,7 @@ afterEach(() => {
 })
 
 const mountGrimoire = async () => {
-  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle?view=grimoire` })
+  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}?view=grimoire` })
   mounted.push(wrapper)
   await flushPromises()
   return wrapper

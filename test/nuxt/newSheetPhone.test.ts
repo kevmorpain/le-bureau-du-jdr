@@ -3,7 +3,7 @@ import type { Component } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { clearNuxtData, useState } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 mockNuxtImport('navigateTo', () => navigateToMock)
@@ -57,7 +57,7 @@ afterEach(() => {
 const SheetStub = { props: ['open', 'title'], template: '<div v-if="open" class="sheet-stub"><slot /></div>' }
 
 const mountPage = async (query = '', stubs: Record<string, Component> = {}) => {
-  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle${query}`, global: { stubs } })
+  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}${query}`, global: { stubs } })
   mounted.push(wrapper)
   return wrapper
 }
@@ -81,8 +81,8 @@ describe('nouvelle fiche — téléphone', () => {
     const links = Array.from(document.body.querySelectorAll('[role="dialog"] a'))
     expect(links.map(link => link.textContent?.trim())).toEqual(['Notes', 'Réglages', 'Personnages'])
     expect(links.map(link => link.getAttribute('href'))).toEqual([
-      `/characters/${SHEET_ID}/nouvelle?view=notes`,
-      `/characters/${SHEET_ID}/nouvelle?view=settings`,
+      `/characters/${SHEET_ID}?view=notes`,
+      `/characters/${SHEET_ID}?view=settings`,
       '/characters',
     ])
     expect(links[0]!.getAttribute('aria-current')).toBe('page')

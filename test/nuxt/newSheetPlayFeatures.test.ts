@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { readBody } from 'h3'
 import { clearNuxtData } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { barbareFeatures } from '../../server/db/seeds/data/barbare'
 import { warlockFeatures } from '../../server/db/seeds/data/warlock'
 import { abilityScores, featureRow, named } from '../fixtures/classSheet'
@@ -67,14 +67,14 @@ beforeEach(() => {
 
 describe('nouvelle fiche — vue En jeu, capacités', () => {
   it('les emplacements de pacte, le compte des manifestations et les Arcanum ne deviennent pas des cartes', async () => {
-    const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle` })
+    const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
     await flushPromises()
 
     expect(wrapper.findAll('.play-card__name').map(name => name.text())).toEqual(['Rage'])
   })
 
   it('une capacité qui s\'active (Rage) s\'active depuis le tiroir et dépense sa réserve', async () => {
-    const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle` })
+    const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
     await flushPromises()
 
     await wrapper.get('button.play-card').trigger('click')

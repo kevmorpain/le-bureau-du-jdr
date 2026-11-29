@@ -127,7 +127,7 @@ const { characterSheet, refreshSheet } = await useSheetPersistence(charId)
 useSheetReconciliation(charId, [refreshSheet, refreshInventory, refreshSpells])
 ```
 
-Les deux pages de la fiche (l'ancienne, `[id]/index.vue`, et la nouvelle, `[id]/nouvelle.vue`) chargent et
+Les deux pages de la fiche (la nouvelle, `[id]/index.vue`, et l'ancienne, `[id]/legacy.vue`) chargent et
 sauvegardent par ce composable : chargement, instantané hors ligne, version de référence, `useAutoSave` et son deep
 watch. `useSheetReconciliation` re-fetch la fiche quand sa file hors ligne vient d'être vidée ou qu'un conflit est
 résolu.

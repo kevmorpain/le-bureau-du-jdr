@@ -1581,10 +1581,9 @@
     },
     "settings": {
       "appearance": "Apparence",
-      "design": "Design de la fiche",
-      "design_new": "Nouveau",
-      "design_old": "Ancien",
-      "design_help": "Le temps de la refonte, l'ancienne fiche reste disponible. Le choix vaut pour ce personnage ; l'ancienne fiche garde un bouton pour revenir ici.",
+      "legacy": "Ancienne fiche",
+      "open_legacy": "Ouvrir l'ancienne fiche",
+      "legacy_help": "Elle reste disponible quelque temps, avec un bouton pour revenir ici.",
       "theme": "Thème de fond",
       "theme_help": "Change le fond, les panneaux, les filets et les textes ; l'or, les coûts et les couleurs de catégorie restent les mêmes.",
       "theme_inherit_help": "« Compte » suit le thème choisi dans les défauts du compte.",
