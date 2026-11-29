@@ -12,8 +12,10 @@
       </div>
     </div>
 
+    <SpellRulesMissing v-if="areSpellRulesMissing" />
+
     <div
-      v-if="!spellcastingInfo"
+      v-else-if="!spellcastingInfo"
       class="rounded-xl border border-(--ui-border) bg-(--ui-bg-elevated) p-8 text-center text-sm text-muted"
     >
       Votre classe ({{ classData?.name ?? '—' }}) n'utilise pas de magie. Passez à l'étape suivante.
@@ -291,7 +293,7 @@
         <template v-else>
           En tant que {{ classData!.name }}, vous préparez vos sorts chaque matin. Vous pouvez préparer
           <strong class="text-(--ui-text)">{{ spellsNeeded }}</strong> {{ $t('sort', spellsNeeded) }}
-          (mod {{ ABILITY_SHORT[spellcastingInfo.ability] }} + niveau{{ isHalfCaster ? '/2' : '' }}).
+          (mod {{ ABILITY_SHORT[spellcastingInfo.ability] }} + niveau{{ preparedLevelDivisor > 1 ? `/${preparedLevelDivisor}` : '' }}).
           Vous avez accès à toute la liste jusqu'au niveau {{ maxSpellLevel }}.
         </template>
       </div>
@@ -470,12 +472,12 @@
 </template>
 
 <script lang="ts" setup>
-import { spellLearningOf } from '~~/shared/rules/spellsKnown'
-
 const {
   state,
   classData,
   spellcastingInfo,
+  spellRules,
+  areSpellRulesMissing,
   finalAbilities,
   profBonus,
   spellSlots,
@@ -594,10 +596,9 @@ const schoolOptions = computed(() => {
   return options
 })
 
-const spellLearning = computed(() => spellLearningOf(ruleset.value, state.value.classId ?? ''))
-const isPrepared = computed(() => spellLearning.value === 'prepared' || spellLearning.value === 'spellbook')
-const isGrimoire = computed(() => spellLearning.value === 'spellbook')
-const isHalfCaster = computed(() => spellcastingInfo.value?.type === 'half')
+const preparedLevelDivisor = computed(() => (spellRules.value && 'preparedLevelDivisor' in spellRules.value ? spellRules.value.preparedLevelDivisor : 1))
+const isPrepared = computed(() => spellRules.value?.learning === 'prepared' || isGrimoire.value)
+const isGrimoire = computed(() => spellRules.value?.learning === 'spellbook')
 
 const hasSpellsTab = computed(() => Object.keys(spellsByLevel.value).length > 0)
 

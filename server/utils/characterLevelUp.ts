@@ -19,9 +19,7 @@ import { combinedSpellSlots } from '~~/shared/rules/spellSlots'
 import { multiclassSkillGrant } from '~~/shared/rules/multiclass'
 import { choicesGainedAtLevelUp, isPickChoice, type ResolvedChoice } from '~~/shared/rules/resolve'
 import { learnedSpellsError, replacedSpellError } from '~~/server/utils/spellLearning'
-import { subclassNamesById } from '~~/server/utils/subclassNames'
-import { classSlugFromName } from '~~/shared/rules/classSlugs'
-import { effectiveCasterType } from '~~/shared/rules/subclassCasting'
+import { loadSpellcastings, spellcastingClassColumns } from '~~/server/utils/classSpellcasting'
 import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
 import { isValidAsiDistribution } from '~~/shared/rules/composite'
 import { alreadyPickedError, choicePickSchema, choicePicksError, choicePickWriteStmts, type ChoicePick } from '~~/server/utils/choicePicks'
@@ -265,7 +263,7 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
 
   // 1. Classe (hitDice pour les PV)
   const [cls] = await db
-    .select({ id: schema.classes.id, name: schema.classes.name, hitDice: schema.classes.hitDice, ruleset: schema.classes.ruleset, spellcastingType: schema.classes.spellcastingType, multiclassSkillCount: schema.classes.multiclassSkillCount })
+    .select({ ...spellcastingClassColumns, hitDice: schema.classes.hitDice, multiclassSkillCount: schema.classes.multiclassSkillCount })
     .from(schema.classes)
     .where(and(eq(schema.classes.id, d.classId), isAccessible(schema.classes.packId, packIds)))
     .limit(1)
@@ -383,17 +381,16 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   newClassesList.push({ classId: cls.id, level: newLevel })
 
   const classRows = await db
-    .select({ id: schema.classes.id, name: schema.classes.name, ruleset: schema.classes.ruleset, spellcastingType: schema.classes.spellcastingType })
+    .select(spellcastingClassColumns)
     .from(schema.classes)
     .where(inArray(schema.classes.id, newClassesList.map(c => c.classId)))
   const subclassOfClass = new Map<number, number | null>(currentClasses.map(c => [c.classId, c.subclassId]))
   subclassOfClass.set(cls.id, subclassAfter ?? null)
-  const subclassNames = await subclassNamesById(db, [...subclassOfClass.values()])
-  const classesForSlots = newClassesList.map((c) => {
-    const row = classRows.find(r => r.id === c.classId)
-    const subclassName = subclassNames.get(subclassOfClass.get(c.classId) ?? -1) ?? null
-    return { casterType: row ? effectiveCasterType(row.ruleset, row.spellcastingType, classSlugFromName(row.name) ?? '', subclassName) : 'none' as const, level: c.level }
-  })
+  const spellcastings = await loadSpellcastings(db, classRows.map(row => ({ cls: row, subclassId: subclassOfClass.get(row.id) })))
+  const classesForSlots = classRows.map((row, i) => ({
+    casterType: spellcastings[i]!.type,
+    level: newClassesList.find(c => c.classId === row.id)?.level ?? 0,
+  }))
   const { regular: regSlots, pact: pactSlots } = combinedSpellSlots(classesForSlots)
 
   const existingSlots = await db

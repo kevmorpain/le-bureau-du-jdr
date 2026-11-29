@@ -1,0 +1,76 @@
+import { z } from 'zod'
+
+export const SPELL_LEARNING_MODES = ['known', 'prepared', 'spellbook'] as const
+
+export type SpellLearning = (typeof SPELL_LEARNING_MODES)[number]
+
+// `known`: without preparing the spell; `prepared`: only when it is prepared.
+export const RITUAL_CASTING_MODES = ['none', 'known', 'prepared'] as const
+
+const MAX_LEVEL = 20
+
+// Index = class level − 1. Nothing ever makes a character unlearn a spell, so a decreasing table is a typo.
+const levelTableSchema = z.array(z.number().int().min(0))
+  .length(MAX_LEVEL)
+  .refine(table => table.every((value, i) => i === 0 || value >= table[i - 1]!), 'The table must never decrease')
+
+const spellGainsSchema = z.array(z.object({
+  level: z.number().int().min(1).max(MAX_LEVEL),
+  count: z.number().int().min(1),
+}).strict()).refine(gains => new Set(gains.map(gain => gain.level)).size === gains.length, 'A level appears twice')
+
+export type SpellGain = z.infer<typeof spellGainsSchema>[number]
+
+const commonRules = {
+  cantripsKnown: levelTableSchema,
+  ritualCasting: z.enum(RITUAL_CASTING_MODES),
+}
+
+// Prepared spells per day: spellcasting modifier + class level / divisor, rounded down.
+const preparedLevelDivisor = z.number().int().min(1).max(MAX_LEVEL)
+
+/** `classes.spell_rules`: how a class learns, prepares and casts as rituals. Slots follow `spellcasting_type`. */
+export const spellRulesSchema = z.discriminatedUnion('learning', [
+  z.object({
+    learning: z.literal('known'),
+    ...commonRules,
+    spellsKnown: levelTableSchema,
+    // Spells already counted in `spellsKnown` that may come from any class list.
+    anyListSpells: spellGainsSchema,
+  }).strict(),
+  z.object({ learning: z.literal('prepared'), ...commonRules, preparedLevelDivisor }).strict(),
+  z.object({
+    learning: z.literal('spellbook'),
+    ...commonRules,
+    // Spells written in the spellbook.
+    spellsKnown: levelTableSchema,
+    preparedLevelDivisor,
+  }).strict(),
+])
+
+export type SpellRules = z.infer<typeof spellRulesSchema>
+
+/** `subclasses.spell_rules`: what a subclass adds to its class. */
+export const subclassSpellRulesSchema = z.object({
+  // Spellcasting of a subclass whose class does not cast by itself. Its tables follow the class level and must be 0
+  // before the level that gives the subclass; its ability is `subclasses.spellcasting_ability`.
+  casting: z.object({
+    type: z.literal('third'),
+    // Class name: the one of the subclass's pack, otherwise the public one.
+    listClassName: z.string().min(1),
+    // Schools (names in the database) of the spells, except as many as `anySchoolSpells` gives.
+    schools: z.array(z.string().min(1)).min(1),
+    anySchoolSpells: spellGainsSchema,
+    rules: spellRulesSchema,
+  }).strict().nullable(),
+  // Spells of any class list, on top of the spells known.
+  extraSpells: spellGainsSchema,
+}).strict()
+
+export type SubclassSpellRules = z.infer<typeof subclassSpellRulesSchema>
+
+export function spellsGained(gains: readonly SpellGain[], fromLevel: number, toLevel: number): number {
+  return gains
+    .filter(gain => fromLevel < gain.level && gain.level <= toLevel)
+    .reduce((sum, gain) => sum + gain.count, 0)
+}

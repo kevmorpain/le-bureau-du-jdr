@@ -6,6 +6,7 @@ import { clearNuxtData } from '#app'
 import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { spells as spellSeeds } from '../../server/db/seeds/data/spells'
 import { abilityScores } from '../fixtures/classSheet'
+import { classSpellcasting } from '../fixtures/spellcasting'
 
 mockNuxtImport('navigateTo', () => vi.fn())
 
@@ -52,7 +53,7 @@ registerEndpoint(URL, () => ({
   concentratingSpellId: null,
   concentratingOn: null,
   baseAbilityScores: abilityScores({ wis: 16 }),
-  classes: [{ classId: CLERIC_ID, level: 3, isMain: true, class: { name: 'Clerc', hitDice: '1d8', spellcastingAbility: 'wis' }, subclass: null }],
+  classes: [{ classId: CLERIC_ID, level: 3, isMain: true, class: { name: 'Clerc', hitDice: '1d8', ...classSpellcasting('Clerc') }, subclass: null }],
   features: [],
   spellSlots: [{ slotType: 'spellcasting', slotLevel: 1, total: 4, used: 1, created: 0 }],
   proficiencyOverrides: [],

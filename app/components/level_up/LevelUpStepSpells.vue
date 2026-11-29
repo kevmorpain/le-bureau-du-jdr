@@ -12,6 +12,11 @@
       Magie
     </h2>
 
+    <SpellRulesMissing
+      v-if="areSpellRulesMissing"
+      class="mb-5"
+    />
+
     <div
       v-if="spellCastStats.length"
       class="flex flex-wrap gap-2 mb-4"
@@ -112,14 +117,8 @@
       class="mb-5 px-3 py-2.5 rounded-xl border text-xs text-muted"
       style="background: rgba(96,165,250,0.08); border-color: rgba(96,165,250,0.2)"
     >
-      <template v-if="isGrimoire">
-        Votre grimoire s'enrichit de <strong class="text-(--ui-text)">2 nouveaux sorts</strong> à chaque niveau.
-        Vous pouvez préparer mod {{ ABILITY_SHORT[pickedClass!.spellcasting!.ability] }} + niveau sorts par jour.
-      </template>
-      <template v-else>
-        En tant que {{ pickedClass?.name }}, vous préparez vos sorts quotidiennement.
-        Vos emplacements seront appliqués après validation.
-      </template>
+      En tant que {{ pickedClass?.name }}, vous préparez vos sorts quotidiennement.
+      Vos emplacements seront appliqués après validation.
     </div>
 
     <div
@@ -501,7 +500,7 @@
     </div>
 
     <div
-      v-if="cantripsToLearn === 0 && !showSpellPicker && !isPreparedCaster"
+      v-if="!areSpellRulesMissing && cantripsToLearn === 0 && !showSpellPicker && !isPreparedCaster"
       class="px-4 py-4 rounded-xl border text-sm text-muted"
       style="border-color: rgba(96,165,250,0.2); background: rgba(96,165,250,0.06)"
     >
@@ -532,6 +531,7 @@ const {
   arcaneMysteriumSpellLevel,
   picksBookOfAncientSecrets,
   spellLearning,
+  areSpellRulesMissing,
   cantripsToLearn,
   spellsToLearn,
   classSpells: allSpells,

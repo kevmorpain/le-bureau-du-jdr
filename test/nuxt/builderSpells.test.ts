@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, afterEach, beforeAll } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { getQuery } from 'h3'
 import { flushPromises } from '@vue/test-utils'
@@ -27,13 +27,19 @@ const SPELLS = [
     .map((name, i) => spell(50 + i, name, 1, 'Magicien')),
 ]
 
+let classesResponse: () => unknown = catalogClasses
+const classesQueries: Record<string, unknown>[] = []
+
 beforeAll(() => {
   registerEndpoint('/api/spells', (event) => {
     const { className } = getQuery(event) as { className?: string }
     return className ? SPELLS.filter(s => s.className === className) : SPELLS
   })
   registerEndpoint('/api/catalog/invocations', () => [])
-  registerEndpoint('/api/catalog/classes', catalogClasses)
+  registerEndpoint('/api/catalog/classes', (event) => {
+    classesQueries.push(getQuery(event))
+    return classesResponse()
+  })
 })
 
 async function waitFor(condition: () => boolean) {
@@ -184,5 +190,53 @@ describe('Builder, étape Sorts — Rôdeur 2014 (sorts connus)', () => {
     expect(text()).toContain('Sorts préparés')
     expect(text()).toContain('niveau/2')
     expect(builder.isStepComplete.value('spells')).toBe(true)
+  })
+})
+
+describe('Builder, étape Sorts — règles lues dans le catalogue', () => {
+  const withClasses = async (transform: (cls: ReturnType<typeof catalogClasses>[number]) => unknown) => {
+    classesResponse = () => catalogClasses().map(transform)
+    clearNuxtData()
+    await flushPromises()
+  }
+  afterEach(() => withClasses(cls => cls))
+
+  it('suit les règles de la ligne, pas le nom de la classe', async () => {
+    await withClasses(cls => cls.name === 'Magicien'
+      ? { ...cls, spellRules: { learning: 'prepared', cantripsKnown: Array(20).fill(1), ritualCasting: 'none', preparedLevelDivisor: 3 } }
+      : cls)
+    const { builder, text, openTab } = await mountBuilderSpells('wizard', 6, 'Sorts préparés')
+    await openTab('Sorts préparés')
+    expect(builder.cantripsNeeded.value).toBe(1)
+    expect(builder.preparedLimit.value).toBe(2)
+    expect(text()).toContain('niveau/3')
+  })
+
+  it('demande une réponse versionnée : une copie d\'avant le champ, gardée par le navigateur, n\'est pas réutilisée', async () => {
+    await mountBuilderSpells('wizard', 1, 'Grimoire')
+    expect(classesQueries.length).toBeGreaterThan(0)
+    for (const query of classesQueries) expect(query.v).toBe('2')
+  })
+
+  it('réponse sans le champ : l\'étape l\'explique et reste bloquée', async () => {
+    await withClasses(({ spellRules: _, ...cls }) => ({ ...cls, subclasses: cls.subclasses.map(({ spellRules: __, ...sub }) => sub) }))
+    const { builder, text } = await mountBuilderSpells('wizard', 1, 'Règles de sorts indisponibles')
+    expect(text()).toContain('Recharger')
+    expect(text()).not.toContain('n\'utilise pas de magie')
+    expect(builder.isStepComplete.value('spells')).toBe(false)
+
+    // The subclass may cast spells: the step appears, instead of creating a caster without spells.
+    Object.assign(builder.state.value, { classId: 'fighter', level: 3, subclass: 'Chevalier occulte' })
+    expect(builder.activeSteps.value.some(step => step.id === 'spells')).toBe(true)
+    expect(builder.isStepComplete.value('spells')).toBe(false)
+
+    Object.assign(builder.state.value, { classId: 'barbarian', level: 1, subclass: null })
+    expect(builder.activeSteps.value.some(step => step.id === 'spells')).toBe(false)
+  })
+
+  it('règles invalides : même blocage', async () => {
+    await withClasses(cls => ({ ...cls, spellRules: cls.spellRules && { ...cls.spellRules, cantripsKnown: [] } }))
+    const { builder } = await mountBuilderSpells('cleric', 1, 'Règles de sorts indisponibles')
+    expect(builder.isStepComplete.value('spells')).toBe(false)
   })
 })

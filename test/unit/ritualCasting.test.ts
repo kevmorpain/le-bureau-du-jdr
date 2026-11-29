@@ -1,9 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import { canCastAsRitual } from '../../shared/rules/ritualCasting'
-import type { ClassSlug } from '../../shared/rules/classSlugs'
+import { CLASS_DB_NAMES, type ClassSlug } from '../../shared/rules/classSlugs'
+import { resolveClassSpellcasting } from '../../shared/rules/classSpellcasting'
+import { classSpellcasting } from '../fixtures/spellcasting'
 
 const ritual = { ritual: true }
-const ctx = (classSlug: ClassSlug | undefined, isPrepared: boolean, source: string | null = null) => ({ classSlug, isPrepared, source })
+const ctx = (classSlug: ClassSlug | undefined, isPrepared: boolean, source: string | null = null) => ({
+  rules: classSlug ? resolveClassSpellcasting(classSpellcasting(CLASS_DB_NAMES[classSlug])).rules : null,
+  isPrepared,
+  source,
+})
 
 describe('canCastAsRitual', () => {
   it('un sort sans l\'étiquette rituel ne se lance jamais en rituel', () => {

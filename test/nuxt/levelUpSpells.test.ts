@@ -6,6 +6,7 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import LevelUpStepSpells from '../../app/components/level_up/LevelUpStepSpells.vue'
 import { useLevelUp, type CharacterSheetWithASI, levelUpSheetKey } from '../../app/composables/useLevelUp'
 import { catalogClasses } from '../fixtures/catalogClasses'
+import { subclassSpellcasting } from '../fixtures/spellcasting'
 
 // Garde-fou du bug « multiclasser vers un lanceur ne propose aucun sort » : en multiclasse la classe
 // part du niveau 0, et les sorts se choisissent classe par classe (règle de multiclassage PHB 2014).
@@ -55,6 +56,7 @@ type ClassFixture = { id: number, name: string, level: number }
 // Ids des classes de ce fichier, que le catalogue doit porter : la fiche et le catalogue désignent la même ligne.
 const CLASS_IDS: Record<string, number> = { Clerc: 3, Guerrier: 5, Magicien: 6, Barde: 7, Rôdeur: 9 }
 const CATALOG_CLASSES = catalogClasses().map(c => ({ ...c, id: CLASS_IDS[c.name] ?? c.id + 100 }))
+const subclassIdOf = (name: string) => CATALOG_CLASSES.flatMap(c => c.subclasses).find(sub => sub.name === name)!.id
 const classRow = (name: string) => CATALOG_CLASSES.find(c => c.name === name) ?? { name }
 
 const sheet = (classes: ClassFixture[], knownSpellIds: number[] = []) => ({
@@ -233,7 +235,7 @@ describe('Étape Magie du level-up — Secrets magiques du Barde', () => {
 
   it('Collège du savoir, niveau 5 → 6 : deux sorts de plus que le décompte', async () => {
     const { levelUp } = await mountSpellsStep([{ id: 7, name: 'Barde', level: 5 }], 'bard', 5)
-    levelUp.state.value.newSubclassName = 'Collège du savoir'
+    levelUp.state.value.newSubclassId = subclassIdOf('Collège du savoir')
 
     expect(levelUp.freeListPicks.value).toBe(2)
     expect(levelUp.spellPicksDue.value).toBe(levelUp.spellsToLearn.value + 2)
@@ -242,7 +244,7 @@ describe('Étape Magie du level-up — Secrets magiques du Barde', () => {
 
 describe('Étape Magie du level-up — Chevalier occulte (lanceur du tiers)', () => {
   const eldritchKnight = (fromLevel: number) =>
-    mountSpellsStep([{ id: 5, name: 'Guerrier', level: fromLevel }], 'fighter', fromLevel, [], { newSubclassName: 'Chevalier occulte' })
+    mountSpellsStep([{ id: 5, name: 'Guerrier', level: fromLevel }], 'fighter', fromLevel, [], { newSubclassId: subclassIdOf('Chevalier occulte') })
 
   it('Guerrier 2 → 3 en choisissant le Chevalier occulte : l\'étape Magie s\'ouvre, avec la liste du Magicien', async () => {
     const { levelUp } = await eldritchKnight(2)
@@ -263,7 +265,7 @@ describe('Étape Magie du level-up — Chevalier occulte (lanceur du tiers)', ()
       setup() {
         levelUp = useLevelUp(charSheet as unknown as Ref<CharacterSheetWithASI | null>)
         levelUp.resetWizard()
-        Object.assign(levelUp.state.value, { pickedClassId: 'fighter', fromLevel: 2, toLevel: 3, newSubclassName: 'Champion' })
+        Object.assign(levelUp.state.value, { pickedClassId: 'fighter', fromLevel: 2, toLevel: 3, newSubclassId: subclassIdOf('Champion') })
         return () => h('div')
       },
     })
@@ -285,7 +287,7 @@ describe('Étape Magie du level-up — Chevalier occulte (lanceur du tiers)', ()
   })
 
   it('niveau 3 → 4 : aucune école libre, un seul sort', async () => {
-    const charSheet = ref({ ...sheet([{ id: 5, name: 'Guerrier', level: 3 }]), classes: [{ classId: 5, level: 3, isMain: true, class: classRow('Guerrier'), subclass: { name: 'Chevalier occulte' } }] })
+    const charSheet = ref({ ...sheet([{ id: 5, name: 'Guerrier', level: 3 }]), classes: [{ classId: 5, level: 3, isMain: true, class: classRow('Guerrier'), subclass: { name: 'Chevalier occulte', ...subclassSpellcasting('Chevalier occulte') } }] })
     let levelUp!: ReturnType<typeof useLevelUp>
     const Host = defineComponent({
       setup() {
@@ -301,5 +303,52 @@ describe('Étape Magie du level-up — Chevalier occulte (lanceur du tiers)', ()
     expect(levelUp.spellsToLearn.value).toBe(1)
     expect(levelUp.cantripsToLearn.value).toBe(0)
     expect(levelUp.schoolRestriction.value?.freePicks).toBe(0)
+  })
+})
+
+describe('Étape Magie du level-up — règles lues sur la classe', () => {
+  const mountWith = async (cls: Record<string, unknown>, extraState: Record<string, unknown> = {}) => {
+    const charSheet = ref({ ...sheet([]), classes: [{ classId: 900, level: 4, isMain: true, class: cls, subclass: null }] })
+    let levelUp!: ReturnType<typeof useLevelUp>
+    const Host = defineComponent({
+      setup() {
+        provide(levelUpSheetKey, charSheet as unknown as Ref<CharacterSheetWithASI | null>)
+        levelUp = useLevelUp(charSheet as unknown as Ref<CharacterSheetWithASI | null>)
+        levelUp.resetWizard()
+        Object.assign(levelUp.state.value, { pickedClassId: 'classe factice', fromLevel: 4, toLevel: 5, ...extraState })
+        return () => h(LevelUpStepSpells)
+      },
+    })
+    const wrapper = await mountSuspended(Host, { global: { stubs: { UTooltip: { template: '<div><slot /></div>' } } } })
+    return { levelUp, text: () => wrapper.text().replace(/\s+/g, ' ') }
+  }
+  const step = (n: number) => Array.from({ length: 20 }, (_, i) => i * n)
+  const cls = {
+    name: 'Classe factice', hitDice: '1d8', spellcastingType: 'full', spellcastingAbility: 'int',
+    spellRules: { learning: 'known', cantripsKnown: step(1), ritualCasting: 'none', spellsKnown: step(4), anyListSpells: [{ level: 5, count: 3 }] },
+  }
+
+  it('une classe absente du catalogue et inconnue du code suit la ligne de la fiche', async () => {
+    const { levelUp, text } = await mountWith(cls)
+    expect(levelUp.hasSpellcasting.value).toBe(true)
+    expect([levelUp.cantripsToLearn.value, levelUp.spellsToLearn.value, levelUp.freeListPicks.value]).toEqual([1, 4, 3])
+    expect(text()).not.toContain('Règles de sorts indisponibles')
+  })
+
+  it('sans le champ, ou avec une sous-classe aux règles inconnues : l\'étape l\'explique et reste bloquée', async () => {
+    const { spellRules: _, ...outdated } = cls
+    for (const { levelUp, text } of [await mountWith(outdated), await mountWith(cls, { newSubclassId: 9999 })]) {
+      expect(text()).toContain('Règles de sorts indisponibles')
+      expect(levelUp.activeSteps.value.some(s => s.id === 'spells')).toBe(true)
+      expect(levelUp.isStepComplete.value('spells')).toBe(false)
+    }
+  })
+
+  it('un grimoire qui ne gagne aucun sort à ce niveau s\'affiche', async () => {
+    const { text } = await mountWith({
+      ...cls,
+      spellRules: { learning: 'spellbook', cantripsKnown: Array(20).fill(0), ritualCasting: 'known', spellsKnown: Array(20).fill(6), preparedLevelDivisor: 1 },
+    })
+    expect(text()).toContain('vous préparez vos sorts quotidiennement')
   })
 })

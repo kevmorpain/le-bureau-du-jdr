@@ -1,35 +1,40 @@
 import { describe, it, expect } from 'vitest'
 import { isRitualOnly, needsPreparation } from '../../shared/rules/spellPreparation'
+import { resolveClassSpellcasting } from '../../shared/rules/classSpellcasting'
+import { classSpellcasting, subclassSpellcasting } from '../fixtures/spellcasting'
 
-const CLERIC = { classId: 1, class: { name: 'Clerc' }, subclass: null }
-const WIZARD = { classId: 2, class: { name: 'Magicien' }, subclass: null }
-const SORCERER = { classId: 3, class: { name: 'Ensorceleur' }, subclass: null }
-const TRICKSTER = { classId: 4, class: { name: 'Roublard' }, subclass: { name: 'Escroc arcanique' } }
-const FIGHTER = { classId: 5, class: { name: 'Guerrier' }, subclass: null }
+const ownerClass = (classId: number, className: string, subclassName?: string) =>
+  ({ classId, rules: resolveClassSpellcasting(classSpellcasting(className), subclassName ? subclassSpellcasting(subclassName) : null).rules })
+
+const CLERIC = ownerClass(1, 'Clerc')
+const WIZARD = ownerClass(2, 'Magicien')
+const SORCERER = ownerClass(3, 'Ensorceleur')
+const TRICKSTER = ownerClass(4, 'Roublard', 'Escroc arcanique')
+const FIGHTER = ownerClass(5, 'Guerrier')
 
 describe('needsPreparation', () => {
   it('suit la classe du sort : préparé ou grimoire, mais pas un sort connu', () => {
-    expect(needsPreparation({ classId: 1 }, '5', [CLERIC])).toBe(true)
-    expect(needsPreparation({ classId: 2 }, '5', [WIZARD])).toBe(true)
-    expect(needsPreparation({ classId: 3 }, '5', [SORCERER])).toBe(false)
-    expect(needsPreparation({ classId: 4 }, '5', [TRICKSTER])).toBe(false)
+    expect(needsPreparation({ classId: 1 }, [CLERIC])).toBe(true)
+    expect(needsPreparation({ classId: 2 }, [WIZARD])).toBe(true)
+    expect(needsPreparation({ classId: 3 }, [SORCERER])).toBe(false)
+    expect(needsPreparation({ classId: 4 }, [TRICKSTER])).toBe(false)
   })
 
   it('en multiclassé, chaque sort suit sa propre classe', () => {
-    expect(needsPreparation({ classId: 3 }, '5', [CLERIC, SORCERER])).toBe(false)
-    expect(needsPreparation({ classId: 1 }, '5', [CLERIC, SORCERER])).toBe(true)
+    expect(needsPreparation({ classId: 3 }, [CLERIC, SORCERER])).toBe(false)
+    expect(needsPreparation({ classId: 1 }, [CLERIC, SORCERER])).toBe(true)
   })
 
   it('un sort donné par un don, l\'espèce, un pacte ou une manifestation ne se prépare pas', () => {
     for (const source of ['feat', 'species', 'pact_chain', 'invocation', 'arcanum_6']) {
-      expect(needsPreparation({ classId: 1, source }, '5', [CLERIC])).toBe(false)
+      expect(needsPreparation({ classId: 1, source }, [CLERIC])).toBe(false)
     }
   })
 
   it('un sort sans classe se prépare dès qu\'une classe prépare', () => {
-    expect(needsPreparation({ classId: null }, '5', [SORCERER, WIZARD])).toBe(true)
-    expect(needsPreparation({ classId: null }, '5', [SORCERER])).toBe(false)
-    expect(needsPreparation({ classId: null }, '5', [FIGHTER])).toBe(false)
+    expect(needsPreparation({ classId: null }, [SORCERER, WIZARD])).toBe(true)
+    expect(needsPreparation({ classId: null }, [SORCERER])).toBe(false)
+    expect(needsPreparation({ classId: null }, [FIGHTER])).toBe(false)
   })
 })
 

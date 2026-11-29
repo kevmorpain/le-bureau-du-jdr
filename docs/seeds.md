@@ -173,4 +173,10 @@ contenu neuf ou retouché, l'harmonisation du reste est un chantier à part.
 | Rôdeur | `wis` |
 | Barbare, Guerrier, Moine, Roublard | `null` (non-lanceurs par défaut) |
 
-Les classes non-lanceurs peuvent avoir une surcharge par personnage via `character_classes.spellcastingAbility` (ex. Chevalier mystique → `int`).
+Une classe qui n'incante pas peut avoir une sous-classe lanceuse, dont la caractéristique est `subclasses.spellcastingAbility` (Chevalier occulte, Escroc arcanique → `int`).
+
+## `spellRules` : règles de sorts
+
+`data/spellRules.ts` porte les règles de sorts des 8 classes lanceuses et de 3 sous-classes ([D44](./decisions.md#d44)). Les seeds
+`classes` et `seedClass` les resynchronisent sur les lignes publiques. La migration 0188 pose les mêmes valeurs
+(`test/unit/spellRulesMigration.test.ts`) : modifier l'une demande une nouvelle migration.

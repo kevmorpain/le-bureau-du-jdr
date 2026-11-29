@@ -12,6 +12,7 @@ import { deriveAbilityScoreChoices } from '../../server/utils/abilityScoreDeriva
 import { deriveWeaponMasteries } from '../../server/utils/weaponMasteryDerivation'
 import { WARLOCK_PACT_BOON_OPTIONS, WARLOCK_PROGRESSION_CONTRACT } from '../fixtures/warlockProgression'
 import { replayMigrations } from '../fixtures/migrations'
+import { classSpellcasting } from '../fixtures/spellcasting'
 
 // La logique de création extraite est testée contre libsql, SANS la barrière d'auth (DI du `db`) :
 // round-trip d'une création valide, dérivation serveur des emplacements de sorts, et VALIDATION
@@ -74,7 +75,7 @@ beforeAll(async () => {
   )
 
   await db.insert(schema.classes).values([
-    { id: WARLOCK, name: 'Occultiste', hitDice: '1d8', spellcastingType: 'pact' },
+    { id: WARLOCK, name: 'Occultiste', hitDice: '1d8', spellcastingType: 'pact', spellRules: classSpellcasting('Occultiste').spellRules },
     { id: FIGHTER, name: 'Guerrier', hitDice: '1d10', spellcastingType: 'none' },
   ])
   await db.insert(schema.subclasses).values({ id: FIGHTER_SUBCLASS, classId: FIGHTER, name: 'Champion' })

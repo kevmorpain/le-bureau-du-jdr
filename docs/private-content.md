@@ -3,6 +3,9 @@
 Le modèle et ses règles sont dans l'ADR [D42](decisions.md#d42), la page d'administration dans
 [D43](decisions.md#d43). Ce document dit comment s'en servir.
 
+Les règles de sorts d'une classe privée se lisent dans ses colonnes `spell_rules`, jamais par son nom
+([D44](decisions.md#d44), qui liste aussi ce que le chargeur doit respecter).
+
 ## Page `/admin`
 
 Elle liste les paquets (`content_packs`) et leurs comptes (`content_pack_users`), et permet de chercher un compte,

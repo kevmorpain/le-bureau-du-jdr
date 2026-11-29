@@ -98,7 +98,7 @@ beforeEach(async () => {
   await db.insert(schema.speciesLineages).values({ id: PRIVATE_LINEAGE, speciesId: PUBLIC_SPECIES, name: 'Lignée factice', packId: PACK })
   await db.insert(schema.classes).values([
     { id: PUBLIC_CLASS, name: 'Occultiste', hitDice: '1d8', spellcastingType: 'none' },
-    { id: PRIVATE_CLASS, name: 'Classe factice', hitDice: '1d8', spellcastingType: 'full', spellcastingAbility: 'int', packId: PACK },
+    { id: PRIVATE_CLASS, name: 'Classe factice', hitDice: '1d8', spellcastingType: 'full', spellcastingAbility: 'int', spellRules: { learning: 'known', cantripsKnown: Array(20).fill(0), ritualCasting: 'none', spellsKnown: Array.from({ length: 20 }, (_, i) => i + 2), anyListSpells: [] }, packId: PACK },
   ])
   await db.insert(schema.subclasses).values([
     { id: PUBLIC_SUBCLASS, classId: PUBLIC_CLASS, name: 'Sous-classe publique' },

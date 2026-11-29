@@ -2,25 +2,38 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { MulticlassPrerequisites } from '~~/shared/rules/multiclass'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { SpellcastingType } from '~~/shared/rules/spellcasting'
-import { classCastingOf, type ClassCasting } from '~~/shared/rules/classCasting'
+import { resolveClassSpellcasting, spellcastingInfoOf, type SpellcastingInfo } from '~~/shared/rules/classSpellcasting'
+import type { SpellRules, SubclassSpellRules } from '~~/shared/rules/spellRules'
 import { hitDieValueOf } from '~~/shared/rules/hitDice'
 import type { ClassProficiencyGrants } from '~~/server/utils/classProficiencyDerivation'
 import { resolveLines, type CatalogItem } from '~~/shared/rules/startingEquipment'
 
 // Unique point de résolution « slug/name → dbId » : le reste du builder ne manipule que des ids.
-export type DbSubclass = { id: number, name: string, description?: string | null }
+// `spellRules` is optional: a response may still predate it, for instance during a deployment.
+export type DbSubclass = {
+  id: number
+  name: string
+  description?: string | null
+  spellcastingAbility?: string | null
+  spellRules?: SubclassSpellRules | null
+}
 export type DbClass = {
   id: number
   name: string
   hitDice: string
   spellcastingType: SpellcastingType
   spellcastingAbility: string | null
+  spellRules?: SpellRules | null
   subclassLevel: number
   multiclassSkillCount: number
   multiclassPrerequisites: MulticlassPrerequisites
   proficiencies: ClassProficiencyGrants
   subclasses: DbSubclass[]
 }
+
+// Part of the URL, so that the browser and the service worker never reuse a response from before a field the app needs
+// (2: `spellRules`). Increase it with the next one.
+const CLASSES_RESPONSE_VERSION = 2
 
 const NO_PROFICIENCIES: ClassProficiencyGrants = { start: [], savingThrows: [], multiclass: [] }
 type DbSpecies = { id: number, name: string }
@@ -30,7 +43,7 @@ type DbItem = CatalogItem
 export function useBuilderEntities(ruleset: MaybeRefOrGetter<Ruleset>) {
   const query = useCatalogQuery(ruleset)
   const { data: classes } = useFetch<DbClass[]>('/api/catalog/classes', {
-    query,
+    query: computed(() => ({ ...query.value, v: CLASSES_RESPONSE_VERSION })),
     default: () => [],
   })
   const { data: species } = useFetch<DbSpecies[]>('/api/catalog/species', {
@@ -95,10 +108,13 @@ export function useBuilderEntities(ruleset: MaybeRefOrGetter<Ruleset>) {
     return hitDieValueOf(classes.value?.find(c => c.id === classDbId)?.hitDice)
   }
 
-  function castingFor(classDbId: number | null | undefined): ClassCasting | null {
-    if (classDbId == null) return null
-    const cls = classes.value?.find(c => c.id === classDbId)
-    return cls ? classCastingOf(cls) : null
+  function getClass(classDbId: number | null | undefined): DbClass | null {
+    return classes.value?.find(c => c.id === classDbId) ?? null
+  }
+
+  function castingFor(classDbId: number | null | undefined): SpellcastingInfo | null {
+    const cls = getClass(classDbId)
+    return cls ? spellcastingInfoOf(resolveClassSpellcasting(cls)) : null
   }
 
   function classProficienciesFor(classDbId: number | null | undefined): ClassProficiencyGrants {
@@ -126,6 +142,7 @@ export function useBuilderEntities(ruleset: MaybeRefOrGetter<Ruleset>) {
     multiclassPrerequisitesFor,
     classProficienciesFor,
     hitDieFor,
+    getClass,
     castingFor,
   }
 }

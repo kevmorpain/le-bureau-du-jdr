@@ -1988,6 +1988,13 @@
       "error": "Erreur lors de la mise à jour de la capacité"
     }
   },
+  "spell_rules": {
+    "missing": {
+      "title": "Règles de sorts indisponibles",
+      "description": "Les règles de sorts de cette classe ou de sa sous-classe sont absentes ou invalides. Elles viennent peut-être d'une version précédente du site : recharge la page.",
+      "reload": "Recharger"
+    }
+  },
   "weapon_attack": {
     "no_ammunition": {
       "title": "Plus de {ammunition}",

@@ -12,9 +12,7 @@ import { resolveExpertiseProgressionId, expertiseWriteStmts } from '~~/server/ut
 import { choicePickSchema, choicePicksError, choicePickWriteStmts, type ChoicePick } from '~~/server/utils/choicePicks'
 import { creationDuplicates } from '~~/server/utils/duplicateProficiencies'
 import { learnedSpellsError } from '~~/server/utils/spellLearning'
-import { subclassNamesById } from '~~/server/utils/subclassNames'
-import { classSlugFromName } from '~~/shared/rules/classSlugs'
-import { effectiveCasterType } from '~~/shared/rules/subclassCasting'
+import { loadSpellcasting, spellcastingClassColumns } from '~~/server/utils/classSpellcasting'
 import { abilityEnum } from '~~/shared/rules/abilities'
 import { hitDieSidesOf } from '~~/shared/rules/hitDice'
 import { baseHitPointsBounds } from '~~/shared/rules/hitPoints'
@@ -383,7 +381,7 @@ async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, 
 
   // 1. Lectures des entités résolues côté client
   const [cls] = await db
-    .select({ id: schema.classes.id, name: schema.classes.name, hitDice: schema.classes.hitDice, spellcastingType: schema.classes.spellcastingType, ruleset: schema.classes.ruleset })
+    .select({ ...spellcastingClassColumns, hitDice: schema.classes.hitDice })
     .from(schema.classes)
     .where(and(eq(schema.classes.id, d.classId), isAccessible(schema.classes.packId, packIds)))
     .limit(1)
@@ -709,8 +707,7 @@ async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, 
   stmts.push(...chunkRows(schema.characterProficiencyOverrides, variantHumanRows)
     .map(rows => db.insert(schema.characterProficiencyOverrides).values(rows)))
 
-  const subclassName = (await subclassNamesById(db, [subclassId])).get(subclassId ?? -1) ?? null
-  const casterType = effectiveCasterType(cls.ruleset, cls.spellcastingType, classSlugFromName(cls.name) ?? '', subclassName)
+  const { type: casterType } = await loadSpellcasting(db, cls, subclassId)
   if (casterType !== 'none') {
     const slots = slotsForLevel(casterType, d.level)
     const slotType = casterType === 'pact' ? 'pact_magic' : 'spellcasting'

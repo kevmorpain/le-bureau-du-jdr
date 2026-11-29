@@ -1,4 +1,4 @@
-import { classSlugFromName } from '~~/shared/rules/classSlugs'
+import { resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
 import { canCastAsRitual } from '~~/shared/rules/ritualCasting'
 import { isRitualOnly, needsPreparation } from '~~/shared/rules/spellPreparation'
 import {
@@ -17,7 +17,7 @@ type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
 
 type SpellCastingDeps = Pick<CharacterSheetApi,
   'characterLevel' | 'statsForSpell' | 'spellDamageBonus' | 'abilityModifiers' | 'activateSpell'
-  | 'setSelectedCaster' | 'spellcasterClasses' | 'characterSpells'
+  | 'setSelectedCaster' | 'characterSpells'
 > & { spellSlots: Ref<SlotsByType> }
 
 const ARCANUM_FEATURE_NAME_BY_LEVEL: Record<number, string> = {
@@ -40,18 +40,20 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
   const { t } = useI18n()
   const toast = useToast()
   const { roll } = useDiceRoller()
-  const { characterLevel, statsForSpell, spellDamageBonus, abilityModifiers, activateSpell, setSelectedCaster, spellcasterClasses, characterSpells, spellSlots } = deps
+  const { characterLevel, statsForSpell, spellDamageBonus, abilityModifiers, activateSpell, setSelectedCaster, characterSpells, spellSlots } = deps
 
   const isAttackSpell = (cs: CharacterSpellWithSpell): boolean => cs.spell.attackType != null
   const isArcanumSpell = (cs: CharacterSpellWithSpell): boolean => getArcanumLevel(cs.source) !== null
-  const isPreparationNeeded = (cs: CharacterSpellWithSpell): boolean =>
-    needsPreparation(cs, characterSheet.value.ruleset, characterSheet.value.classes ?? [])
+  const ownerClasses = computed(() => (characterSheet.value.classes ?? []).map(owner => ({
+    classId: owner.classId,
+    rules: owner.class ? resolveClassSpellcasting(owner.class, owner.subclass).rules : null,
+  })))
+  const isPreparationNeeded = (cs: CharacterSpellWithSpell): boolean => needsPreparation(cs, ownerClasses.value)
   const isCastable = (cs: CharacterSpellWithSpell): boolean => cs.spell.level === 0 || cs.isPrepared || !isPreparationNeeded(cs)
 
   const canRitual = (cs: CharacterSpellWithSpell): boolean => {
-    const className = spellcasterClasses.value.find(c => c.classId === cs.classId)?.className
     return canCastAsRitual(cs.spell, {
-      classSlug: className ? classSlugFromName(className) : undefined,
+      rules: ownerClasses.value.find(owner => owner.classId === cs.classId)?.rules ?? null,
       isPrepared: cs.isPrepared,
       source: cs.source,
     })

@@ -7,6 +7,7 @@ import SpellCardBuilder from '../../app/components/character_builder/SpellCardBu
 import { spells } from '../../server/db/seeds/data/spells'
 import { rollTables } from '../../server/db/seeds/data/rollTables'
 import { abilityScores, classSheet } from '../fixtures/classSheet'
+import { classSpellcasting } from '../fixtures/spellcasting'
 
 // Lire un sort se fait sur la ligne même (accordéon) : faits de fiche, description structurée, lancement et rituel.
 
@@ -29,7 +30,7 @@ const confusion = { name, die, entries }
 
 const slots = ref({ spellcasting: { 1: { max: 2, current: 2 }, 3: { max: 2, current: 2 } }, pact_magic: {} })
 
-const mountFor = async (sheetId: number, className: string, classId: number, isPrepared: boolean, ability = 'int') => {
+const mountFor = async (sheetId: number, className: string, classId: number, isPrepared: boolean) => {
   registerEndpoint(`/api/character_sheets/${sheetId}/spells`, () => [
     characterSpell('Boule de feu', 501, true, classId),
     characterSpell('Détection de la magie', 502, isPrepared, classId),
@@ -41,7 +42,7 @@ const mountFor = async (sheetId: number, className: string, classId: number, isP
   registerEndpoint(`/api/character_sheets/${sheetId}/backgrounds`, () => [])
   const sheet = classSheet(sheetId, className, classId, 5, [], {
     baseAbilityScores: abilityScores({ int: 16, wis: 16 }),
-    classes: [{ classId, level: 5, isMain: true, class: { name: className, spellcastingAbility: ability }, subclass: null }],
+    classes: [{ classId, level: 5, isMain: true, class: { name: className, ...classSpellcasting(className) }, subclass: null }],
   })
   const wrapper = await mountSuspended(MagicSection, { props: { characterSheet: sheet }, global: { provide: { spellSlots: slots }, stubs: { UTooltip: { template: '<div><slot /></div>' } } } })
   await flushPromises()
@@ -90,12 +91,12 @@ describe('MagicSection — accordéon de sort', () => {
   })
 
   it('le clerc ne lance en rituel que le sort qu\'il a préparé', async () => {
-    const unprepared = await mountFor(9304, 'Clerc', 2, false, 'wis')
+    const unprepared = await mountFor(9304, 'Clerc', 2, false)
     await rowOf(unprepared, 'Détection de la magie').trigger('click')
     await nextTick()
     expect(unprepared.findAll('button').filter(b => b.text().includes('Lancer en rituel'))).toHaveLength(0)
 
-    const prepared = await mountFor(9305, 'Clerc', 2, true, 'wis')
+    const prepared = await mountFor(9305, 'Clerc', 2, true)
     await rowOf(prepared, 'Détection de la magie').trigger('click')
     await nextTick()
     expect(prepared.findAll('button').filter(b => b.text().includes('Lancer en rituel'))).toHaveLength(1)

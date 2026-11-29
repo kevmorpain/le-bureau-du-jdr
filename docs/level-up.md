@@ -182,7 +182,8 @@ classe. « Déjà maîtrisée » reste front-autoritaire. Elles sont consignées
 **Affiché si** `hasSpellcasting` :
 ```ts
 hasSpellcasting = levelUpSpellcasting !== null && toLevel >= levelUpSpellcasting.startsAtLevel
-// levelUpSpellcasting : classCastingOf(classe du catalogue), sinon la sous-classe lanceuse ([D38](decisions.md#d38))
+// levelUpSpellcasting : resolveClassSpellcasting(classe, sous-classe) ([D44](decisions.md#d44)), lu sur la fiche si elle porte la
+// classe, sinon dans le catalogue ; règles absentes ou invalides : l'étape propose de recharger et reste bloquée
 // startsAtLevel = premier niveau à emplacement : 1 (complet, pacte), 2 (demi-lanceur), 3 (tiers)
 ```
 
@@ -256,8 +257,8 @@ Corps :
 8. Insérer les nouveaux sorts (`isKnown: true, isPrepared: false`)
 9. Gérer les effets du pacte pris (chain → Appel de familier, tome → sorts mineurs, blade → isPactWeapon)
 9b. **Sorts appris** : `learnedSpellsError` (`server/utils/spellLearning.ts`) borne les sorts choisis — liste de la classe (ou du Magicien pour
-    un Chevalier occulte / Escroc arcanique), niveau de sort accessible, nombre au plus égal à ce que les tables accordent,
-    Secrets magiques du Barde, écoles de la sous-classe — et `replacedSpellError` le remplacement d'un sort connu
+    un Chevalier occulte / Escroc arcanique), niveau de sort accessible, nombre au plus égal à ce que `spell_rules` accorde,
+    sorts de n'importe quelle liste, écoles de la sous-classe ; tout sort est refusé si ces règles manquent — et `replacedSpellError` le remplacement d'un sort connu
     (`replacedSpellId`). Les emplacements se recalculent avec le type d'incantation effectif de chaque classe (sous-classe comprise).
 10. **Manifestations occultes** : écrites avec les autres options de feature (11b) dans le lot atomique (`featurePickStmts`, `server/utils/featurePicks.ts`) — le remplacement retire d'abord les `character_spells` `source: 'invocation'` liés aux `spell_grant` de l'ancienne, l'ajout matérialise ceux de la nouvelle (idempotent via `onConflictDoNothing`).
 11. Insérer les nouvelles compétences de multiclassage (validées au préalable : classe rejointe, nombre, liste)
