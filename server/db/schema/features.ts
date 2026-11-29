@@ -1,5 +1,5 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { relations } from 'drizzle-orm'
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { relations, sql } from 'drizzle-orm'
 import type { Formula } from '~~/shared/utils/formula'
 import type { FeatureTag } from '~~/shared/rules/featureTags'
 import type { FeatCategory } from '~~/shared/rules/featCategories'
@@ -81,6 +81,7 @@ const features = sqliteTable(
     ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
     source: text('source').$type<Source>().notNull().default('core'),
     packId: integer('pack_id').references(() => contentPacks.id),
+    contentKey: text('content_key'),
     featureType: text('feature_type').$type<FeatureType>().notNull(),
     // class/subclass features only
     classId: integer('class_id').references(() => classes.id, { onDelete: 'set null' }),
@@ -107,6 +108,7 @@ const features = sqliteTable(
     index('features_subclass_id_idx').on(table.subclassId),
     index('features_lineage_id_idx').on(table.lineageId),
     index('features_tag_idx').on(table.tag),
+    uniqueIndex('features_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`),
   ],
 )
 

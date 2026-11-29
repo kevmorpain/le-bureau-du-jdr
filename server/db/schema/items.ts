@@ -1,5 +1,5 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { relations } from 'drizzle-orm'
+import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { relations, sql } from 'drizzle-orm'
 import type { MasteryProperty } from '~~/shared/rules/masteryProperties'
 import type { Source } from '~~/shared/rules/source'
 import type { Rarity } from '~~/shared/rules/itemRarity'
@@ -61,6 +61,7 @@ const items = sqliteTable('items', {
   description: text('description'),
   source: text('source').$type<Source>().notNull().default('core'),
   packId: integer('pack_id').references(() => contentPacks.id),
+  contentKey: text('content_key'),
   // Maîtrise d'armes 2024 — au plus une par arme. NULL en 2014.
   masteryProperty: text('mastery_property').$type<MasteryProperty>(),
   // rechargeDice : null = recharge complète ; sinon dés à ajouter, plafonné à maxUses.
@@ -80,7 +81,7 @@ const items = sqliteTable('items', {
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at').$onUpdateFn(() => new Date().toISOString()),
   deletedAt: text('deleted_at'),
-})
+}, table => [uniqueIndex('items_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`)])
 
 export const itemsRelations = relations(items, ({ many }) => ({
   inventoryEntries: many(characterInventory),

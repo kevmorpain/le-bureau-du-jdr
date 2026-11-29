@@ -11,6 +11,8 @@
     "db:generate": "drizzle-kit generate && nuxt prepare",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "kn:content": "node scripts/kn-content.mjs",
+    "content:pack": "node scripts/content-pack.mjs",
+    "check:private-names": "node scripts/check-private-names.mjs",
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest",
     "test:watch": "vitest --watch",

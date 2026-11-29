@@ -1,4 +1,5 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
 import type { Source } from '~~/shared/rules/source'
 import characterSpecies from './character_species'
 import contentPacks from './content_packs'
@@ -13,8 +14,9 @@ const speciesLineages = sqliteTable('species_lineages', {
   // PAS parent-gated (contrairement au ruleset) : une lignée d'extension peut vivre sur une espèce socle.
   source: text('source').$type<Source>().notNull().default('core'),
   packId: integer('pack_id').references(() => contentPacks.id),
+  contentKey: text('content_key'),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),
-})
+}, table => [uniqueIndex('species_lineages_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`)])
 
 export default speciesLineages

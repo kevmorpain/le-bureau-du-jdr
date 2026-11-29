@@ -46,7 +46,9 @@ Toutes les seeds de référence sont idempotentes — elles peuvent être relanc
 
 ## Contenu privé
 
-Les seeds publics ne cherchent et ne modifient que des lignes sans `pack_id` ([D42](./decisions.md#d42)) : une ligne privée peut porter le même nom qu'une ligne publique. Toute nouvelle recherche par nom dans un seed ajoute donc `isNull(schema.<table>.packId)`, et toute migration qui lit ou modifie une table de contenu, une condition sur `pack_id` (gardé par `test/unit/contentPackContracts.test.ts`).
+Les seeds publics ne cherchent et ne modifient que des lignes sans `pack_id` ([D42](./decisions.md#d42)) : une ligne privée peut porter le même nom qu'une ligne publique. Toute nouvelle recherche par nom dans un seed ajoute donc `isNull(schema.<table>.packId)`, et toute migration qui lit ou modifie une table de contenu, une condition sur `pack_id` (gardé par `test/unit/contentPackContracts.test.ts`). Le contenu privé ne passe pas par les seeds : il a son chargeur ([D45](./decisions.md#d45), commandes dans [`private-content.md`](./private-content.md)).
+
+Un nouveau type d'effet, champ de capacité ou format de données s'ajoute aussi aux schémas de `shared/content-packs/` (la compilation ou `test/unit/contentPackSeedContracts.test.ts` le signale). Toute nouvelle table ou colonne qui relie une fiche à du contenu s'ajoute aux conditions de `server/utils/contentPackUsage.ts`, sinon le chargeur pourrait retirer un élément utilisé.
 
 ---
 

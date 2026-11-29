@@ -1,4 +1,4 @@
-import { index, sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
+import { index, sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { relations, sql } from 'drizzle-orm'
 import type { AbilityKey } from '~~/shared/rules/abilities'
 import type { DamageType } from '~~/shared/rules/damageTypes'
@@ -98,6 +98,8 @@ const spells = sqliteTable('spells', {
 
   packId: integer('pack_id').references(() => contentPacks.id),
 
+  contentKey: text('content_key'),
+
   schoolId: integer('school_id').references(() => magicSchools.id).notNull(),
 
   dc: text('dc', { mode: 'json' })
@@ -124,6 +126,7 @@ const spells = sqliteTable('spells', {
   deletedAt: text('deleted_at'),
 }, table => [
   index('idx_spells_school').on(table.schoolId),
+  uniqueIndex('spells_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`),
 ])
 
 export const spellsRelations = relations(spells, ({ one, many }) => ({

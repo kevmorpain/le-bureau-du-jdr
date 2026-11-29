@@ -1,4 +1,4 @@
-import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { check, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { relations, sql } from 'drizzle-orm'
 import type { SpellcastingType } from '~~/shared/rules/spellcasting'
 import type { Ruleset } from '~~/shared/rules/ruleset'
@@ -16,6 +16,8 @@ const classes = sqliteTable('classes', {
   ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
   source: text('source').$type<Source>().notNull().default('core'),
   packId: integer('pack_id').references(() => contentPacks.id),
+  // Set by the loader of private content, which finds its rows by this key instead of their name.
+  contentKey: text('content_key'),
   hitDice: text('hit_dice').$type<Die>().notNull(),
   spellcastingAbility: text('spellcasting_ability'),
   // Défaut 3 = le cas majoritaire en 2014 et la règle unique en 5.5.
@@ -30,7 +32,10 @@ const classes = sqliteTable('classes', {
   multiclassPrerequisites: text('multiclass_prerequisites', { mode: 'json' }).$type<MulticlassPrerequisites>().notNull().default([]),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),
-}, table => [check('classes_spell_rules_json', sql`json_valid(${table.spellRules})`)])
+}, table => [
+  check('classes_spell_rules_json', sql`json_valid(${table.spellRules})`),
+  uniqueIndex('classes_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`),
+])
 
 export const classesRelations = relations(classes, ({ many }) => ({
   spellClasses: many(spellClasses),

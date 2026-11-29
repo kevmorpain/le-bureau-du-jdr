@@ -10,34 +10,8 @@ import { loadCharacterSheet } from '../../server/utils/characterSheetLoader'
 import { choicePickWriteStmts } from '../../server/utils/choicePicks'
 import { chunkRows, D1_MAX_PARAMETERS } from '../../server/utils/chunkRows'
 import { featurePickStmts } from '../../server/utils/featurePicks'
+import { enforceD1Limits } from '../fixtures/d1Limits'
 import { replayMigrations } from '../fixtures/migrations'
-
-// libsql accepts thousands of parameters where D1 stops at 100: this client refuses what D1 would.
-function enforceD1Limit(client: Client): Client {
-  const check = (stmt: unknown) => {
-    const args = Array.isArray(stmt) ? stmt[1] : (stmt as { args?: unknown } | null)?.args
-    const count = Array.isArray(args) ? args.length : Object.keys(args ?? {}).length
-    if (count > D1_MAX_PARAMETERS) throw new Error(`too many SQL variables (${count})`)
-  }
-  return new Proxy(client, {
-    get(target, prop) {
-      if (prop === 'execute') {
-        return (stmt: never, args?: never) => {
-          check(args === undefined ? stmt : [stmt, args])
-          return args === undefined ? target.execute(stmt) : target.execute(stmt, args)
-        }
-      }
-      if (prop === 'batch') {
-        return (stmts: never[], mode: never) => {
-          stmts.forEach(check)
-          return target.batch(stmts, mode)
-        }
-      }
-      const value = Reflect.get(target, prop)
-      return typeof value === 'function' ? value.bind(target) : value
-    },
-  })
-}
 
 const OWNER = 1
 const CLASS = 1
@@ -72,7 +46,7 @@ beforeEach(async () => {
   await client.execute('PRAGMA foreign_keys = ON')
   await replayMigrations(client)
   seedDb = drizzle(client, { schema, casing: 'snake_case' })
-  db = drizzle(enforceD1Limit(client), { schema, casing: 'snake_case' })
+  db = drizzle(enforceD1Limits(client), { schema, casing: 'snake_case' })
 
   await seedDb.insert(schema.users).values({ id: OWNER, provider: 'discord', providerUserId: 'x', name: 'Testeur' })
   await seedDb.insert(schema.abilityScores).values(['str', 'dex', 'con', 'int', 'wis', 'cha'].map(id => ({ id, name: id })))

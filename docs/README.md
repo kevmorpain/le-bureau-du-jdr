@@ -20,7 +20,7 @@ Carte des documents. Commence par le sujet qui te concerne.
 | [`character-sheet.md`](./character-sheet.md) | Fiche de personnage (dashboard 3 colonnes) |
 | [`level-up.md`](./level-up.md) | Montée de niveau (wizard conditionnel) |
 | [`design-system.md`](./design-system.md) | Design system de la fiche en jeu (refonte U14) : conventions, formes, quel composant prendre |
-| [`private-content.md`](./private-content.md) | Contenu privé : page `/admin`, nommer un admin en SQL, API des accès |
+| [`private-content.md`](./private-content.md) | Contenu privé : charger un paquet, contrôler les noms privés, page `/admin`, nommer un admin en SQL, API |
 
 ## Chantier D&D 5.5 (règles 2024)
 
