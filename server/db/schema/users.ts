@@ -14,6 +14,8 @@ const users = sqliteTable('users', {
   avatar: text('avatar'),
   // Défauts du joueur, hérités par les fiches qui n'ont rien tranché (D18).
   preferences: text('preferences', { mode: 'json' }).$type<Preferences>(),
+  // Granted by SQL only: no endpoint may write it.
+  isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
 }, table => [
   // Identité v1 : un compte par couple (provider, providerUserId).

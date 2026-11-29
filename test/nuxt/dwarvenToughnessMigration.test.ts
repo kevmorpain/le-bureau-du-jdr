@@ -1,8 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createClient, type Client } from '@libsql/client'
-import { drizzle } from 'drizzle-orm/libsql'
-import * as schema from '../../server/db/schema'
-import { CreatureSize } from '../../server/db/schema/character_species'
 import { characterSpecies } from '../../server/db/seeds/data/character_species'
 import { dwarf } from '../../server/db/seeds/data/dwarf'
 import { applyMigration, replayMigrations } from '../fixtures/migrations'
@@ -22,36 +19,50 @@ const effectsOf = async (featureId: number) =>
   (await client.execute({ sql: 'SELECT e.type, e.value FROM feature_effects fe JOIN effects e ON e.id = fe.effect_id WHERE fe.feature_id = ?', args: [featureId] })).rows
     .map(r => `${r.type}:${r.value}`)
 
+// Raw SQL: the Drizzle schema has columns that this point of the chain does not have yet.
+const insert = async (db: Client, sql: string, args: (string | number)[]) =>
+  Number((await db.execute({ sql: `${sql} RETURNING id`, args })).rows[0]!.id)
+const insertSpecies = (db: Client, name: string) =>
+  insert(db, 'INSERT INTO character_species (name, size, speed) VALUES (?, \'M\', 7.5)', [name])
+const insertLineage = (db: Client, speciesId: number, name: string) =>
+  insert(db, 'INSERT INTO species_lineages (species_id, name) VALUES (?, ?)', [speciesId, name])
+const insertSpeciesTrait = async (db: Client, speciesId: number, name: string) => {
+  const featureId = await insert(db, 'INSERT INTO features (name, feature_type) VALUES (?, \'species_trait\')', [name])
+  await db.execute({ sql: 'INSERT INTO species_features (species_id, feature_id) VALUES (?, ?)', args: [speciesId, featureId] })
+  return featureId
+}
+const insertLineageTrait = (db: Client, lineageId: number, name: string) =>
+  insert(db, 'INSERT INTO features (name, feature_type, lineage_id) VALUES (?, \'lineage_feature\', ?)', [name, lineageId])
+
 beforeAll(async () => {
   client = createClient({ url: ':memory:' })
   await replayMigrations(client, { before: MIGRATION })
-  const orm = drizzle(client, { schema, casing: 'snake_case' })
 
-  const legacy = await orm.insert(schema.characterSpecies).values({ name: 'Nain des collines', size: CreatureSize.Medium, speed: 7.5 }).returning().get()
-  const mountainLegacy = await orm.insert(schema.characterSpecies).values({ name: 'Nain des montagnes', size: CreatureSize.Medium, speed: 7.5 }).returning().get()
-  const base = await orm.insert(schema.characterSpecies).values({ name: 'Nain', size: CreatureSize.Medium, speed: 7.5 }).returning().get()
-  const hill = await orm.insert(schema.speciesLineages).values({ speciesId: base.id, name: 'Nain des collines' }).returning().get()
-  const mountain = await orm.insert(schema.speciesLineages).values({ speciesId: base.id, name: 'Nain des montagnes' }).returning().get()
+  const legacy = await insertSpecies(client, 'Nain des collines')
+  const mountainLegacy = await insertSpecies(client, 'Nain des montagnes')
+  const base = await insertSpecies(client, 'Nain')
+  const hill = await insertLineage(client, base, 'Nain des collines')
+  const mountain = await insertLineage(client, base, 'Nain des montagnes')
 
-  const legacyTrait = await orm.insert(schema.features).values({ name: 'Ténacité naine', featureType: 'species_trait' }).returning().get()
-  await orm.insert(schema.speciesFeatures).values({ speciesId: legacy.id, featureId: legacyTrait.id })
-  const lineageTrait = await orm.insert(schema.features).values({ name: 'Ténacité naine', featureType: 'lineage_feature', lineageId: hill.id }).returning().get()
-  const mountainTrait = await orm.insert(schema.features).values({ name: 'Formation au port des armures naines', featureType: 'lineage_feature', lineageId: mountain.id }).returning().get()
-  Object.assign(featureIds, { legacyTrait: legacyTrait.id, lineageTrait: lineageTrait.id, mountainTrait: mountainTrait.id })
+  Object.assign(featureIds, {
+    legacyTrait: await insertSpeciesTrait(client, legacy, 'Ténacité naine'),
+    lineageTrait: await insertLineageTrait(client, hill, 'Ténacité naine'),
+    mountainTrait: await insertLineageTrait(client, mountain, 'Formation au port des armures naines'),
+  })
 
   await client.execute('PRAGMA foreign_keys = OFF')
   const sheet = (id: number, speciesId: number, hpBase: number) =>
     client.execute({ sql: 'INSERT INTO character_sheets (id, name, species_id, hp_base) VALUES (?, ?, ?, ?)', args: [id, `Fiche ${id}`, speciesId, hpBase] })
-  await sheet(SHEET.legacySheet, legacy.id, 40)
-  await sheet(SHEET.lineageSheet, base.id, 25)
-  await sheet(SHEET.mountainSheet, base.id, 30)
-  await sheet(SHEET.otherSheet, mountainLegacy.id, 12)
+  await sheet(SHEET.legacySheet, legacy, 40)
+  await sheet(SHEET.lineageSheet, base, 25)
+  await sheet(SHEET.mountainSheet, base, 30)
+  await sheet(SHEET.otherSheet, mountainLegacy, 12)
   const levels: [number, number][] = [[SHEET.legacySheet, 5], [SHEET.lineageSheet, 3], [SHEET.mountainSheet, 4], [SHEET.otherSheet, 2]]
   for (const [sheetId, level] of levels) {
     await client.execute({ sql: 'INSERT INTO character_classes (character_sheet_id, class_id, level, is_main) VALUES (?, 1, ?, 1)', args: [sheetId, level] })
   }
-  await client.execute({ sql: 'INSERT INTO character_choices (character_sheet_id, progression_id, selected_lineage_id) VALUES (?, 1, ?)', args: [SHEET.lineageSheet, hill.id] })
-  await client.execute({ sql: 'INSERT INTO character_choices (character_sheet_id, progression_id, selected_lineage_id) VALUES (?, 1, ?)', args: [SHEET.mountainSheet, mountain.id] })
+  await client.execute({ sql: 'INSERT INTO character_choices (character_sheet_id, progression_id, selected_lineage_id) VALUES (?, 1, ?)', args: [SHEET.lineageSheet, hill] })
+  await client.execute({ sql: 'INSERT INTO character_choices (character_sheet_id, progression_id, selected_lineage_id) VALUES (?, 1, ?)', args: [SHEET.mountainSheet, mountain] })
 
   await applyMigration(client, MIGRATION)
 })
@@ -88,12 +99,10 @@ describe('migration 0156 — Ténacité naine', () => {
   it('ne retranche jamais sous zéro', async () => {
     const c = createClient({ url: ':memory:' })
     await replayMigrations(c, { before: MIGRATION })
-    const o = drizzle(c, { schema, casing: 'snake_case' })
-    const sp = await o.insert(schema.characterSpecies).values({ name: 'Nain des collines', size: CreatureSize.Medium, speed: 7.5 }).returning().get()
-    const f = await o.insert(schema.features).values({ name: 'Ténacité naine', featureType: 'species_trait' }).returning().get()
-    await o.insert(schema.speciesFeatures).values({ speciesId: sp.id, featureId: f.id })
+    const species = await insertSpecies(c, 'Nain des collines')
+    await insertSpeciesTrait(c, species, 'Ténacité naine')
     await c.execute('PRAGMA foreign_keys = OFF')
-    await c.execute({ sql: 'INSERT INTO character_sheets (id, name, species_id, hp_base) VALUES (1, \'Basse\', ?, 2)', args: [sp.id] })
+    await c.execute({ sql: 'INSERT INTO character_sheets (id, name, species_id, hp_base) VALUES (1, \'Basse\', ?, 2)', args: [species] })
     await c.execute('INSERT INTO character_classes (character_sheet_id, class_id, level, is_main) VALUES (1, 1, 5, 1)')
     await applyMigration(c, MIGRATION)
     expect(Number((await c.execute('SELECT hp_base FROM character_sheets WHERE id = 1')).rows[0]!.hp_base)).toBe(0)

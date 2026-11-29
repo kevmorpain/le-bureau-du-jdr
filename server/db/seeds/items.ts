@@ -1,5 +1,5 @@
 import { db, schema } from '~~/server/utils/db'
-import { eq } from 'drizzle-orm'
+import { eq, isNull } from 'drizzle-orm'
 import { itemsData } from './data/items'
 
 export default async function seed() {
@@ -16,6 +16,7 @@ export default async function seed() {
       lotSize: schema.items.lotSize,
     })
     .from(schema.items)
+    .where(isNull(schema.items.packId))
   const byId = new Map(existing.map(i => [i.id, i]))
 
   let inserted = 0

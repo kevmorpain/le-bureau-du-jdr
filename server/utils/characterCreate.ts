@@ -3,6 +3,8 @@ import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
 import { isPassiveGrant } from '~~/server/utils/features'
 import { buildCatalog } from '~~/server/utils/catalog'
+import { getContentAccessError, isAccessible, loadUserPackIds, type ContentRefs, type PackIds } from '~~/server/utils/contentPacks'
+import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
 import { featurePickSchema, featurePickStmts, pickedPactBoon } from '~~/server/utils/featurePicks'
 import { featurePicksError } from '~~/shared/rules/featurePicks'
 import { resolveExpertiseProgressionId, expertiseWriteStmts } from '~~/server/utils/expertise'
@@ -202,6 +204,28 @@ async function validateRulesetCoherence(db: Db, d: CreateCharacterInput, ruleset
   }
 }
 
+const getContentRefs = (d: CreateCharacterInput): ContentRefs => ({
+  subclass: [d.subclassId],
+  species: [d.speciesId],
+  lineage: [d.selectedLineageId],
+  background: [d.backgroundId],
+  feature: [
+    ...(d.asiFeats ?? []).map(f => f.featureId),
+    d.bonusFeatureId,
+    ...d.featurePicks.map(p => p.featureId),
+  ],
+  spell: [
+    ...d.spellIds,
+    ...(d.pactBoonCantripIds ?? []),
+    ...(d.arcaneMysteria ?? []).map(a => a.spellId),
+    ...(d.bookOfAncientSecretsSpellIds ?? []),
+    ...(d.asiFeats ?? []).map(f => f.choices?.spellId),
+    d.bonusFeatChoices?.spellId,
+    ...d.choicePicks.map(p => p.spellId),
+  ],
+  item: d.inventory.map(entry => entry.itemId),
+})
+
 async function validateInventory(db: Db, inventory: CreateCharacterInput['inventory']): Promise<void> {
   if (!inventory.length) return
   const ids = [...new Set(inventory.map(e => e.itemId))]
@@ -221,7 +245,7 @@ interface ValidatedPicks {
 
 // Conservatrice : ne rejette que les violations non ambiguës, pour ne jamais recaler une création légitime.
 // Renvoie les picks génériques à enregistrer (compétences de classe comprises).
-async function validateChoices(db: Db, d: CreateCharacterInput, classId: number, subclassId: number | null, backgroundId: number | null): Promise<ValidatedPicks> {
+async function validateChoices(db: Db, d: CreateCharacterInput, classId: number, subclassId: number | null, backgroundId: number | null, packIds: PackIds): Promise<ValidatedPicks> {
   if (subclassId != null) {
     const [sub] = await db
       .select({ classId: schema.subclasses.classId })
@@ -247,7 +271,8 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
     const [prog] = await db
       .select({ kind: schema.progression.kind, optionSource: schema.progression.optionSource })
       .from(schema.progression)
-      .where(eq(schema.progression.id, asc.progressionId))
+      .innerJoin(schema.features, eq(schema.features.id, schema.progression.featureId))
+      .where(and(eq(schema.progression.id, asc.progressionId), isAccessible(schema.features.packId, packIds)))
       .limit(1)
     if (!prog || prog.kind !== 'ability_scores') throw new CharacterValidationError(`Le point de choix de caractéristiques (id=${asc.progressionId}) est inconnu ou n'est pas une triade.`)
     const source = prog.optionSource as { type: string, from?: AbilityKey[], distributions?: readonly ('2+1' | '1+1+1')[] }
@@ -261,7 +286,8 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
     const [prog] = await db
       .select({ kind: schema.progression.kind })
       .from(schema.progression)
-      .where(eq(schema.progression.id, wm.progressionId))
+      .innerJoin(schema.features, eq(schema.features.id, schema.progression.featureId))
+      .where(and(eq(schema.progression.id, wm.progressionId), isAccessible(schema.features.packId, packIds)))
       .limit(1)
     if (!prog || prog.kind !== 'weapon_mastery') throw new CharacterValidationError(`Le point de choix de maîtrise d'armes (id=${wm.progressionId}) est inconnu ou n'est pas une maîtrise d'armes.`)
   }
@@ -280,6 +306,7 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
     speciesIds: speciesId != null ? [speciesId] : [],
     lineageIds: lineageId != null ? [lineageId] : [],
     backgroundIds: backgroundId != null ? [backgroundId] : [],
+    packIds,
   })
   const { choices } = resolveChoices({
     classLevels: { [classId]: d.level },
@@ -327,13 +354,19 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
 }
 
 export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: number): Promise<{ id: number }> {
+  const packIds = await loadUserPackIds(db, ownerId)
+
   // 1. Lectures des entités résolues côté client
   const [cls] = await db
     .select({ id: schema.classes.id, name: schema.classes.name, hitDice: schema.classes.hitDice, spellcastingType: schema.classes.spellcastingType, ruleset: schema.classes.ruleset })
     .from(schema.classes)
-    .where(eq(schema.classes.id, d.classId))
+    .where(and(eq(schema.classes.id, d.classId), isAccessible(schema.classes.packId, packIds)))
     .limit(1)
   if (!cls) throw new CharacterValidationError(`Classe introuvable (id=${d.classId}).`)
+
+  // Before any other validation: their messages name spells and features.
+  const accessError = await getContentAccessError(db, packIds, getContentRefs(d))
+  if (accessError) throw new CharacterValidationError(accessError)
 
   const subclassId: number | null = d.subclassId ?? null
   const speciesId: number | null = d.speciesId ?? null
@@ -356,7 +389,7 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
   const ruleset: Ruleset = cls.ruleset
   await validateRulesetCoherence(db, d, ruleset)
   await validateInventory(db, d.inventory)
-  const validated = await validateChoices(db, d, cls.id, subclassId, backgroundId)
+  const validated = await validateChoices(db, d, cls.id, subclassId, backgroundId, packIds)
   const hitDieSides = hitDieSidesOf(cls.hitDice)
   if (hitDieSides) {
     const { min, max } = baseHitPointsBounds(Number(hitDieSides), d.level)
@@ -376,6 +409,7 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
       eq(schema.features.featureType, 'class_feature'),
       lte(schema.features.levelRequired, d.level),
       isPassiveGrant(),
+      isAccessible(schema.features.packId, packIds),
     ))
   const subclassFeatureRows = subclassId
     ? await db
@@ -386,6 +420,7 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
           eq(schema.features.featureType, 'subclass_feature'),
           lte(schema.features.levelRequired, d.level),
           isPassiveGrant(),
+          isAccessible(schema.features.packId, packIds),
         ))
     : []
   const passiveFeatureIds = [...classFeatureRows, ...subclassFeatureRows].map(f => f.id)
@@ -394,12 +429,8 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
 
   let familiarSpellId: number | null = null
   if (pactBoon === 'chain') {
-    const [familiar] = await db
-      .select({ id: schema.spells.id })
-      .from(schema.spells)
-      .where(eq(schema.spells.name, 'Appel de familier'))
-      .limit(1)
-    familiarSpellId = familiar?.id ?? null
+    const [familiarId] = await loadGrantedSpellIds(db, [{ spellName: 'Appel de familier', packId: null }], ruleset)
+    familiarSpellId = familiarId ?? null
   }
 
   // Sorts innés d'espèce (+ lignée) matérialisés en `character_spells`, sinon ils restent en prose.
@@ -419,22 +450,17 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
     const featureIds = [...baseFeatureRows.map(r => r.featureId), ...lineageFeatureRows.map(r => r.id)]
     if (featureIds.length) {
       const grants = await db
-        .select({ value: schema.effects.value })
+        .select({ packId: schema.features.packId, value: schema.effects.value })
         .from(schema.featureEffects)
+        .innerJoin(schema.features, eq(schema.features.id, schema.featureEffects.featureId))
         .innerJoin(schema.effects, eq(schema.featureEffects.effectId, schema.effects.id))
         .where(and(inArray(schema.featureEffects.featureId, featureIds), eq(schema.effects.type, 'spell_grant')))
-      const spellNames = grants
-        .map(r => r.value as { spellName?: string, unlockLevel?: number } | null)
-        .filter((v): v is { spellName: string, unlockLevel?: number } =>
-          typeof v?.spellName === 'string' && (v.unlockLevel ?? 0) <= d.level)
-        .map(v => v.spellName)
-      if (spellNames.length) {
-        const spellRows = await db
-          .select({ id: schema.spells.id })
-          .from(schema.spells)
-          .where(and(inArray(schema.spells.name, spellNames), eq(schema.spells.ruleset, ruleset)))
-        speciesGrantSpellIds = spellRows.map(s => s.id)
-      }
+      speciesGrantSpellIds = await loadGrantedSpellIds(db, grants.flatMap((grant) => {
+        const value = grant.value as { spellName?: string, unlockLevel?: number } | null
+        return typeof value?.spellName === 'string' && (value.unlockLevel ?? 0) <= d.level
+          ? [{ spellName: value.spellName, packId: grant.packId }]
+          : []
+      }), ruleset)
     }
   }
 
@@ -632,13 +658,7 @@ export async function createCharacter(db: Db, d: CreateCharacterInput, ownerId: 
       markers.filter(m => (m.value as { kind?: string } | null)?.kind === 'fey_touched_spells').map(m => m.featureId),
     )
     if (feyFeatIds.size) {
-      const featSpellIds = new Set<number>()
-      const [mistyStep] = await db
-        .select({ id: schema.spells.id })
-        .from(schema.spells)
-        .where(eq(schema.spells.name, 'Foulée brumeuse'))
-        .limit(1)
-      if (mistyStep) featSpellIds.add(mistyStep.id)
+      const featSpellIds = new Set(await loadGrantedSpellIds(db, [{ spellName: 'Foulée brumeuse', packId: null }], ruleset))
       for (const entry of feyFeatEntries) {
         if (feyFeatIds.has(entry.featureId) && entry.spellId != null) featSpellIds.add(entry.spellId)
       }

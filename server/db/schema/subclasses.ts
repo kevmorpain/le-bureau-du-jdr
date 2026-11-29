@@ -2,6 +2,7 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { relations } from 'drizzle-orm'
 import type { Source } from '~~/shared/rules/source'
 import classes from './classes'
+import contentPacks from './content_packs'
 
 const subclasses = sqliteTable('subclasses', {
   id: integer().primaryKey().notNull(),
@@ -10,6 +11,7 @@ const subclasses = sqliteTable('subclasses', {
   description: text('description'),
   // PAS parent-gated (contrairement au ruleset) : une sous-classe d'extension peut vivre sur une classe socle.
   source: text('source').$type<Source>().notNull().default('core'),
+  packId: integer('pack_id').references(() => contentPacks.id),
   spellcastingAbility: text('spellcasting_ability'),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),

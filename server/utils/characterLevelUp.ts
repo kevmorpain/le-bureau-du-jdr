@@ -8,6 +8,8 @@ import type { PactBoon } from '~~/shared/rules/pactBoon'
 import { resolveExpertiseProgressionId, expertiseWriteStmts, expertiseGainedAtLevel } from '~~/server/utils/expertise'
 import { CharacterValidationError, featChoicesSchema } from '~~/server/utils/characterCreate'
 import { buildCatalog } from '~~/server/utils/catalog'
+import { getContentAccessError, isAccessible, loadSheetPackIds, type ContentRefs, type PackIds } from '~~/server/utils/contentPacks'
+import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
 import { levelUpReplacements } from '~~/server/utils/duplicateProficiencies'
 import { hitDieSidesOf } from '~~/shared/rules/hitDice'
 import { hitPointGain } from '~~/shared/rules/hitPoints'
@@ -62,6 +64,20 @@ export const levelUpSchema = z.object({
 
 export type LevelUpInput = z.infer<typeof levelUpSchema>
 
+const getContentRefs = (d: LevelUpInput, subclassId: number | null): ContentRefs => ({
+  subclass: [subclassId],
+  feature: [d.featureId, ...(d.featurePicks ?? []).map(p => p.featureId)],
+  spell: [
+    ...(d.newCantripIds ?? []),
+    ...(d.newSpellIds ?? []),
+    ...(d.pactBoonCantripIds ?? []),
+    d.arcaneMysteriumSpellId,
+    ...(d.bookOfAncientSecretsSpellIds ?? []),
+    d.featChoices?.spellId,
+    ...(d.choicePicks ?? []).map(p => p.spellId),
+  ],
+})
+
 async function validateLevelUp(db: Db, d: LevelUpInput, classId: number, subclassId: number | null): Promise<void> {
   if (subclassId != null) {
     const [sub] = await db
@@ -77,9 +93,9 @@ async function validateLevelUp(db: Db, d: LevelUpInput, classId: number, subclas
 // « Compétence maîtrisée » reste front-autoritaire : la fiche permet déjà de passer n'importe quelle
 // compétence en 'expert' à la main (override), et le set maîtrisé complet n'est composé que côté front.
 // Borne haute seulement, comme à la création : le nombre exact est imposé par l'assistant.
-async function validateLevelUpExpertise(db: Db, characterSheetId: number, classId: number, newLevel: number, skills: SkillKey[]): Promise<void> {
+async function validateLevelUpExpertise(db: Db, characterSheetId: number, classId: number, newLevel: number, skills: SkillKey[], packIds: PackIds): Promise<void> {
   if (!skills.length) return
-  const gained = await expertiseGainedAtLevel(db, classId, newLevel)
+  const gained = await expertiseGainedAtLevel(db, classId, newLevel, packIds)
   if (skills.length > gained) {
     throw new CharacterValidationError(gained === 0
       ? `Cette classe ne gagne pas d'expertise au niveau ${newLevel}.`
@@ -110,10 +126,10 @@ async function expertSkillsOf(db: Db, characterSheetId: number): Promise<string[
 // « Déjà maîtrisée » reste front-autoritaire : le set maîtrisé complet (octrois d'espèce, dons) n'est
 // composé que côté front. Borne haute seulement, comme les autres choix : l'assistant impose le nombre exact.
 // Rend le point « Compétences de classe » de la classe rejointe, sur lequel les compétences sont consignées.
-async function validateMulticlassSkills(db: Db, cls: { id: number, multiclassSkillCount: number }, joinsNewClass: boolean, skills: SkillKey[]): Promise<number | null> {
+async function validateMulticlassSkills(db: Db, cls: { id: number, multiclassSkillCount: number }, joinsNewClass: boolean, skills: SkillKey[], packIds: PackIds): Promise<number | null> {
   if (!skills.length) return null
   if (!joinsNewClass) throw new CharacterValidationError(`Aucune compétence à choisir : seul le multiclassage vers une nouvelle classe en octroie au level-up.`)
-  const grant = multiclassSkillGrant(cls.id, cls.multiclassSkillCount, await buildCatalog(db, { classIds: [cls.id] }))
+  const grant = multiclassSkillGrant(cls.id, cls.multiclassSkillCount, await buildCatalog(db, { classIds: [cls.id], packIds }))
   if (skills.length > grant.count) {
     throw new CharacterValidationError(grant.count === 0
       ? `Rejoindre cette classe par multiclassage n'octroie aucune compétence.`
@@ -244,11 +260,13 @@ async function validateLevelUpRulesetCoherence(db: Db, d: LevelUpInput, ruleset:
 }
 
 export async function characterLevelUp(db: Db, characterSheetId: number, d: LevelUpInput): Promise<{ success: true, newLevel: number, hpGained: number }> {
+  const packIds = await loadSheetPackIds(db, characterSheetId)
+
   // 1. Classe (hitDice pour les PV)
   const [cls] = await db
     .select({ id: schema.classes.id, name: schema.classes.name, hitDice: schema.classes.hitDice, ruleset: schema.classes.ruleset, spellcastingType: schema.classes.spellcastingType, multiclassSkillCount: schema.classes.multiclassSkillCount })
     .from(schema.classes)
-    .where(eq(schema.classes.id, d.classId))
+    .where(and(eq(schema.classes.id, d.classId), isAccessible(schema.classes.packId, packIds)))
     .limit(1)
   if (!cls) throw new CharacterValidationError(`Classe introuvable (id=${d.classId}).`)
 
@@ -261,6 +279,10 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     .where(eq(schema.characterClasses.characterSheetId, characterSheetId))
   const existingClass = currentClasses.find(c => c.classId === cls.id)
   const newLevel = (existingClass?.level ?? 0) + 1
+
+  // Before any other validation: their messages name spells and features.
+  const accessError = await getContentAccessError(db, packIds, getContentRefs(d, subclassId ?? existingClass?.subclassId ?? null))
+  if (accessError) throw new CharacterValidationError(accessError)
 
   const [charSheet] = await db
     .select({ hpBase: schema.characterSheets.hpBase, currentHitDie: schema.characterSheets.currentHitDie, ruleset: schema.characterSheets.ruleset })
@@ -284,12 +306,12 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   if (cls.ruleset !== ruleset) throw new CharacterValidationError(`La classe (id=${cls.id}, éd. ${cls.ruleset}) est incompatible avec l'édition de la fiche (${ruleset}).`)
   await validateLevelUpRulesetCoherence(db, d, ruleset)
   await validateLevelUp(db, d, cls.id, subclassId)
-  await validateLevelUpExpertise(db, characterSheetId, cls.id, newLevel, d.expertiseSkills ?? [])
-  const multiclassSkillProgressionId = await validateMulticlassSkills(db, cls, existingClass == null && currentClasses.length > 0, d.newSkills ?? [])
+  await validateLevelUpExpertise(db, characterSheetId, cls.id, newLevel, d.expertiseSkills ?? [], packIds)
+  const multiclassSkillProgressionId = await validateMulticlassSkills(db, cls, existingClass == null && currentClasses.length > 0, d.newSkills ?? [], packIds)
   const mainClassId = currentClasses.find(c => c.isMain)?.classId ?? currentClasses[0]?.classId ?? cls.id
   const subclassIdsBefore = existingClass?.subclassId != null ? [existingClass.subclassId] : []
   const subclassAfter = subclassId ?? existingClass?.subclassId
-  const gained = choicesGainedAtLevelUp(await buildCatalog(db, { classIds: [cls.id] }), {
+  const gained = choicesGainedAtLevelUp(await buildCatalog(db, { classIds: [cls.id], packIds }), {
     classId: cls.id,
     fromLevel: newLevel - 1,
     toLevel: newLevel,
@@ -315,6 +337,7 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
       eq(schema.features.featureType, 'class_feature'),
       eq(schema.features.levelRequired, newLevel),
       isPassiveGrant(),
+      isAccessible(schema.features.packId, packIds),
     ))
 
   const effectiveSubclassId = subclassId ?? existingClass?.subclassId ?? null
@@ -327,18 +350,15 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
           eq(schema.features.featureType, 'subclass_feature'),
           subclassId !== null ? lte(schema.features.levelRequired, newLevel) : eq(schema.features.levelRequired, newLevel),
           isPassiveGrant(),
+          isAccessible(schema.features.packId, packIds),
         ))
     : []
   const newFeatureIds = [...newClassFeatures, ...newSubclassFeatures].map(f => f.id)
 
   let familiarSpellId: number | null = null
   if (pactBoon === 'chain') {
-    const [familiar] = await db
-      .select({ id: schema.spells.id })
-      .from(schema.spells)
-      .where(eq(schema.spells.name, 'Appel de familier'))
-      .limit(1)
-    familiarSpellId = familiar?.id ?? null
+    const [familiarId] = await loadGrantedSpellIds(db, [{ spellName: 'Appel de familier', packId: null }], ruleset)
+    familiarSpellId = familiarId ?? null
   }
 
   let subclassProgressionId: number | null = null

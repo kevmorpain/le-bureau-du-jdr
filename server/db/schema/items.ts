@@ -6,6 +6,7 @@ import type { Rarity } from '~~/shared/rules/itemRarity'
 import type { AmmunitionType } from '~~/shared/rules/ammunition'
 import type { DamageTypeKey } from './effects'
 import characterInventory from './character_inventory'
+import contentPacks from './content_packs'
 import itemEffects from './item_effects'
 
 export type WeaponProperty
@@ -59,6 +60,7 @@ const items = sqliteTable('items', {
   properties: text('properties', { mode: 'json' }).$type<ItemProperties>().notNull(),
   description: text('description'),
   source: text('source').$type<Source>().notNull().default('core'),
+  packId: integer('pack_id').references(() => contentPacks.id),
   // Maîtrise d'armes 2024 — au plus une par arme. NULL en 2014.
   masteryProperty: text('mastery_property').$type<MasteryProperty>(),
   // rechargeDice : null = recharge complète ; sinon dés à ajouter, plafonné à maxUses.

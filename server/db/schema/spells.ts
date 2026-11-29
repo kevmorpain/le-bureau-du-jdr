@@ -7,6 +7,7 @@ import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
 import magicSchools from './magic_schools'
 import rollTables from './roll_tables'
+import contentPacks from './content_packs'
 import spellClasses from './spell_classes'
 
 export enum SpellComponent {
@@ -94,6 +95,8 @@ const spells = sqliteTable('spells', {
   ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
 
   source: text('source').$type<Source>().notNull().default('core'),
+
+  packId: integer('pack_id').references(() => contentPacks.id),
 
   schoolId: integer('school_id').references(() => magicSchools.id).notNull(),
 

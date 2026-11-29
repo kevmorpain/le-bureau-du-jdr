@@ -44,6 +44,12 @@ Toutes les seeds de référence sont idempotentes — elles peuvent être relanc
 
 ---
 
+## Contenu privé
+
+Les seeds publics ne cherchent et ne modifient que des lignes sans `pack_id` ([D42](./decisions.md#d42)) : une ligne privée peut porter le même nom qu'une ligne publique. Toute nouvelle recherche par nom dans un seed ajoute donc `isNull(schema.<table>.packId)`, et toute migration qui lit ou modifie une table de contenu, une condition sur `pack_id` (gardé par `test/unit/contentPackContracts.test.ts`).
+
+---
+
 ## Ordre d'exécution
 
 ```

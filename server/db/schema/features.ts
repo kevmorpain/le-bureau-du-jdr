@@ -11,6 +11,7 @@ import classes from './classes'
 import subclasses from './subclasses'
 import speciesLineages from './species_lineages'
 import rollTables from './roll_tables'
+import contentPacks from './content_packs'
 import featureEffects from './feature_effects'
 import speciesFeatures from './species_features'
 import characterFeatures from './character_features'
@@ -79,6 +80,7 @@ const features = sqliteTable(
     description: text('description'),
     ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
     source: text('source').$type<Source>().notNull().default('core'),
+    packId: integer('pack_id').references(() => contentPacks.id),
     featureType: text('feature_type').$type<FeatureType>().notNull(),
     // class/subclass features only
     classId: integer('class_id').references(() => classes.id, { onDelete: 'set null' }),
