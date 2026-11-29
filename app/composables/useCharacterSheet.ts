@@ -1,4 +1,4 @@
-import { useStorage } from '@vueuse/core'
+import { StorageSerializers, useStorage } from '@vueuse/core'
 import type { FormulaContext } from '~~/shared/utils/formula'
 import type { Effect } from '~~/server/db/schema/effects'
 import { asiEffectsOf, featureEffectsOf, resolveFeatEffects, speciesEffectsOf } from '~~/shared/rules/characterEffects'
@@ -226,9 +226,12 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
   // ─── Couche 4 : incantation ───────────────────────────────────────────────
   // (avant conditions pour passer spellcastingAbility à l'inventaire)
 
+  // A null default makes VueUse read the stored id back as a string, which matches no class.
   const selectedCasterClassId = useStorage<number | null>(
     characterStorageKey(characterSheet?.value?.id, 'selectedCasterClassId'),
     null,
+    undefined,
+    { serializer: StorageSerializers.number, initOnMounted: true },
   )
   const setSelectedCaster = (classId: number | null) => {
     selectedCasterClassId.value = classId
@@ -435,7 +438,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
       ...temporary.temporaryEffects.value
         .filter(e => e.active && e.countdown?.remaining)
         .map(e => ({ name: e.name, from: e.countdown!.remaining, to: e.countdown!.remaining - 1 })),
-      ...conditions.activeConditions.value
+      ...conditions.presentConditions.value
         .filter(c => conditions.conditionRounds.value[c] !== undefined)
         .map(c => ({ name: conditionLabels[c], from: conditions.conditionRounds.value[c]!, to: Math.max(0, conditions.conditionRounds.value[c]! - 1) })),
     ]
@@ -486,6 +489,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     abilitySkillKeys: abilities.abilitySkillKeys,
     abilityScoreBonuses: abilities.abilityScoreBonuses,
     getEffectiveProficiency: abilities.getEffectiveProficiency,
+    getRuleProficiency: abilities.getRuleProficiency,
     getSkillModifier: abilities.getSkillModifier,
     savingThrows: abilities.savingThrows,
     savingThrowBonuses: abilities.savingThrowBonuses,
@@ -502,7 +506,12 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     // Conditions & états
     binaryConditions,
     activeConditions: conditions.activeConditions,
+    presentConditions: conditions.presentConditions,
+    disabledConditions: conditions.disabledConditions,
+    blockingConditions: conditions.blockingConditions,
     toggleCondition: conditions.toggleCondition,
+    removeCondition: conditions.removeCondition,
+    setConditionDisabled: conditions.setConditionDisabled,
     conditionRounds: conditions.conditionRounds,
     setConditionRounds: conditions.setConditionRounds,
     concentratingSpellId: conditions.concentratingSpellId,
@@ -523,6 +532,8 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
       ...(armorPenalty.value ? [armorPenalty.value.reason] : []),
       ...conditions.speedModifiers.value,
     ]),
+    hitPointParts: conditions.hitPointParts,
+    initialMaxHp: conditions.initialMaxHp,
     fullMaxHp: conditions.fullMaxHp,
     effectiveMaxHp: conditions.effectiveMaxHp,
     maxHitPointsFor: conditions.maxHitPointsFor,

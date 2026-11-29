@@ -231,7 +231,6 @@ import type { RollFn } from '~/composables/useDiceRoller'
 import { useHitPointActions } from '~/composables/character/useHitPointActions'
 import type { DamageTypeKey } from '~~/server/db/schema/effects'
 import { damageTypeLabels } from '~~/shared/utils/labels'
-import { hpBaseFromTotal } from '~~/shared/rules/hitPoints'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
 
@@ -240,16 +239,13 @@ const props = defineProps<{
 }>()
 
 const {
-  fullMaxHp, effectiveMaxHp, concentrationName, characterLevel, abilityModifiers, hpPerLevelBonus, isDying, isDead,
+  fullMaxHp, effectiveMaxHp, concentrationName, isDying, isDead,
 } = useCharacterSheet(characterSheet)
-const { canDodge, defenseFor, damageOf, applyDamage, heal, gainTemporary, concentration } = useHitPointActions(characterSheet)
+const { canDodge, defenseFor, damageOf, applyDamage, heal, gainTemporary, setMaximum, concentration } = useHitPointActions(characterSheet)
 
-// On saisit le maximum affiché ; la fiche ne stocke que ce qui reste hors CON et hors bonus par niveau.
 const maxHpInput = computed({
   get: () => fullMaxHp.value,
-  set: (total: number | null | undefined) => {
-    characterSheet.value.hpBase = Math.max(0, hpBaseFromTotal(total ?? 1, characterLevel.value, abilityModifiers.value.con ?? 0, hpPerLevelBonus.value))
-  },
+  set: (total: number | null | undefined) => setMaximum(total ?? 1),
 })
 
 const hpPercent = computed(() => {

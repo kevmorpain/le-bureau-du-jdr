@@ -4,7 +4,10 @@
     :title="$t('sheet.hit_points.title')"
     :description="summary"
   >
-    <template #modes>
+    <template
+      v-if="!isEditingMaximum"
+      #modes
+    >
       <DsSegmented
         v-model="mode"
         :options="modeOptions"
@@ -16,7 +19,51 @@
       {{ summary }}
     </p>
 
-    <template v-if="mode === 'damage'">
+    <template v-if="isEditingMaximum">
+      <DsRibbon :label="$t('sheet.hit_points.maximum.title')" />
+      <div class="maximum">
+        <DsCornerButton
+          :label="$t('sheet.hit_points.maximum.less')"
+          @click="maximum = Math.max(1, validMaximum - 1)"
+        >
+          −
+        </DsCornerButton>
+        <DsNumberField
+          v-model="maximum"
+          :label="$t('sheet.hit_points.maximum.title')"
+          :min="1"
+          :width="96"
+        />
+        <DsCornerButton
+          :label="$t('sheet.hit_points.maximum.more')"
+          @click="maximum = validMaximum + 1"
+        >
+          +
+        </DsCornerButton>
+      </div>
+      <dl class="parts">
+        <div
+          v-for="part in maximumParts"
+          :key="part.label"
+          class="parts__row"
+          :class="{ 'parts__row--total': part.isTotal }"
+        >
+          <dt>{{ part.label }}</dt>
+          <dd>{{ part.value }}</dd>
+        </div>
+      </dl>
+      <p class="window-hint">
+        {{ $t('sheet.hit_points.maximum.hint') }}
+      </p>
+      <DsLinkButton
+        v-if="validMaximum !== initialMaxHp"
+        class="self-start"
+        :label="$t('sheet.hit_points.maximum.reset')"
+        @click="maximum = initialMaxHp"
+      />
+    </template>
+
+    <template v-else-if="mode === 'damage'">
       <section
         v-for="(source, sourceIndex) in sources"
         :key="sourceIndex"
@@ -93,7 +140,10 @@
       </p>
     </section>
 
-    <div class="preview">
+    <div
+      v-if="!isEditingMaximum"
+      class="preview"
+    >
       <p class="preview__value">
         <span class="ds-number">{{ previewText }}</span>
         <span
@@ -111,7 +161,7 @@
     </div>
 
     <p
-      v-for="alert in alerts"
+      v-for="alert in isEditingMaximum ? [] : alerts"
       :key="alert"
       class="alert"
       role="note"
@@ -120,15 +170,33 @@
     </p>
 
     <template #footer="{ close }">
-      <DsLinkButton
-        :label="$t('ds.cancel')"
-        @click="close"
-      />
-      <DsButton
-        :label="$t('sheet.hit_points.apply')"
-        :disabled="!canApply"
-        @click="handleApply(close)"
-      />
+      <template v-if="isEditingMaximum">
+        <DsLinkButton
+          :label="$t('ds.cancel')"
+          @click="isEditingMaximum = false"
+        />
+        <DsButton
+          :label="$t('sheet.hit_points.maximum.save')"
+          :disabled="!maximum || maximum < 1"
+          @click="handleSaveMaximum"
+        />
+      </template>
+      <template v-else>
+        <DsLinkButton
+          class="mr-auto"
+          :label="$t('sheet.hit_points.maximum.edit')"
+          @click="handleEditMaximum"
+        />
+        <DsLinkButton
+          :label="$t('ds.cancel')"
+          @click="close"
+        />
+        <DsButton
+          :label="$t('sheet.hit_points.apply')"
+          :disabled="!canApply"
+          @click="handleApply(close)"
+        />
+      </template>
     </template>
   </DsModal>
 </template>
@@ -149,8 +217,8 @@ const open = defineModel<boolean>('open', { default: false })
 const { initialMode = 'damage' } = defineProps<{ initialMode?: Mode }>()
 
 const { t } = useI18n()
-const { effectiveMaxHp, isDying, isConcentrating, concentrationName } = useCharacterSheet(characterSheet)
-const { canDodge, defenseFor, damageOf, previewDamage, previewHealing, previewTemporary, applyDamage, heal, gainTemporary } = useHitPointActions(characterSheet)
+const { effectiveMaxHp, fullMaxHp, initialMaxHp, hitPointParts, isDying, isConcentrating, concentrationName } = useCharacterSheet(characterSheet)
+const { canDodge, defenseFor, damageOf, previewDamage, previewHealing, previewTemporary, applyDamage, heal, gainTemporary, setMaximum } = useHitPointActions(characterSheet)
 
 const emptyLine = (): LineDraft => ({ amount: null, type: 'none' })
 const emptySource = (): SourceDraft => ({ lines: [emptyLine()], dodged: false })
@@ -166,7 +234,39 @@ watch(open, (isOpen) => {
   sources.value = [emptySource()]
   amount.value = null
   isCritical.value = false
+  isEditingMaximum.value = false
 })
+
+const isEditingMaximum = ref(false)
+const maximum = ref<number | null>(null)
+const validMaximum = computed(() => Math.max(1, Math.round(maximum.value ?? 1)))
+
+const maximumParts = computed(() => {
+  const { hpBase, conMod, perLevelBonus, totalLevel } = hitPointParts.value
+  const gap = validMaximum.value - initialMaxHp.value
+  return [
+    { label: t('sheet.hit_points.maximum.dice'), value: String(hpBase), isTotal: false },
+    { label: t('sheet.hit_points.maximum.constitution', { modifier: formatModifier(conMod), n: totalLevel }, totalLevel), value: formatModifier(conMod * totalLevel), isTotal: false },
+    ...(perLevelBonus ? [{ label: t('sheet.hit_points.maximum.per_level'), value: formatModifier(perLevelBonus * totalLevel), isTotal: false }] : []),
+    { label: t('sheet.hit_points.maximum.initial'), value: String(initialMaxHp.value), isTotal: true },
+    ...(gap
+      ? [
+          { label: t('sheet.hit_points.maximum.gap'), value: formatModifier(gap), isTotal: false },
+          { label: t('sheet.hit_points.maximum.edited'), value: String(validMaximum.value), isTotal: true },
+        ]
+      : []),
+  ]
+})
+
+const handleEditMaximum = () => {
+  maximum.value = fullMaxHp.value
+  isEditingMaximum.value = true
+}
+
+const handleSaveMaximum = () => {
+  setMaximum(validMaximum.value)
+  isEditingMaximum.value = false
+}
 
 const modeOptions = computed<DsOption<Mode>[]>(() => (['damage', 'heal', 'temp'] as const).map(value => ({ value, label: t(`sheet.hit_points.modes.${value}`) })))
 
@@ -179,7 +279,9 @@ const damageTypeOptions = computed<DsOption<DamageTypeKey | 'none'>[]>(() => [
 
 const summary = computed(() => {
   const base = t('ds.hp.value', { current: characterSheet.value.currentHp, max: effectiveMaxHp.value })
-  return characterSheet.value.temporaryHp ? t('sheet.hit_points.summary_temp', { value: base, temp: characterSheet.value.temporaryHp }) : base
+  const withTemp = characterSheet.value.temporaryHp ? t('sheet.hit_points.summary_temp', { value: base, temp: characterSheet.value.temporaryHp }) : base
+  const gap = characterSheet.value.hpAdjustment ?? 0
+  return gap ? t('sheet.hit_points.maximum.summary', { value: withTemp, initial: initialMaxHp.value, gap: formatModifier(gap) }) : withTemp
 })
 
 const toInput = (source: SourceDraft): DamageSourceInput => ({
@@ -251,6 +353,32 @@ const handleApply = (close: () => void) => {
 .window-hint {
   font-size: 12px;
   color: var(--color-ds-mute);
+}
+
+.maximum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  font-size: 13px;
+  background: var(--color-ds-panel-raised);
+}
+
+.parts__row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.parts__row--total {
+  padding-top: 4px;
+  font-weight: 700;
+  border-top: 1px solid var(--color-ds-line);
 }
 
 .source {

@@ -22,6 +22,19 @@
     v-model:open="isCombatStartOpen"
     v-model:character-sheet="characterSheet"
   />
+  <SheetReserveWindow
+    v-model:open="isReserveOpen"
+    :character-sheet="characterSheet"
+    :resource="reserveKey"
+  />
+  <SheetConcentrationManageWindow
+    v-model:open="isConcentrationOpen"
+    v-model:character-sheet="characterSheet"
+  />
+  <SheetProficienciesWindow
+    v-model:open="isProficienciesOpen"
+    v-model:character-sheet="characterSheet"
+  />
 </template>
 
 <script lang="ts" setup>
@@ -29,11 +42,14 @@ import { useSheetWindows } from '~/composables/character/useSheetWindows'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
 
-const { openModel, openHitPoints, hitPointsMode } = useSheetWindows(characterSheet)
+const { openModel, openHitPoints, hitPointsMode, reserveKey } = useSheetWindows(characterSheet)
 
 const isHitPointsOpen = openModel('hitPoints')
 const isDeathSavesOpen = openModel('deathSaves')
 const isRestOpen = openModel('rest')
 const isEffectsOpen = openModel('effects')
 const isCombatStartOpen = openModel('combatStart')
+const isReserveOpen = openModel('reserve')
+const isConcentrationOpen = openModel('concentration')
+const isProficienciesOpen = openModel('proficiencies')
 </script>

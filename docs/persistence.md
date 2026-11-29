@@ -6,6 +6,7 @@
 |---|---|---|
 | `exhaustionLevel` | DB (`character_sheets`) | Persistance cross-session ; réduit de 1 par le repos long (si le personnage a mangé et bu) |
 | `hpBase` (part « dés » des PV max) | DB (`character_sheets`) | Le maximum est dérivé à la lecture (CON × niveau, bonus par niveau, épuisement) : [D19](decisions.md#d19) |
+| `hpAdjustment` (écart saisi sur le maximum de PV) | DB (`character_sheets`) | S'ajoute au maximum dérivé, qui reste lisible à côté : [D41](decisions.md#d41) |
 | `deathSaveSuccesses`, `deathSaveFailures` | DB (`character_sheets`) | Suivent le personnage d'un appareil à l'autre ; remis à zéro par les soins et le repos long (`shared/rules/damage.ts`) |
 | `concentratingSpellId`, `concentratingOn` | DB (`character_sheets`) | Sort du catalogue (clé étrangère) ou libellé libre, jamais les deux |
 | `spellSlots` | DB (`character_spell_slots`) | Persistance cross-session |
@@ -19,6 +20,7 @@
 | Fiche d'un survivant Ker Nethalas (jauges, compétences, résistances, état en cours, run, provisions, textes) | DB (`kn_characters`, compétences, résistances, état en cours, run et provisions en JSON) | Suit le survivant d'un appareil à l'autre ; sauvegarde par PUT avec debounce d'une seconde, sans file hors-ligne : [ker-nethalas-decisions.md](ker-nethalas-decisions.md) (KN10) |
 | Contenu du livre Ker Nethalas (Maîtrises, bestiaire, tables…), commun à tous les comptes | DB (`kn_content`, un jeu de données JSON par ligne) | Chargé depuis des fichiers privés hors du dépôt par `npm run kn:content` ; jamais versionné : [ker-nethalas-decisions.md](ker-nethalas-decisions.md) (KN27) |
 | `activeConditions` | localStorage | État d'encounter, remis à zéro entre sessions |
+| `disabledConditions` | localStorage | États présents mais désactivés : leurs conséquences sont levées ([D41](decisions.md#d41)) |
 | `conditionRounds` | localStorage | Rounds restants des états à durée, décomptés au « Nouveau tour » |
 | Modificateurs de caractéristique | computed | Dérivés des scores, jamais stockés |
 | Bonus de maîtrise | computed | Dérivé du niveau, jamais stocké |

@@ -31,10 +31,21 @@
           {{ $t('sheet.effects.rounds') }}
         </span>
         <span class="active__lines">{{ row.lines }}</span>
-        <DsLinkButton
-          :label="$t('sheet.effects.remove')"
-          @click="row.remove()"
-        />
+        <span class="active__actions">
+          <DsLinkButton
+            v-if="row.edit"
+            :label="$t('sheet.effects.edit')"
+            @click="row.edit()"
+          />
+          <DsLinkButton
+            :label="$t('sheet.effects.disable')"
+            @click="row.toggle()"
+          />
+          <DsLinkButton
+            :label="$t('sheet.effects.remove')"
+            @click="row.remove()"
+          />
+        </span>
       </li>
     </ul>
     <p
@@ -43,6 +54,47 @@
     >
       {{ $t('sheet.effects.none') }}
     </p>
+
+    <template v-if="disabledRows.length">
+      <DsRibbon :label="$t('sheet.effects.disabled')" />
+      <ul class="active">
+        <li
+          v-for="row in disabledRows"
+          :key="row.key"
+          class="active__row active__row--off"
+        >
+          <span class="active__name">{{ row.name }}</span>
+          <span class="active__lines">{{ row.isExpired ? $t('sheet.effects.expired', { lines: row.lines }) : row.lines }}</span>
+          <span class="active__actions">
+            <DsLinkButton
+              :label="$t('sheet.effects.enable')"
+              @click="row.toggle()"
+            />
+            <DsLinkButton
+              v-if="row.edit"
+              :label="$t('sheet.effects.edit')"
+              @click="row.edit()"
+            />
+            <DsLinkButton
+              :label="$t('sheet.effects.remove')"
+              @click="row.remove()"
+            />
+          </span>
+        </li>
+      </ul>
+      <p class="hint">
+        {{ $t('sheet.effects.disabled_hint') }}
+      </p>
+    </template>
+
+    <div class="concentration">
+      <span class="ds-label">{{ $t('ds.concentration') }}</span>
+      <span class="hint">{{ concentrationName ?? $t('sheet.effects.no_concentration') }}</span>
+      <DsLinkButton
+        :label="$t(isConcentrating ? 'sheet.effects.manage' : 'sheet.concentration.start')"
+        @click="openWindow('concentration')"
+      />
+    </div>
 
     <div class="exhaustion">
       <span class="ds-label">{{ $t('sheet.rail.exhaustion') }}</span>
@@ -169,8 +221,14 @@
         type="submit"
         variant="secondary"
         class="self-start"
-        :label="$t('sheet.effects.add_effect')"
+        :label="$t(draft.id === undefined ? 'sheet.effects.add_effect' : 'sheet.effects.save_effect')"
         :disabled="!parsedDraft.success"
+      />
+      <DsLinkButton
+        v-if="draft.id !== undefined"
+        :label="$t('ds.cancel')"
+        class="self-start"
+        @click="resetDraft"
       />
     </form>
 
@@ -185,6 +243,7 @@
 
 <script lang="ts" setup>
 import type { DsOption } from '~/components/ds/DsSegmented.vue'
+import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { useTemporaryEffectDraft } from '~/composables/character/useTemporaryEffectDraft'
 import type { ConditionKey, Effect, EffectType } from '~~/server/db/schema/effects'
 import { MAX_COUNTED_ROUNDS } from '~~/shared/rules/durations'
@@ -201,10 +260,12 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
 const {
-  temporaryEffects, saveTemporaryEffect, removeTemporaryEffect, activeConditions, toggleCondition, conditionRounds, setConditionRounds,
-  exhaustionLevel, binaryConditions,
+  temporaryEffects, saveTemporaryEffect, toggleTemporaryEffect, removeTemporaryEffect, activeConditions, presentConditions, disabledConditions,
+  toggleCondition, removeCondition, setConditionDisabled, conditionRounds, setConditionRounds, exhaustionLevel, binaryConditions,
+  isConcentrating, concentrationName,
 } = useCharacterSheet(characterSheet)
-const { draft, parsedDraft, resetDraft, submitDraft } = useTemporaryEffectDraft(characterSheet)
+const { open: openWindow } = useSheetWindows(characterSheet)
+const { draft, parsedDraft, resetDraft, editDraft, submitDraft } = useTemporaryEffectDraft(characterSheet)
 
 const tab = ref<Tab>('condition')
 const focusedCondition = ref<ConditionKey | null>(null)
@@ -228,38 +289,60 @@ const setEffectRounds = (entry: TemporaryEffect, value: number | null) => {
   saveTemporaryEffect({ ...entry, countdown })
 }
 
+const handleEdit = (entry: TemporaryEffect) => {
+  editDraft(entry)
+  tab.value = 'custom'
+}
+
+const toEffectRow = (entry: TemporaryEffect) => ({
+  key: `effect-${entry.id}`,
+  name: entry.name,
+  rounds: entry.countdown?.remaining ?? null,
+  lines: entry.effects.length ? entry.effects.map(effectLabel).join(' · ') : entry.description ?? '',
+  isHarmful: false,
+  isExpired: entry.countdown?.remaining === 0,
+  setRounds: (value: number | null) => setEffectRounds(entry, value),
+  edit: () => handleEdit(entry),
+  toggle: () => toggleTemporaryEffect(entry.id),
+  remove: () => {
+    if (draft.value.id === entry.id) resetDraft()
+    removeTemporaryEffect(entry.id)
+  },
+})
+
+const toConditionRow = (condition: ConditionKey) => ({
+  key: `condition-${condition}`,
+  name: conditionLabels[condition],
+  rounds: conditionRounds.value[condition] ?? null,
+  lines: t('sheet.rail.condition'),
+  isHarmful: true,
+  isExpired: false,
+  setRounds: (value: number | null) => setConditionRounds(condition, asRounds(value)),
+  edit: undefined,
+  toggle: () => setConditionDisabled(condition, !disabledConditions.value.includes(condition)),
+  remove: () => removeCondition(condition),
+})
+
 const activeRows = computed(() => [
-  ...temporaryEffects.value.filter(entry => entry.active).map(entry => ({
-    key: `effect-${entry.id}`,
-    name: entry.name,
-    rounds: entry.countdown?.remaining ?? null,
-    lines: entry.effects.length ? entry.effects.map(effectLabel).join(' · ') : entry.description ?? '',
-    isHarmful: false,
-    setRounds: (value: number | null) => setEffectRounds(entry, value),
-    remove: () => removeTemporaryEffect(entry.id),
-  })),
-  ...activeConditions.value.map(condition => ({
-    key: `condition-${condition}`,
-    name: conditionLabels[condition],
-    rounds: conditionRounds.value[condition] ?? null,
-    lines: t('sheet.rail.condition'),
-    isHarmful: true,
-    setRounds: (value: number | null) => setConditionRounds(condition, asRounds(value)),
-    remove: () => toggleCondition(condition),
-  })),
+  ...temporaryEffects.value.filter(entry => entry.active).map(toEffectRow),
+  ...activeConditions.value.map(toConditionRow),
+])
+
+const disabledRows = computed(() => [
+  ...temporaryEffects.value.filter(entry => !entry.active).map(toEffectRow),
+  ...disabledConditions.value.map(toConditionRow),
 ])
 
 const conditionOptions = computed<DsOption<ConditionKey>[]>(() => binaryConditions.map(value => ({ value, label: conditionLabels[value] })))
 
 const selectedConditions = computed({
-  get: () => [...activeConditions.value],
+  get: () => [...presentConditions.value],
   set: (next: ConditionKey[]) => {
-    const changed = [
-      ...next.filter(condition => !activeConditions.value.includes(condition)),
-      ...activeConditions.value.filter(condition => !next.includes(condition)),
-    ]
-    for (const condition of changed) toggleCondition(condition)
-    if (changed.length) focusedCondition.value = changed[0]!
+    const added = next.filter(condition => !presentConditions.value.includes(condition))
+    const removed = presentConditions.value.filter(condition => !next.includes(condition))
+    for (const condition of added) toggleCondition(condition)
+    for (const condition of removed) removeCondition(condition)
+    focusedCondition.value = [...added, ...removed][0] ?? focusedCondition.value
   },
 })
 
@@ -312,8 +395,8 @@ const handleAddEffect = () => {
 
 .active__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: 'name rounds remove' 'lines lines lines';
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name rounds' 'lines actions';
   align-items: center;
   gap: 2px 10px;
   padding: 6px 10px;
@@ -343,6 +426,23 @@ const handleAddEffect = () => {
   color: var(--color-ds-mute);
 }
 
+.active__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.active__row--off .active__name {
+  color: var(--color-ds-mute);
+  text-decoration: line-through;
+}
+
+@media (max-width: 767px) {
+  .active__row { grid-template-areas: 'name rounds' 'lines lines' 'actions actions'; }
+}
+
+.concentration,
 .exhaustion {
   display: flex;
   align-items: center;

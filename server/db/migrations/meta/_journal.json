@@ -1296,6 +1296,13 @@
       "when": 1797200000000,
       "tag": "0184_spell_casting_time_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "6",
+      "when": 1797300000000,
+      "tag": "0185_character_sheets_hp_adjustment",
+      "breakpoints": true
     }
   ]
 }

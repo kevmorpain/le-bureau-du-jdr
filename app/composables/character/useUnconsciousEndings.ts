@@ -9,8 +9,15 @@ export const useUnconsciousEndings = (
   const toaster = useToast()
   const { setActive } = useClassResources(characterSheet)
 
+  // Conditions are read from the browser after mount: being unconscious already is not falling unconscious.
+  let isReady = false
+  onMounted(async () => {
+    await nextTick()
+    isReady = true
+  })
+
   watch(unconscious, async (now) => {
-    if (!now) return
+    if (!now || !isReady) return
     const ended = ending.value.map(({ id, name }) => ({ id, name }))
     if (!ended.length) return
     for (const { id } of ended) await setActive(id, false, undefined)

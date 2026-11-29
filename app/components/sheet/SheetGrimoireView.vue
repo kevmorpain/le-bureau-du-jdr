@@ -12,6 +12,7 @@
               <th>{{ $t('sheet.grimoire.columns.ability') }}</th>
               <th>{{ $t('sheet.grimoire.columns.dc') }}</th>
               <th>{{ $t('sheet.grimoire.columns.attack') }}</th>
+              <th>{{ $t('sheet.grimoire.columns.prepared') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -20,7 +21,20 @@
               :key="row.classId"
             >
               <td class="casters__name">
-                {{ row.className }}
+                <button
+                  v-if="casterRows.length > 1"
+                  type="button"
+                  class="casters__choose"
+                  :class="{ 'casters__choose--on': row.isActive }"
+                  :aria-pressed="row.isActive"
+                  @click="setSelectedCaster(row.classId)"
+                >
+                  <DsDiamond :state="row.isActive ? 'filled' : 'empty'" />
+                  {{ row.className }}
+                </button>
+                <template v-else>
+                  {{ row.className }}
+                </template>
               </td>
               <td>{{ $t(`ability_scores.${row.ability}`) }}</td>
               <td class="ds-number">
@@ -29,9 +43,16 @@
               <td class="ds-number">
                 {{ row.attackBonus === null ? '—' : formatModifier(row.attackBonus) }}
               </td>
+              <td>{{ row.limit === null ? '—' : $t('ds.count_of', { value: row.count, max: row.limit }) }}</td>
             </tr>
           </tbody>
         </table>
+        <p
+          v-if="casterRows.length > 1"
+          class="prepared"
+        >
+          {{ $t('sheet.grimoire.active_hint') }}
+        </p>
         <div
           v-if="slotRows.length"
           class="slots"
@@ -70,6 +91,11 @@
           v-model="flags"
           :options="flagOptions"
           :label="$t('sheet.grimoire.flags_label')"
+        />
+        <DsChips
+          v-model="missingComponents"
+          :options="componentOptions"
+          :label="$t('sheet.play.components_title')"
         />
         <DsTextField
           v-model="search"
@@ -172,6 +198,7 @@
       :card="selectedCard"
       :detail="selectedDetail"
       :actions="[]"
+      :warning="armorSpellcastingWarning"
       @close="selectedId = null"
     >
       <DsGroupTitle :label="$t('sheet.grimoire.management')" />
@@ -185,7 +212,7 @@
         v-if="isPreparedFull && statusOf(selectedSpell) === 'unprepared'"
         class="manage__note"
       >
-        {{ $t('sheet.grimoire.prepared_full', { limit: preparedLimit }) }}
+        {{ $t('sheet.grimoire.prepared_full', { limit: selectedLimit }) }}
       </p>
 
       <template #actions>
@@ -229,8 +256,10 @@ import { usePlayCardDetails } from '~/composables/character/usePlayCardDetails'
 import { usePreparedSpells } from '~/composables/character/usePreparedSpells'
 import { useSpellCasting } from '~/composables/character/useSpellCasting'
 import { toSpellCard } from '~/utils/playCards'
+import { SPELL_COMPONENT_KEYS, isCastableWithout, type SpellComponentKey } from '~/utils/spellComponents'
 import { spellSourceLabel } from '~/utils/spellSources'
 import { spellCostTagOf } from '~~/shared/rules/actionCost'
+import { conditionLabels } from '~~/shared/utils/labels'
 import { matchesSearch } from '~~/shared/utils/search'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
@@ -238,14 +267,24 @@ const characterSheet = defineModel<CharacterSheet>('characterSheet', { required:
 const { t } = useI18n()
 const spellSlots = inject<Ref<SlotsByType>>('spellSlots')!
 const sheet = useCharacterSheet(characterSheet)
-const { characterSpells, spellcasterClasses, statsForCasterClass, togglePrepared, removeSpell } = sheet
+const {
+  characterSpells, spellcasterClasses, activeCasterClass, setSelectedCaster, statsForCasterClass, togglePrepared, removeSpell,
+  blockingConditions, armorSpellcastingWarning,
+} = sheet
 const spellCasting = useSpellCasting(characterSheet, { ...sheet, spellSlots })
 const { getDetail } = usePlayCardDetails({ ...sheet, spellSlots, spellCasting })
-const { preparedLimit, preparedCount } = usePreparedSpells(characterSheet, sheet)
+const { getPreparedLimit, getPreparedCount, preparedLimit, preparedCount } = usePreparedSpells(characterSheet, sheet)
 
 const casterRows = computed(() => spellcasterClasses.value.map((caster) => {
   const stats = statsForCasterClass(caster.classId)
-  return { ...caster, dc: stats?.dc ?? null, attackBonus: stats?.attackBonus ?? null }
+  return {
+    ...caster,
+    dc: stats?.dc ?? null,
+    attackBonus: stats?.attackBonus ?? null,
+    limit: getPreparedLimit(caster.classId),
+    count: getPreparedCount(caster.classId),
+    isActive: caster.classId === activeCasterClass.value?.classId,
+  }
 }))
 
 const slotRows = computed(() => [
@@ -271,9 +310,14 @@ const levelOptions = computed(() => {
   ]
 })
 
-type Flag = 'concentration' | 'ritual'
+type Flag = 'concentration' | 'ritual' | 'prepared'
 const flags = ref<Flag[]>([])
-const flagOptions = computed(() => (['concentration', 'ritual'] as const).map(value => ({ value, label: t(`sheet.grimoire.flags.${value}`) })))
+const flagOptions = computed(() => (['concentration', 'ritual', 'prepared'] as const).map(value => ({ value, label: t(`sheet.grimoire.flags.${value}`) })))
+const missingComponents = ref<SpellComponentKey[]>([])
+const componentOptions = computed(() => SPELL_COMPONENT_KEYS.map(value => ({
+  value,
+  label: t('sheet.play.without_component', { letter: t(`sheet.play.components.${value}_letter`) }),
+})))
 const search = ref('')
 
 const groups = computed(() => {
@@ -281,6 +325,8 @@ const groups = computed(() => {
     .filter(cs => (level.value === 'all' || cs.spell.level === level.value)
       && (!flags.value.includes('concentration') || cs.spell.concentration)
       && (!flags.value.includes('ritual') || cs.spell.ritual)
+      && (!flags.value.includes('prepared') || ['prepared', 'always'].includes(statusOf(cs)))
+      && isCastableWithout(cs.spell.components, missingComponents.value)
       && matchesSearch(cs.spell.name, search.value))
     .sort((a, b) => a.spell.name.localeCompare(b.spell.name, 'fr'))
   return [...new Set(visible.map(cs => cs.spell.level))]
@@ -296,17 +342,20 @@ const schoolOf = (cs: CharacterSpellWithSpell) => {
 type SpellStatus = 'always' | 'prepared' | 'unprepared' | 'known'
 const statusOf = (cs: CharacterSpellWithSpell): SpellStatus => {
   if (cs.alwaysPrepared) return 'always'
-  if (cs.spell.level === 0 || preparedLimit.value === null) return 'known'
+  if (cs.spell.level === 0 || !spellCasting.isPreparationNeeded(cs)) return 'known'
   return cs.isPrepared ? 'prepared' : 'unprepared'
 }
 
 const sourceOf = (cs: CharacterSpellWithSpell) =>
   spellSourceLabel(cs.source) || spellcasterClasses.value.find(caster => caster.classId === cs.classId)?.className || t('sheet.grimoire.no_source')
 
-const isPreparedFull = computed(() => preparedLimit.value !== null && preparedCount.value >= preparedLimit.value)
-
 const selectedId = ref<number | null>(null)
 const selectedSpell = computed(() => spells.value.find(cs => cs.spellId === selectedId.value) ?? null)
+// A spell added without a class counts against the active one.
+const selectedClassId = computed(() => selectedSpell.value?.classId ?? activeCasterClass.value?.classId)
+const selectedLimit = computed(() => getPreparedLimit(selectedClassId.value))
+const isPreparedFull = computed(() => selectedLimit.value !== null && getPreparedCount(selectedClassId.value) >= selectedLimit.value)
+const blockedBy = computed(() => blockingConditions.value.map(condition => conditionLabels[condition]).join(', '))
 const selectedCard = computed(() => {
   const cs = selectedSpell.value
   if (!cs) return null
@@ -314,6 +363,7 @@ const selectedCard = computed(() => {
   return toSpellCard({
     spellId: cs.spellId,
     isArcanum: spellCasting.isArcanumSpell(cs),
+    isRitualOnly: spellCasting.isRitualOnly(cs),
     hasSlotAvailable: hasAvailableSlot(spellSlots.value, cs.spell.level),
     arcanumUses: arcanumRemaining === null ? null : { max: 1, remaining: arcanumRemaining },
     spell: cs.spell,
@@ -334,7 +384,7 @@ const selectedActions = computed(() => {
   if (!cs) return []
   const status = statusOf(cs)
   const actions: { key: GrimoireActionKey, label: string, detail?: string, variant: 'primary' | 'secondary', isDisabled: boolean }[] = []
-  if (spellCasting.canRitual(cs)) actions.push({ key: 'ritual', label: t('sheet.grimoire.actions.ritual'), variant: 'primary', isDisabled: false })
+  if (spellCasting.canRitual(cs)) actions.push({ key: 'ritual', label: t('sheet.grimoire.actions.ritual'), detail: blockedBy.value || undefined, variant: 'primary', isDisabled: !!blockedBy.value })
   if (status === 'prepared' || status === 'unprepared') {
     actions.push({
       key: 'prepare',
@@ -393,6 +443,17 @@ const handleConfirmRemove = async () => {
   padding-right: 6px;
   overflow-y: auto;
 }
+
+.casters__choose {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.casters__choose--on { color: var(--color-ds-gold); }
+.casters__choose:focus-visible { outline: 2px solid var(--color-ds-gold); }
 
 .casters__table {
   width: 100%;

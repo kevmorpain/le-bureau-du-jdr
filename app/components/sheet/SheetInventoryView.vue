@@ -82,6 +82,13 @@
           :label="$t('sheet.inventory.categories_label')"
           class="inventory__tabs"
         />
+        <DsTextField
+          v-model="search"
+          :label="$t('sheet.inventory.search')"
+          :placeholder="$t('sheet.inventory.search')"
+          icon="search"
+          :width="170"
+        />
         <DsLinkButton
           plus
           :label="$t('sheet.inventory.add')"
@@ -159,6 +166,41 @@
       @close="selectedId = null"
       @set-remaining="handleSetRemaining"
     >
+      <template v-if="selectedEntry.item.maxUses && selectedEntry.currentUses > 0">
+        <DsGroupTitle :label="$t('sheet.inventory.recharge.title')" />
+        <SheetItemRecharge
+          :key="selectedEntry.id"
+          :name="selectedEntry.item.name"
+          :dice="selectedEntry.item.rechargeDice"
+          :spent="selectedEntry.currentUses"
+          @recharge="amount => recharge(selectedEntry!, amount)"
+        />
+      </template>
+
+      <template v-if="selectedEntry.item.effects?.length">
+        <DsGroupTitle :label="$t('sheet.inventory.effects')" />
+        <ul class="effects">
+          <li
+            v-for="effect in selectedEntry.item.effects"
+            :key="JSON.stringify(effect)"
+          >
+            {{ effectLabel(effect) }}
+          </li>
+        </ul>
+        <p
+          class="effects__state"
+          :class="{ 'effects__state--on': isItemActive(selectedEntry) }"
+        >
+          {{ $t(isItemActive(selectedEntry) ? 'sheet.inventory.effects_on' : 'sheet.inventory.effects_off') }}
+        </p>
+      </template>
+      <p
+        v-if="armorWarning"
+        class="manage__note"
+      >
+        {{ armorWarning }}
+      </p>
+
       <DsGroupTitle :label="$t('sheet.inventory.management')" />
       <dl class="manage">
         <dt>{{ $t('sheet.inventory.columns.state') }}</dt>
@@ -184,7 +226,25 @@
           <dt>{{ $t('sheet.inventory.columns.weight') }}</dt>
           <dd>{{ entryWeightG(selectedEntry) ? formatWeightKg(entryWeightG(selectedEntry)) : '—' }}</dd>
         </template>
+        <template v-if="price">
+          <dt>{{ $t('sheet.inventory.price') }}</dt>
+          <dd>{{ price }}</dd>
+        </template>
+        <template v-if="selectedEntry.item.requiresAttunement && selectedEntry.item.attunementNote">
+          <dt>{{ $t('sheet.inventory.attunement') }}</dt>
+          <dd>{{ selectedEntry.item.attunementNote }}</dd>
+        </template>
       </dl>
+      <label class="notes">
+        <span class="ds-label">{{ $t('sheet.inventory.notes') }}</span>
+        <DsTextArea
+          :key="selectedEntry.id"
+          :model-value="selectedEntry.notes ?? ''"
+          :label="$t('sheet.inventory.notes')"
+          :rows="2"
+          @update:model-value="value => handleNotes(selectedEntry!, value)"
+        />
+      </label>
       <p
         v-if="isAttunementBlocked"
         class="manage__note"
@@ -235,6 +295,7 @@ import type { InventoryEntry, InventoryItem } from '~/composables/character/useC
 import { useInventoryActions } from '~/composables/character/useInventoryActions'
 import { useInventoryDetails } from '~/composables/character/useInventoryDetails'
 import { usePurse } from '~/composables/character/usePurse'
+import { useDebounceFn } from '@vueuse/core'
 import { useSpellCasting } from '~/composables/character/useSpellCasting'
 import {
   INVENTORY_CATEGORIES,
@@ -243,24 +304,27 @@ import {
   inventoryCategoryOf,
   inventoryGroupOf,
   inventoryStateOf,
+  isBodyArmor,
   isConsumable,
   isMagicEntry,
   itemKindLabel,
   type InventoryCategory,
 } from '~/utils/inventoryView'
 import { ATTUNEMENT_LIMIT, canAttune } from '~~/shared/rules/attunement'
-import { COIN_KEYS } from '~~/shared/rules/currency'
+import { isItemActive } from '~~/shared/rules/characterEffects'
+import { COIN_KEYS, formatCostCp } from '~~/shared/rules/currency'
 import { ENCUMBRANCE_LABELS, formatWeightKg } from '~~/shared/rules/encumbrance'
+import { matchesSearch } from '~~/shared/utils/search'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
 
 const { t } = useI18n()
 const spellSlots = inject<Ref<SlotsByType>>('spellSlots')!
 const sheet = useCharacterSheet(characterSheet)
-const { inventory, encumbrance, encumbranceVariant, attunedCount, toggleAttuned, removeItem, updateInventoryEntry, toggleEquipped, equippedWeaponStats } = sheet
+const { inventory, encumbrance, encumbranceVariant, attunedCount, toggleAttuned, removeItem, updateInventoryEntry, toggleEquipped, equippedWeaponStats, equippedArmorProficiencyWarning } = sheet
 const spellCasting = useSpellCasting(characterSheet, { ...sheet, spellSlots })
 const { getCard, getInventoryDetail } = useInventoryDetails({ ...sheet, spellSlots, spellCasting, equippedWeaponStats })
-const { toggleEquippedEntry, setQuantity, setCharges } = useInventoryActions({ inventory, updateInventoryEntry, toggleEquipped })
+const { toggleEquippedEntry, setQuantity, setCharges, recharge, setNotes } = useInventoryActions({ inventory, updateInventoryEntry, toggleEquipped })
 const { purse } = usePurse(characterSheet)
 
 const entries = computed(() => (inventory.value ?? []).filter((entry): entry is InventoryEntry & { item: InventoryItem } => !!entry.item))
@@ -275,9 +339,12 @@ const categoryOptions = computed(() => [
   })),
 ])
 
+const search = ref('')
+
 const groups = computed(() => {
   const visible = entries.value
     .filter(entry => category.value === 'all' || inventoryCategoryOf(entry) === category.value)
+    .filter(entry => matchesSearch(entry.item.name, search.value))
     .sort((a, b) => a.item.name.localeCompare(b.item.name, 'fr'))
   return INVENTORY_GROUPS
     .map(key => ({ key, entries: visible.filter(entry => inventoryGroupOf(entry) === key) }))
@@ -294,6 +361,18 @@ const selectedDetail = computed(() => (selectedEntry.value && selectedCard.value
 const handleSelect = (id: number) => {
   selectedId.value = selectedId.value === id ? null : id
 }
+
+const armorWarning = computed(() =>
+  (selectedEntry.value?.equipped && isBodyArmor(selectedEntry.value.item) ? equippedArmorProficiencyWarning.value : null))
+
+const price = computed(() => {
+  const item = selectedEntry.value?.item
+  if (item?.costCp == null) return null
+  const cost = formatCostCp(item.costCp)
+  return item.lotSize > 1 ? t('sheet.inventory.price_lot', { cost, n: item.lotSize }) : cost
+})
+
+const handleNotes = useDebounceFn((entry: InventoryEntry, notes: string) => setNotes(entry, notes), 600)
 
 const isAttunementBlocked = computed(() =>
   !!selectedEntry.value?.item.requiresAttunement && !selectedEntry.value.attuned && !canAttune(attunedCount.value))
@@ -409,6 +488,20 @@ const handleSetRemaining = (remaining: number) => {
   gap: 10px;
 }
 
+.effects,
+.effects__state {
+  font-size: 12.5px;
+}
+
+.effects__state { color: var(--color-ds-mute); }
+.effects__state--on { color: var(--color-ds-gain); }
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .row__value { font-size: 18px; }
 
 .row__hint {
@@ -466,7 +559,7 @@ const handleSetRemaining = (remaining: number) => {
 }
 
 .inventory__tabs {
-  flex: 1;
+  flex: 1 1 400px;
   min-width: 0;
 }
 

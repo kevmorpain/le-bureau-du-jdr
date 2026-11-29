@@ -83,6 +83,15 @@
           {{ detail.properties.join(' · ') }}
         </p>
 
+        <p
+          v-if="detail.breakdown"
+          class="drawer__properties"
+        >
+          {{ detail.breakdown }}
+        </p>
+
+        <slot name="options" />
+
         <div
           v-if="card.uses"
           class="drawer__uses"
@@ -187,6 +196,7 @@
 <script lang="ts" setup>
 import type { PlayAction, PlayActionKey, PlayDetail } from '~/composables/character/usePlayCardDetails'
 import type { PlayCard } from '~/utils/playCards'
+import { SPELL_COMPONENT_KEYS } from '~/utils/spellComponents'
 
 const { card, detail, actions, warning = null } = defineProps<{
   card: PlayCard
@@ -203,7 +213,7 @@ const emit = defineEmits<{
 
 const selectedSlotKey = defineModel<string | null>('selectedSlotKey', { default: null })
 
-const COMPONENTS = ['verbal', 'somatic', 'material'] as const
+const COMPONENTS = SPELL_COMPONENT_KEYS
 </script>
 
 <style scoped>

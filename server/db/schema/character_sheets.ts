@@ -41,6 +41,8 @@ const characterSheets = sqliteTable('character_sheets', {
   // Part « dés » des PV max (dés lancés ou valeurs fixes) : le modificateur de CON et les bonus par niveau
   // s'ajoutent à la lecture (`shared/rules/hitPoints.ts`, ADR D19).
   hpBase: integer('hp_base').default(0).notNull(),
+  // Added to the computed maximum by hand: kept apart so that the maximum still follows the level and Constitution.
+  hpAdjustment: integer('hp_adjustment').default(0).notNull(),
   currentHp: integer('current_hp').default(0).notNull(),
   temporaryHp: integer('temporary_hp').default(0).notNull(),
   backgroundId: integer('background_id').references(() => backgrounds.id),

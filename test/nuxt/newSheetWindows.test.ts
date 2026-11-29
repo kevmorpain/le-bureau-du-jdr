@@ -146,6 +146,33 @@ describe('fenêtre des points de vie', () => {
 
     expect(s).toMatchObject({ currentHp: 5, deathSaveFailures: 0 })
   })
+
+  it('modifier le maximum enregistre l\'écart, garde le maximum initial et plafonne les PV', async () => {
+    const s = sheet()
+    await mount(SheetHitPointsWindow, { characterSheet: s, open: true })
+
+    await click('Modifier le maximum')
+    await vi.waitFor(() => expect(inputOf('Maximum')).toBeDefined())
+    expect(dialogText()).not.toContain('Maximum modifié')
+    type(inputOf('Maximum'), '17')
+    await vi.waitFor(() => expect(dialogText()).toContain('Maximum modifié17'))
+    expect(dialogText()).toContain('Maximum initial20')
+    await click('Enregistrer')
+
+    expect(s).toMatchObject({ hpBase: 20, hpAdjustment: -3, currentHp: 17 })
+    await vi.waitFor(() => expect(dialogText()).toContain('initial 20, modification -3'))
+  })
+
+  it('revenir au maximum initial remet l\'écart à zéro', async () => {
+    const s = sheet({ hpAdjustment: 4 })
+    await mount(SheetHitPointsWindow, { characterSheet: s, open: true })
+
+    await click('Modifier le maximum')
+    await click('Revenir au maximum initial')
+    await click('Enregistrer')
+
+    expect(s.hpAdjustment).toBe(0)
+  })
 })
 
 describe('fenêtre des jets contre la mort', () => {
@@ -243,6 +270,28 @@ describe('fenêtre des états et effets', () => {
     expect(dialogText()).toContain('La fiche applique d\'elle-même')
     await click('Retirer')
     await vi.waitFor(() => expect(dialogText()).toContain('Aucun état ni effet actif.'))
+  })
+
+  it('un effet désactivé reste dans la fenêtre : il se modifie, se réactive avec sa durée, et se retire', async () => {
+    const s = sheet({
+      temporaryEffects: [{ id: 3, name: 'Malédiction', active: false, effects: [{ type: 'armor_class_bonus', value: { amount: -1 } }], countdown: { rounds: 5, remaining: 0 } }],
+    })
+    await mount(SheetEffectsWindow, { characterSheet: s, open: true })
+    expect(dialogText()).toContain('durée terminée')
+
+    await click('Modifier')
+    await vi.waitFor(() => expect(inputOf('Nom')).toBeDefined())
+    type(inputOf('Nom'), 'Malédiction de la crypte')
+    await click('Enregistrer')
+    expect(s.temporaryEffects).toHaveLength(1)
+    expect(s.temporaryEffects[0]).toMatchObject({ id: 3, name: 'Malédiction de la crypte', active: false })
+
+    await click('Réactiver')
+    expect(s.temporaryEffects[0]).toMatchObject({ active: true, countdown: { remaining: 5 } })
+    await click('Désactiver')
+    expect(s.temporaryEffects[0].active).toBe(false)
+    await click('Retirer')
+    expect(s.temporaryEffects).toEqual([])
   })
 
   it('un effet chiffré s’ajoute à la fiche', async () => {

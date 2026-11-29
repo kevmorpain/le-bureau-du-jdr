@@ -6,6 +6,37 @@
         :character-sheet="characterSheet"
       />
 
+      <div
+        v-for="condition in blockingConditions"
+        :key="condition"
+        class="play__blocked"
+        role="alert"
+      >
+        <span><strong>{{ conditionLabels[condition] }}</strong> {{ $t('sheet.play.blocked') }}</span>
+        <DsLinkButton
+          :label="$t('sheet.effects.disable')"
+          @click="setConditionDisabled(condition, true)"
+        />
+      </div>
+      <div
+        v-for="condition in liftedConditions"
+        :key="condition"
+        class="play__blocked play__blocked--off"
+      >
+        <span><s>{{ conditionLabels[condition] }}</s> {{ $t('sheet.play.lifted') }}</span>
+        <DsLinkButton
+          :label="$t('sheet.effects.enable')"
+          @click="setConditionDisabled(condition, false)"
+        />
+      </div>
+      <p
+        v-if="isDying"
+        class="play__dying"
+        role="note"
+      >
+        {{ $t('sheet.play.dying') }}
+      </p>
+
       <DsCategoryTabs
         v-model="kind"
         :options="kindOptions"
@@ -48,6 +79,14 @@
           :options="facetOptions"
           :label="$t(`sheet.play.facet_titles.${kind}`)"
         />
+        <template v-if="kind === 'spell'">
+          <span class="ds-label">{{ $t('sheet.play.components_title') }}</span>
+          <DsChips
+            v-model="missingComponents"
+            :options="componentOptions"
+            :label="$t('sheet.play.components_title')"
+          />
+        </template>
       </div>
 
       <div class="play__list">
@@ -79,6 +118,7 @@
               :facts="getFacts(card)"
               :uses-label="getCardUsesLabel(card)"
               :is-selected="card.key === selectedKey"
+              :is-blocked="!!blockedBy && needsToAct(card)"
               @click="handleSelect(card.key)"
             />
           </div>
@@ -92,11 +132,30 @@
       :card="selectedCard"
       :detail="selectedDetail"
       :actions="selectedActions"
-      :warning="selectedCard.kind === 'spell' ? spellcastingBlockedWarning : null"
+      :warning="selectedCard.kind === 'spell' ? spellcastingWarning : null"
       @close="selectedKey = null"
       @action="handleAction"
       @set-remaining="handleSetRemaining"
-    />
+    >
+      <template
+        v-if="selectedSource?.kind === 'weapon'"
+        #options
+      >
+        <SheetWeaponOptions
+          :key="selectedSource.weapon.entryId"
+          v-model:attack-cost="attackCost"
+          :weapon="selectedSource.weapon"
+          :smites="getWeaponSmites(selectedSource.weapon)"
+          :slots="slots"
+          :is-in-combat="isInCombat"
+          @throwing="isThrowing => setThrowing(selectedCard!.id, isThrowing)"
+          @range="patch => setRangeChoice(selectedCard!.id, patch)"
+          @two-handed="isTwoHanded => setUsingTwoHanded(selectedCard!.id, isTwoHanded)"
+          @extra="dice => rollExtraDice(selectedCard!.id, dice)"
+          @smite="rollSlotDamage"
+        />
+      </template>
+    </SheetPlayDrawer>
 
     <SheetSpellDamageWindow
       v-if="damageSpell"
@@ -111,25 +170,33 @@
 
 <script lang="ts" setup>
 import type { DsOption } from '~/components/ds/DsSegmented.vue'
+import type { AttackCost } from '~/components/sheet/SheetWeaponOptions.vue'
 import type { SlotsByType } from '~/composables/character/useCharacterSpellcasting'
 import { useClassResources } from '~/composables/character/useClassResources'
 import { useCombatTracker } from '~/composables/character/useCombatTracker'
 import type { CharacterSpellWithSpell } from '~/composables/character/useCharacterSpells'
 import { usePlayCardDetails, type PlayActionKey } from '~/composables/character/usePlayCardDetails'
 import { usePlayCards } from '~/composables/character/usePlayCards'
+import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
+import { useSheetWindows } from '~/composables/character/useSheetWindows'
+import { useSlotDamage } from '~/composables/character/useSlotDamage'
 import { useSpellCasting } from '~/composables/character/useSpellCasting'
 import { useWeaponAttacks } from '~/composables/character/useWeaponAttacks'
 import { ACTION_COSTS, type ActionCost } from '~~/shared/rules/actionCost'
+import { conditionMechanics } from '~~/shared/utils/condition-effects'
+import { conditionLabels } from '~~/shared/utils/labels'
 import {
   FACETS_BY_KIND,
   PLAY_CARD_ICONS,
   PLAY_CARD_KINDS,
   filterPlayCards,
   groupPlayCardsByCost,
+  needsToAct,
   type PlayCard,
   type PlayCardKind,
   type PlayFacet,
 } from '~/utils/playCards'
+import { SPELL_COMPONENT_KEYS, type SpellComponentKey } from '~/utils/spellComponents'
 
 const { characterSheet } = defineProps<{ characterSheet: CharacterSheet }>()
 
@@ -138,22 +205,34 @@ const characterSheetRef = toRef(() => characterSheet)
 const spellSlots = inject<Ref<SlotsByType>>('spellSlots')!
 
 const sheet = useCharacterSheet(characterSheetRef)
-const { resourceGroups, spellcastingBlockedWarning, updateInventoryEntry } = sheet
+const {
+  resourceGroups, spellcastingBlockedWarning, armorSpellcastingWarning, updateInventoryEntry, blockingConditions, disabledConditions, setConditionDisabled,
+  isDying, setThrowing, setRangeChoice, setUsingTwoHanded,
+} = sheet
 const spellCasting = useSpellCasting(characterSheetRef, { ...sheet, spellSlots })
+const { getFacts: getFeatureFacts } = useFeatureFacts(characterSheetRef)
 const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting })
-const { getCardFacts, getCardUsesLabel, getDetail, getActions } = usePlayCardDetails({ ...sheet, spellSlots, spellCasting })
+const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites } = usePlayCardDetails({ ...sheet, getFeatureFacts, spellSlots, spellCasting })
 const { roll } = useDiceRoller()
-const { rollAttack, rollDamage, rollOffhandDamage } = useWeaponAttacks({ ...sheet, roll })
-const { setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
-const { isActive: isInCombat } = useCombatTracker(characterSheet.id)
+const { rollAttack, rollDamage, rollOffhandDamage, rollExtraDice } = useWeaponAttacks({ ...sheet, roll })
+const { slots, rollSlotDamage } = useSlotDamage({ spellSlots, roll })
+const { canSpend, spend, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
+const { isActive: isInCombat, spendAction, recordAttack } = useCombatTracker(characterSheet.id)
+const { openReserve } = useSheetWindows(characterSheetRef)
+
+const liftedConditions = computed(() => disabledConditions.value.filter(condition => conditionMechanics[condition]?.incapacitating))
+const blockedBy = computed(() => blockingConditions.value.map(condition => conditionLabels[condition]).join(', ') || null)
+const spellcastingWarning = computed(() => [spellcastingBlockedWarning.value, armorSpellcastingWarning.value].filter(Boolean).join(' ') || null)
 
 const kind = ref<PlayCardKind | 'all'>('all')
 const cost = ref<ActionCost | 'all'>('all')
 const facets = ref<PlayFacet[]>([])
+const missingComponents = ref<SpellComponentKey[]>([])
 const search = ref('')
 
 watch(kind, () => {
   facets.value = []
+  missingComponents.value = []
 })
 
 const kindOptions = computed(() => (['all', ...PLAY_CARD_KINDS] as const).map(value => ({
@@ -173,10 +252,16 @@ const facetOptions = computed<DsOption<PlayFacet>[]>(() => FACETS_BY_KIND[kind.v
   label: t(`sheet.play.facets.${value}`),
 })))
 
+const componentOptions = computed<DsOption<SpellComponentKey>[]>(() => SPELL_COMPONENT_KEYS.map(value => ({
+  value,
+  label: t('sheet.play.without_component', { letter: t(`sheet.play.components.${value}_letter`) }),
+})))
+
 const groups = computed(() => groupPlayCardsByCost(filterPlayCards(cards.value, {
   kind: kind.value,
   cost: cost.value,
   facets: facets.value,
+  missingComponents: missingComponents.value,
   search: search.value,
 })))
 
@@ -192,7 +277,11 @@ const selectedCard = computed(() => cards.value.find(card => card.key === select
 const selectedSource = computed(() => (selectedKey.value ? getSource(selectedKey.value) : undefined))
 const selectedDetail = computed(() => (selectedCard.value && selectedSource.value ? getDetail(selectedCard.value, selectedSource.value) : null))
 const selectedSlot = computed(() => selectedDetail.value?.slotOptions.find(slot => slot.key === selectedSlotKey.value) ?? null)
-const selectedActions = computed(() => (selectedCard.value && selectedSource.value ? getActions(selectedCard.value, selectedSource.value, selectedSlot.value) : []))
+const selectedActions = computed(() => (selectedCard.value && selectedSource.value
+  ? getActions(selectedCard.value, selectedSource.value, selectedSlot.value, { blockedBy: blockedBy.value, isInCombat: isInCombat.value })
+  : []))
+
+const attackCost = ref<AttackCost>('action')
 
 const getDefaultSlotKey = () => selectedDetail.value?.slotOptions.find(slot => slot.current > 0)?.key ?? null
 
@@ -205,6 +294,7 @@ watch(() => selectedDetail.value?.slotOptions, (options) => {
 const handleSelect = (key: string) => {
   selectedKey.value = selectedKey.value === key ? null : key
   selectedSlotKey.value = getDefaultSlotKey()
+  attackCost.value = 'action'
 }
 
 const damageSpell = ref<CharacterSpellWithSpell | null>(null)
@@ -230,31 +320,86 @@ const handleSetRemaining = async (remaining: number) => {
   }
 }
 
+// Uses and payment leave together: nothing is spent when the reserve cannot pay.
+const handleUse = async (card: PlayCard) => {
+  if (card.payment) {
+    const group = resourceGroups.value.find(({ key }) => key === card.payment!.resource)
+    if (!group || !canSpend(group, card.payment.amount)) return
+    await spend(group, card.payment.amount)
+  }
+  if (card.uses) await handleSetRemaining(card.uses.remaining - 1)
+  spendAction(card.cost)
+}
+
+const handleCast = async (key: PlayActionKey, characterSpell: CharacterSpellWithSpell, cost: ActionCost) => {
+  if (key === 'cast-slot') {
+    if (!selectedSlot.value) return
+    spellCasting.castWithSlot(characterSpell, selectedSlot.value.level, selectedSlot.value.slotType, null)
+  } else if (key === 'cast-arcanum') {
+    if (!await spellCasting.castArcanum(characterSpell)) return
+  } else {
+    spellCasting.castCantrip(characterSpell)
+  }
+  spendAction(cost)
+}
+
 const handleAction = (key: PlayActionKey) => {
   const card = selectedCard.value
   const source = selectedSource.value
   if (!card || !source) return
   if (source.kind === 'spell') {
     const characterSpell = source.characterSpell
-    if (key === 'cast-slot' && selectedSlot.value) spellCasting.castWithSlot(characterSpell, selectedSlot.value.level, selectedSlot.value.slotType, null)
-    else if (key === 'cast-cantrip') spellCasting.castCantrip(characterSpell)
-    else if (key === 'cast-arcanum') void spellCasting.castArcanum(characterSpell)
-    else if (key === 'cast-ritual') spellCasting.castAsRitual(characterSpell)
+    if (key === 'cast-ritual') spellCasting.castAsRitual(characterSpell)
     else if (key === 'spell-damage') {
       damageSpell.value = characterSpell
       isSpellDamageOpen.value = true
-    }
+    } else void handleCast(key, characterSpell, card.cost)
     return
   }
-  if (key === 'attack') rollAttack(card.id)
-  else if (key === 'damage') rollDamage(card.id)
-  else if (key === 'offhand-damage') rollOffhandDamage(card.id)
-  else if (key === 'use' && card.uses) void handleSetRemaining(card.uses.remaining - 1)
-  else if (key === 'activate' || key === 'end') void setActive(card.id, key === 'activate', getPool(card.id))
+  if (key === 'attack') {
+    if (source.kind === 'weapon' && rollAttack(card.id)) recordAttack(attackCost.value, source.weapon.attacksPerAction)
+  } else if (key === 'damage') rollDamage(card.id)
+  else if (key === 'offhand-damage') {
+    rollOffhandDamage(card.id)
+    spendAction('bonus')
+  } else if (key === 'open-reserve') openReserve(card.points!.resource)
+  else if (key === 'use') void handleUse(card)
+  else if (key === 'activate') {
+    void setActive(card.id, true, getPool(card.id))
+    spendAction(card.cost)
+  } else if (key === 'end') void setActive(card.id, false, getPool(card.id))
 }
 </script>
 
 <style scoped>
+/* The rail, which also names the blocking condition, is folded away on a phone. */
+.play__blocked { display: none; }
+
+.play__blocked,
+.play__dying {
+  padding: 7px 12px;
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--color-ds-bad) 12%, var(--color-ds-panel));
+  box-shadow: inset 3px 0 0 var(--color-ds-bad);
+}
+
+.play__blocked--off {
+  color: var(--color-ds-mute);
+  background: var(--color-ds-panel);
+  box-shadow: inset 3px 0 0 var(--color-ds-line);
+}
+
+.play__blocked strong { color: var(--color-ds-bad); }
+
+@media (max-width: 767px) {
+  .play__blocked {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+}
+
 .play {
   display: flex;
   flex: 1;

@@ -3,7 +3,7 @@ import type { Effect, ConditionKey } from '~~/server/db/schema/effects'
 import { damageTypeLabels, conditionLabels, immunityLabels, allConditions } from '~~/shared/utils/labels'
 import { conditionMechanics, exhaustionImpactLines } from '~~/shared/utils/condition-effects'
 import { elapseConditionRounds } from '~~/shared/rules/durations'
-import { maxHitPoints } from '~~/shared/rules/hitPoints'
+import { initialMaxHitPoints, maxHitPoints } from '~~/shared/rules/hitPoints'
 import { situationLabel } from '~~/shared/rules/rolls'
 import type { DefenseLevel } from '~~/shared/rules/damage'
 
@@ -46,7 +46,11 @@ export const useCharacterConditions = (
 
   // ─── Active conditions & exhaustion ───────────────────────────────────────
 
-  const storedActiveConditions = useStorage<ConditionKey[]>(storageKey('activeConditions'), [])
+  // The server cannot see these: read before mount, they would differ from its HTML, and hydration leaves the classes
+  // of the blocked cards as the server rendered them.
+  const options = { initOnMounted: true }
+  const storedActiveConditions = useStorage<ConditionKey[]>(storageKey('activeConditions'), [], undefined, options)
+  const storedDisabledConditions = useStorage<ConditionKey[]>(storageKey('disabledConditions'), [], undefined, options)
 
   // Concentration is persisted via DB : un sort du catalogue (concentratingSpellId) ou un libellé libre
   // (concentratingOn : effet de monstre, sort non seedé, homebrew), jamais les deux. The 'concentrating'
@@ -86,30 +90,56 @@ export const useCharacterConditions = (
   }
 
   // 'concentrating' a sa propre UI (ConcentrationSection) et reste hors des états stockés.
-  const activeConditions = storedActiveConditions
+  // Every consequence reads `activeConditions`: a disabled condition is still present, but has none.
+  const presentConditions = computed<ConditionKey[]>(() => storedActiveConditions.value)
+  const disabledConditions = computed<ConditionKey[]>(() =>
+    storedActiveConditions.value.filter(c => storedDisabledConditions.value.includes(c)))
+  const activeConditions = computed<ConditionKey[]>(() =>
+    storedActiveConditions.value.filter(c => !storedDisabledConditions.value.includes(c)))
+  const blockingConditions = computed<ConditionKey[]>(() =>
+    activeConditions.value.filter(c => conditionMechanics[c]?.incapacitating))
 
   // Rounds restants des états à durée (hors d'une durée, l'état reste jusqu'à ce qu'on le retire).
-  const conditionRounds = useStorage<Partial<Record<ConditionKey, number>>>(storageKey('conditionRounds'), {})
+  const conditionRounds = useStorage<Partial<Record<ConditionKey, number>>>(storageKey('conditionRounds'), {}, undefined, options)
 
   const setConditionRounds = (condition: ConditionKey, rounds?: number) => {
     const { [condition]: _previous, ...others } = conditionRounds.value
     conditionRounds.value = rounds ? { ...others, [condition]: rounds } : others
   }
 
+  // Concentration : « Vous perdez automatiquement la concentration de votre sort si vous êtes incapable d'agir ».
+  const loseConcentrationTo = (condition: ConditionKey) => {
+    if (!isConcentrating.value || !conditionMechanics[condition]?.incapacitating) return
+    setConcentration(null)
+    useToast().add({ title: 'Concentration perdue', description: `${conditionLabels[condition]} : vous ne pouvez plus agir.`, color: 'error' })
+  }
+
+  const setConditionDisabled = (condition: ConditionKey, isDisabled: boolean) => {
+    if (!storedActiveConditions.value.includes(condition)) return
+    const others = storedDisabledConditions.value.filter(c => c !== condition)
+    storedDisabledConditions.value = isDisabled ? [...others, condition] : others
+    if (!isDisabled) loseConcentrationTo(condition)
+  }
+
+  const removeCondition = (condition: ConditionKey) => {
+    storedActiveConditions.value = storedActiveConditions.value.filter(c => c !== condition)
+    storedDisabledConditions.value = storedDisabledConditions.value.filter(c => c !== condition)
+    setConditionRounds(condition)
+  }
+
+  // The old sheet does not show a disabled condition: ticking it there enables it again instead of removing it unseen.
   const toggleCondition = (condition: ConditionKey, rounds?: number) => {
-    const idx = storedActiveConditions.value.indexOf(condition)
-    if (idx !== -1) {
-      storedActiveConditions.value.splice(idx, 1)
-      setConditionRounds(condition)
+    if (activeConditions.value.includes(condition)) {
+      removeCondition(condition)
       return
     }
-    storedActiveConditions.value.push(condition)
-    setConditionRounds(condition, rounds)
-    // Concentration : « Vous perdez automatiquement la concentration de votre sort si vous êtes incapable d'agir ».
-    if (isConcentrating.value && conditionMechanics[condition]?.incapacitating) {
-      setConcentration(null)
-      useToast().add({ title: 'Concentration perdue', description: `${conditionLabels[condition]} : vous ne pouvez plus agir.`, color: 'error' })
+    if (disabledConditions.value.includes(condition)) {
+      setConditionDisabled(condition, false)
+      return
     }
+    storedActiveConditions.value = [...storedActiveConditions.value, condition]
+    setConditionRounds(condition, rounds)
+    loseConcentrationTo(condition)
   }
 
   const exhaustionLevel = computed({
@@ -197,13 +227,15 @@ export const useCharacterConditions = (
 
   // ─── HP impact ────────────────────────────────────────────────────────────
 
-  const maxHitPointsFor = (exhaustionLevel: number) => maxHitPoints({
+  const hitPointParts = computed(() => ({
     hpBase: characterSheet?.value?.hpBase ?? 0,
     totalLevel: (characterSheet?.value?.classes ?? []).reduce((sum, c) => sum + c.level, 0),
     conMod: deps?.abilityModifiers.value.con ?? 0,
     perLevelBonus: deps?.hpPerLevelBonus?.value ?? 0,
-    exhaustionLevel,
-  })
+  }))
+  const initialMaxHp = computed(() => initialMaxHitPoints(hitPointParts.value))
+  const maxHitPointsFor = (exhaustionLevel: number) =>
+    maxHitPoints({ ...hitPointParts.value, adjustment: characterSheet?.value?.hpAdjustment, exhaustionLevel })
 
   // Maximum affiché sur la fiche, avant l'épuisement ; le maximum effectif en tient compte (niveau 4 : moitié).
   const fullMaxHp = computed(() => maxHitPointsFor(0))
@@ -254,14 +286,20 @@ export const useCharacterConditions = (
     const { rounds, ended } = elapseConditionRounds(conditionRounds.value, storedActiveConditions.value)
     conditionRounds.value = rounds
     storedActiveConditions.value = storedActiveConditions.value.filter(c => !ended.includes(c))
+    storedDisabledConditions.value = storedDisabledConditions.value.filter(c => !ended.includes(c))
     return ended
   }
 
   return {
     activeConditions,
+    presentConditions,
+    disabledConditions,
+    blockingConditions,
     conditionRounds,
     setConditionRounds,
     toggleCondition,
+    removeCondition,
+    setConditionDisabled,
     elapseConditionRound,
     concentratingSpellId,
     concentratingOn,
@@ -273,6 +311,8 @@ export const useCharacterConditions = (
     defenseEntries,
     effectiveSpeed,
     speedModifiers,
+    hitPointParts,
+    initialMaxHp,
     fullMaxHp,
     effectiveMaxHp,
     maxHitPointsFor,

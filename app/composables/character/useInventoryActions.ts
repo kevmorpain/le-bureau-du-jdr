@@ -19,5 +19,9 @@ export const useInventoryActions = ({ inventory, updateInventoryEntry, toggleEqu
   const setCharges = (entry: InventoryEntry, spent: number) =>
     updateInventoryEntry(entry.id, { currentUses: Math.max(0, Math.min(entry.item?.maxUses ?? 0, spent)) })
 
-  return { toggleEquippedEntry, setQuantity, setCharges }
+  const recharge = (entry: InventoryEntry, amount: number) => setCharges(entry, entry.currentUses - amount)
+
+  const setNotes = (entry: InventoryEntry, notes: string) => updateInventoryEntry(entry.id, { notes })
+
+  return { toggleEquippedEntry, setQuantity, setCharges, recharge, setNotes }
 }

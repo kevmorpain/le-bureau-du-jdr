@@ -271,6 +271,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
   const maxHpAtLevel = (level: number, hpBase: number) => maxHitPoints({
     hpBase,
+    adjustment: charSheet.value?.hpAdjustment,
     totalLevel: level,
     conMod: liveAbilities.abilityModifiers.value.con ?? 0,
     perLevelBonus: liveAbilities.hpPerLevelBonus.value,

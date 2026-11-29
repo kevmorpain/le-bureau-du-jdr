@@ -18,16 +18,26 @@ la liste et l'aperçu alternent.
 Vue **En jeu** de la nouvelle fiche (`SheetPlayView`) : sorts lançables, capacités qui coûtent une action ou ont des
 utilisations, armes équipées et objets à charges, projetés en cartes par les fonctions pures de `app/utils/playCards.ts`
 (catégorie, coût A / B / R ou autre, ressource consommée, disponibilité) via `usePlayCards`, filtrés par catégorie,
-coût, facettes et recherche, groupés par coût. Le tiroir de détail (`SheetPlayDrawer`) est le même pour les quatre
+coût, facettes, composantes absentes (« Sans V / S / M ») et recherche, groupés par coût. Un sort a sa carte s'il est
+préparé ou n'a pas à l'être (`needsPreparation`). Une capacité à coût (`meta.cost`) paie sa réserve depuis sa carte ; une réserve
+n'a de carte que si l'utiliser est une action, et celle d'une réserve de points (Imposition des mains) ouvre sa fenêtre. Le tiroir de détail (`SheetPlayDrawer`) est le même pour les quatre
 types ; il s'ouvre à côté de la grille, pas en fenêtre (sur téléphone, il monte du bas), et ses tuiles et actions viennent de `usePlayCardDetails`. Les
 gestes reprennent la logique de l'ancienne fiche, extraite et non copiée : `useSpellCasting` (lancement, emplacement,
 Arcanum, rituel, jets ; partagé avec `MagicSection`), `useWeaponAttacks` (partagé avec `InventorySection`),
-`useClassResources.setFeatureSpent`. Les emplacements sont ceux que la page fournit (`provide('spellSlots')`), comme
+`useSlotDamage` (Châtiment divin), `useClassResources`. Les options d'une arme (mêlée ou lancer, distance, deux mains, dés en
+plus, Châtiment, coût de l'attaque) sont dans `SheetWeaponOptions`. En combat, l'action utilisée se coche et les attaques de
+l'action Attaquer se comptent (`useCombatTracker`) ; un état qui empêche d'agir grise les cartes et bloque leurs actions
+([D41](decisions.md#d41)). Les emplacements sont ceux que la page fournit (`provide('spellSlots')`), comme
 sur l'ancienne fiche.
+
+Rail de la nouvelle fiche (`SheetRail`) : identité, PV, CA et vitesse (détail au toucher), concentration, magie, **ressources**
+(une ligne par réserve : cases jusqu'à 20, nombre et barre au-delà, ∞ si illimitée ; le nom ouvre sa fenêtre) et effets. Un effet
+montre ses conséquences (trois lignes, puis « Tout voir ») et se désactive sur place ; un état désactivé y reste, barré.
 
 Fenêtres de jeu de la nouvelle fiche (`app/components/sheet/Sheet*Window.vue`, montées une fois par `SheetWindows` et
 ouvertes depuis le rail ou l'en-tête du téléphone par `useSheetWindows`, qui n'en laisse qu'une ouverte) : points de
-vie (dégâts par source et par type, soins, PV temporaires), jets contre la mort, jet de concentration, repos (court,
+vie (dégâts par source et par type, soins, PV temporaires, maximum), jets contre la mort, jet de concentration, concentration
+(rompre, commencer), réserve (`SheetReserveWindow` : quantité, dépenses nommées, métamagie, emplacements), maîtrises, repos (court,
 long, aube, avec le récapitulatif de `useRestRecap`), états et effets ; plus la fenêtre de dégâts d'un sort (depuis le
 tiroir) et le panneau de jets (`SheetRollPanel` : mode, situations, critique, historique, notifications). Leur logique
 est partagée avec l'ancienne fiche : `useHitPointActions` et `useConcentrationCheck` (`HitPointsSection`),
@@ -36,20 +46,24 @@ est partagée avec l'ancienne fiche : `useHitPointActions` et `useConcentrationC
 concentration par source (`applyDamageSources`).
 
 Vues de gestion de la nouvelle fiche, en deux colonnes (contenu, côté) :
-- **Personnage** (`SheetCharacterView`) : caractéristiques, sauvegardes et compétences (un toucher lance le jet), autres
-  maîtrises, sens, dés de vie et épuisement réglables, défenses, et les traits passifs. Ce sont les capacités que la vue
+- **Personnage** (`SheetCharacterView`) : montée de niveau, caractéristiques (détail du score sur demande), sauvegardes et
+  compétences (un toucher lance le jet) avec leurs désavantages, autres maîtrises (`SheetProficienciesWindow`,
+  `useProficiencyEditor` : on ajoute à ce que donnent les règles), historique, sens et vitesses, choix faits dans une capacité
+  (`useFeatureFacts`), dés de vie et épuisement réglables, défenses, et les traits passifs. Ce sont les capacités que la vue
   En jeu écarte (`usePassiveFeatures`, même projection que `usePlayCards`), groupées par origine.
 - **Notes** (`SheetNotesView`) : notes de session (`useQuickNotes`, partagé avec `QuickNotesSection`), avec une
   recherche qui ne garde que les paragraphes concernés, et la fiche d'identité en accordéon. « Modifier » ouvre
   `SheetIdentityWindow` (nom, alignement, portrait via `usePortraitUpload`, apparence, personnalité, histoire).
 - **Inventaire** (`SheetInventoryView`) : charge (variante d'encombrement), bourse (`SheetPurseWindow`, `usePurse`
-  partagé avec `CurrencySection`), liens, onglets par catégorie et liste par rangement, classés par
+  partagé avec `CurrencySection`), liens, onglets par catégorie, recherche et liste par rangement, classés par
   `app/utils/inventoryView.ts`. Le tiroir est celui de la vue En jeu (`SheetPlayDrawer`, contenu de
   `useInventoryDetails`), avec un bloc de gestion et ses propres actions (`useInventoryActions` : équiper, une seule
   armure portée). `SheetAddItemWindow` cherche dans le catalogue ou crée un objet (`useItemCatalog`, partagé avec
-  `AddItemSlideover`) ; ses effets se saisissent avec `SheetEffectRow`, les autres types sont conservés tels quels.
+  `AddItemSlideover`) ; ses effets se saisissent avec `SheetEffectRow`, les types que la fiche n'applique pas
+  ([#214](https://github.com/kevmorpain/le-bureau-du-jdr/issues/214)) sont conservés tels quels. Le tiroir montre aussi les
+  effets de l'objet, son prix, ses notes et sa recharge hors repos (`SheetItemRecharge`).
 - **Grimoire** (`SheetGrimoireView`) : classes lanceuses (DD, attaque), emplacements, sorts préparés
-  (`usePreparedSpells`, partagé avec `MagicSection`), onglets par niveau, filtres Concentration et Rituel, liste par
+  (`usePreparedSpells`, partagé avec `MagicSection`), onglets par niveau, classe active au choix en multiclassé, filtres Concentration, Rituel, Préparés et composantes absentes, liste par
   niveau. Le tiroir est celui de la vue En jeu, sans le choix du niveau de lancement : source
   (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. `SheetAddSpellWindow`
   filtre le catalogue par classe, école et niveau (`useSpellCatalogSearch`, partagé avec `AddSpellSlideover`) ; un
@@ -314,8 +328,8 @@ listés avec les autres aptitudes dans `FeaturesSection`, badgés « espèce ».
 ### PV (`HitPointsSection`)
 
 PV actuels / PV max / PV temporaires. Le maximum affiché est **dérivé** (`fullMaxHp` : `hpBase` + (mod CON + bonus par niveau) × niveau) ; l'épuisement 4 le divise par deux (`effectiveMaxHp`, plafond des soins). Soins et dégâts passent par `shared/rules/damage.ts` : les PV temporaires absorbent d'abord, des dégâts à 0 PV valent un échec aux jets contre la mort (deux sur un coup critique, case affichée à 0 PV), les dégâts restants qui atteignent le maximum tuent sur le coup, un soin remet les jets à zéro. Tomber à 0 PV rompt la concentration ; sinon un jet de Constitution est proposé (DD = max(10, ½ dégâts)).
-**Source :** `character_sheets.{currentHp, hpBase, temporaryHp}` (voir [D19](decisions.md#d19)).
-**Persistence :** deep watch. « Édition directe » du maximum : on saisit le total affiché, la fiche stocke `hpBase`.
+**Source :** `character_sheets.{currentHp, hpBase, hpAdjustment, temporaryHp}` (voir [D19](decisions.md#d19) et [D41](decisions.md#d41)).
+**Persistence :** deep watch. « Édition directe » du maximum : on saisit le total affiché, la fiche stocke l'écart avec le maximum calculé (`hpAdjustment`).
 
 ### Jets de mort (`DeathSavingThrowSection`)
 

@@ -3,7 +3,7 @@
     as="button"
     :selected="isSelected"
     class="play-card"
-    :class="[`play-card--${card.kind}`, { 'play-card--spent': !card.isAvailable }]"
+    :class="[`play-card--${card.kind}`, { 'play-card--spent': !card.isAvailable || isBlocked }]"
   >
     <span class="play-card__top">
       <DsCostTag
@@ -64,11 +64,12 @@ import type { DsIconName } from '~/components/ds/DsIcon.vue'
 import type { PlayFact, PlayFactIcon } from '~/composables/character/usePlayCardDetails'
 import { PLAY_CARD_ICONS, type PlayCard } from '~/utils/playCards'
 
-const { card, facts, usesLabel = null, isSelected = false } = defineProps<{
+const { card, facts, usesLabel = null, isSelected = false, isBlocked = false } = defineProps<{
   card: PlayCard
   facts: PlayFact[]
   usesLabel?: string | null
   isSelected?: boolean
+  isBlocked?: boolean
 }>()
 
 const FACT_ICONS: Partial<Record<PlayFactIcon, DsIconName>> = {

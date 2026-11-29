@@ -1,5 +1,6 @@
 import { classSlugFromName } from '~~/shared/rules/classSlugs'
 import { canCastAsRitual } from '~~/shared/rules/ritualCasting'
+import { isRitualOnly, needsPreparation } from '~~/shared/rules/spellPreparation'
 import {
   baseSlotLevel,
   parseDiceNotation,
@@ -43,7 +44,9 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
 
   const isAttackSpell = (cs: CharacterSpellWithSpell): boolean => cs.spell.attackType != null
   const isArcanumSpell = (cs: CharacterSpellWithSpell): boolean => getArcanumLevel(cs.source) !== null
-  const isCastable = (cs: CharacterSpellWithSpell): boolean => cs.spell.level === 0 || cs.isPrepared || isArcanumSpell(cs)
+  const isPreparationNeeded = (cs: CharacterSpellWithSpell): boolean =>
+    needsPreparation(cs, characterSheet.value.ruleset, characterSheet.value.classes ?? [])
+  const isCastable = (cs: CharacterSpellWithSpell): boolean => cs.spell.level === 0 || cs.isPrepared || !isPreparationNeeded(cs)
 
   const canRitual = (cs: CharacterSpellWithSpell): boolean => {
     const className = spellcasterClasses.value.find(c => c.classId === cs.classId)?.className
@@ -106,6 +109,14 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     return { agonizing, repelling, rangeExtended, sourceNames: [...new Set(sourceNames)] }
   })
 
+  const isEldritchBlast = (cs: CharacterSpellWithSpell): boolean => cs.spell.name === 'Décharge occulte'
+
+  // Added once to a plain damage roll, and once per attack to a multi-attack spell.
+  const getDamageModifier = (cs: CharacterSpellWithSpell, damage: { isSpellcastingModifierAdded?: boolean }): number =>
+    spellDamageBonus.value
+    + (damage.isSpellcastingModifierAdded ? statsForSpell(cs)?.modifier ?? 0 : 0)
+    + (isEldritchBlast(cs) && eldritchBlastMods.value.agonizing ? charismaModifier.value : 0)
+
   const spendSlot = (slotLevel: number, slotType: SlotType) => {
     const slot = spellSlots.value[slotType][slotLevel]
     if (slot && slot.current > 0) slot.current--
@@ -130,17 +141,14 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
         const multi = resolveAttackCount(spell.multiAttack, levels)
         if (multi) {
           const diePerAttack = Math.max(1, Math.floor(parsed.count / multi.count))
-          let perAttackBonus = Math.floor(parsed.flat / multi.count) + spellDamageBonus.value
-          if (damage.isSpellcastingModifierAdded && spellcastingModifier !== null) perAttackBonus += spellcastingModifier
-          if (spell.name === 'Décharge occulte' && eldritchBlastMods.value.agonizing) perAttackBonus += charismaModifier.value
+          const perAttackBonus = Math.floor(parsed.flat / multi.count) + getDamageModifier(cs, damage)
           for (let index = 1; index <= multi.count; index++) {
             roll(t('spell_casting.roll.attack_part', { spell: spell.name, label: multi.label, index }), perAttackBonus, parsed.sides, diePerAttack, attackDamage)
           }
           continue
         }
 
-        let bonus = parsed.flat + spellDamageBonus.value
-        if (damage.isSpellcastingModifierAdded && spellcastingModifier !== null) bonus += spellcastingModifier
+        const bonus = parsed.flat + getDamageModifier(cs, damage)
         const label = damage.label
           ? t('spell_casting.roll.labelled_damage', { spell: spell.name, label: damage.label, type: damage.damage_type })
           : t('spell_casting.roll.damage', { spell: spell.name, type: damage.damage_type })
@@ -206,19 +214,19 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
   }
 
   // Mystic Arcanum: cast without a slot, once per long rest, tracked on the matching feature.
-  const castArcanum = async (cs: CharacterSpellWithSpell) => {
+  const castArcanum = async (cs: CharacterSpellWithSpell): Promise<boolean> => {
     const level = getArcanumLevel(cs.source)
-    if (!level) return
+    if (!level) return false
     const featureName = ARCANUM_FEATURE_NAME_BY_LEVEL[level]
     const characterFeature = findArcanumFeature(level)
     if (!characterFeature) {
       toast.add({ title: t('spell_casting.arcanum.missing', { name: featureName }), color: 'error' })
-      return
+      return false
     }
     const currentUses = characterFeature.currentUses ?? 0
     if (currentUses >= 1) {
       toast.add({ title: t('spell_casting.arcanum.used'), color: 'warning' })
-      return
+      return false
     }
     try {
       await $fetch(`/api/character_sheets/${characterSheet.value.id}/features`, {
@@ -228,15 +236,18 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
       characterFeature.currentUses = currentUses + 1
     } catch {
       toast.add({ title: t('spell_casting.arcanum.error'), color: 'error' })
-      return
+      return false
     }
     resolveCast(cs, cs.spell.level || level)
+    return true
   }
 
   return {
     isAttackSpell,
     isArcanumSpell,
     isCastable,
+    isPreparationNeeded,
+    isRitualOnly,
     canRitual,
     getArcanumRemaining,
     getCastLevel,
@@ -245,6 +256,8 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     scalingSpellIds,
     charismaModifier,
     eldritchBlastMods,
+    isEldritchBlast,
+    getDamageModifier,
     spendSlot,
     rollSpellEffect,
     rollSpellAttack,

@@ -1,0 +1,44 @@
+import { describe, it, expect } from 'vitest'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import SheetEffectRow from '../../app/components/sheet/SheetEffectRow.vue'
+import { EFFECT_TYPE_OPTIONS, ITEM_ONLY_EFFECT_TYPES, defaultEffectValue } from '../../app/utils/effectTypes'
+import type { Effect, EffectType } from '../../server/db/schema/effects'
+import { TEMPORARY_EFFECT_TYPES } from '../../shared/utils/temporary_effects'
+
+const mountRow = (type: EffectType) =>
+  mountSuspended(SheetEffectRow, { props: { modelValue: { type, value: defaultEffectValue(type) } as Effect } })
+
+const lastValue = (wrapper: Awaited<ReturnType<typeof mountRow>>) => (wrapper.emitted('update:modelValue')!.at(-1)![0] as Effect).value
+
+describe('effets propres aux objets', () => {
+  it('s\'ajoutent aux effets temporaires ; seuls les types non appliqués restent hors de la liste (#214)', () => {
+    const editable: readonly string[] = [...TEMPORARY_EFFECT_TYPES, ...ITEM_ONLY_EFFECT_TYPES]
+    expect(EFFECT_TYPE_OPTIONS.map(option => option.value).filter(type => !editable.includes(type)))
+      .toEqual(['weapon_proficiency', 'proficiency', 'hp_per_level'])
+  })
+
+  it('dés supplémentaires : le nombre de dés reste une formule', async () => {
+    const wrapper = await mountRow('weapon_damage_dice')
+    await wrapper.get('input[aria-label="Nombre de dés"]').setValue('2')
+    expect(lastValue(wrapper)).toMatchObject({ dice: { op: 'fixed', value: 2 }, sides: 6, limit: 'each_hit' })
+    expect(wrapper.find('select[aria-label="Armes"]').exists()).toBe(true)
+    expect(wrapper.find('select[aria-label="Type de dégâts"]').exists()).toBe(true)
+  })
+
+  it('avantage : jet, caractéristique et condition', async () => {
+    const wrapper = await mountRow('advantage')
+    await wrapper.get('input[aria-label="Condition (facultatif)"]').setValue('poison')
+    expect(lastValue(wrapper)).toMatchObject({ rollType: 'saving_throw', ability: 'all', condition: 'poison' })
+    expect(wrapper.find('select[aria-label="Caractéristique"]').exists()).toBe(true)
+  })
+
+  it('une vitesse est un nombre seul, la vision dans le noir une portée', async () => {
+    const speed = await mountRow('swimming_speed')
+    await speed.get('input[aria-label="Mètres"]').setValue('12')
+    expect(lastValue(speed)).toBe(12)
+
+    const vision = await mountRow('darkvision')
+    await vision.get('input[aria-label="Mètres"]').setValue('36')
+    expect(lastValue(vision)).toEqual({ range: 36 })
+  })
+})

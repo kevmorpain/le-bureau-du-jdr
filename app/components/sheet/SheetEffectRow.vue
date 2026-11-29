@@ -2,10 +2,68 @@
   <div class="row">
     <span class="row__type">{{ typeLabel }}</span>
     <div class="row__fields">
+      <template v-if="effect.type === 'weapon_damage_dice'">
+        <DsTextField
+          :model-value="effect.value.name"
+          :label="$t('sheet.effects.fields.name')"
+          :width="150"
+          @update:model-value="update({ name: $event })"
+        />
+        <DsNumberField
+          :model-value="fixedAmount(effect.value.dice) ?? null"
+          :label="$t('sheet.effects.fields.dice')"
+          :min="1"
+          @update:model-value="update({ dice: fixed($event ?? 1) })"
+        />
+        <DsNumberField
+          :model-value="effect.value.sides"
+          :label="$t('sheet.effects.fields.sides')"
+          :min="2"
+          @update:model-value="update({ sides: $event ?? 6 })"
+        />
+        <DsSelectField
+          :model-value="effect.value.limit"
+          :options="diceLimitOptions"
+          :label="$t('sheet.effects.fields.limit')"
+          :width="160"
+          @update:model-value="update({ limit: $event })"
+        />
+      </template>
+      <template v-else-if="effect.type === 'advantage'">
+        <DsSelectField
+          :model-value="effect.value.rollType"
+          :options="advantageRollOptions"
+          :label="$t('sheet.effects.fields.roll')"
+          :width="180"
+          @update:model-value="update({ rollType: $event })"
+        />
+        <DsTextField
+          :model-value="effect.value.condition ?? ''"
+          :label="$t('sheet.effects.fields.condition')"
+          :placeholder="$t('sheet.effects.fields.condition')"
+          :width="180"
+          @update:model-value="update({ condition: $event })"
+        />
+      </template>
+      <DsNumberField
+        v-else-if="typeof effect.value === 'number'"
+        :model-value="effect.value"
+        :label="$t('sheet.effects.fields.meters')"
+        :step="1.5"
+        :min="1"
+        @update:model-value="replace($event ?? 0)"
+      />
+      <DsNumberField
+        v-else-if="effect.type === 'darkvision'"
+        :model-value="effect.value.range"
+        :label="$t('sheet.effects.fields.meters')"
+        :min="1"
+        @update:model-value="update({ range: $event ?? 0 })"
+      />
       <DsSelectField
         v-if="'ability' in value"
         :model-value="value.ability"
-        :options="effect.type === 'saving_throw_bonus' ? saveAbilityOptions : abilityOptions"
+        :options="['saving_throw_bonus', 'advantage'].includes(effect.type) ? saveAbilityOptions : abilityOptions"
         :label="$t('sheet.effects.fields.ability')"
         :width="140"
         @update:model-value="update({ ability: $event })"
@@ -84,9 +142,17 @@ const damageTypeOptions = toOptions(EFFECT_DAMAGE_TYPE_OPTIONS)
 const passiveSkillOptions = toOptions(EFFECT_PASSIVE_SKILL_OPTIONS)
 const weaponScopeOptions = toOptions(EFFECT_WEAPON_SCOPE_OPTIONS)
 
-const value = computed(() => effect.value.value as EffectValue)
+const diceLimitOptions = toOptions(EFFECT_DICE_LIMIT_OPTIONS)
+const advantageRollOptions = toOptions(EFFECT_ADVANTAGE_ROLL_OPTIONS)
+
+// A speed is a bare number: it has none of the fields below.
+const value = computed(() => (typeof effect.value.value === 'object' ? effect.value.value : {}) as EffectValue)
 const typeLabel = computed(() => EFFECT_TYPE_OPTIONS.find(o => o.value === effect.value.type)?.label ?? effect.value.type)
 const speedAmount = computed(() => (effect.value.type === 'speed_bonus' ? fixedAmount(effect.value.value.amount) ?? null : null))
+
+const replace = (next: number) => {
+  effect.value = { ...effect.value, value: next } as Effect
+}
 
 const update = (patch: Record<string, unknown>) => {
   effect.value = { ...effect.value, value: { ...value.value, ...patch } } as Effect
