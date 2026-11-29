@@ -151,9 +151,9 @@ const drowLineage: LineageData = {
       name: 'Magie drow',
       description: `Vous connaissez le sort mineur Lumières dansantes. Au niveau 3, vous pouvez lancer Feu féerique une fois par repos long ; au niveau 5, Ténèbres une fois par repos long. Le Charisme est la caractéristique d'incantation pour ces sorts.`,
       effects: [
-        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'cha', spellName: 'dancing_lights', countPerLongRest: Infinity } },
-        { type: 'spell_grant', value: { level: 1, spellcastingAbility: 'cha', spellName: 'faerie_fire', countPerLongRest: 1, unlockLevel: 3 } },
-        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'darkness', countPerLongRest: 1, unlockLevel: 5 } },
+        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'cha', spellName: 'Lumières dansantes', countPerLongRest: Infinity } },
+        { type: 'spell_grant', value: { level: 1, spellcastingAbility: 'cha', spellName: 'Lueurs féeriques', countPerLongRest: 1, unlockLevel: 3 } },
+        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'Ténèbres', countPerLongRest: 1, unlockLevel: 5 } },
       ],
     },
     {

@@ -2,6 +2,8 @@ import { isPlayableFeature, toFeatureCard, toItemCard, toSpellCard, toWeaponCard
 import { hasAvailableSlot, type CharacterSpellWithSpell } from './useCharacterSpells'
 import type { SlotsByType } from './useCharacterSpellcasting'
 import type { InventoryEntry, WeaponStats } from './useCharacterInventory'
+import { getPayingGroups } from '~~/shared/rules/classResources'
+import type { useGrantedCasting } from './useGrantedCasting'
 import type { usePointCasting } from './usePointCasting'
 import { isArcanumFeature, type useSpellCasting } from './useSpellCasting'
 
@@ -10,6 +12,7 @@ type PlayCardsDeps = Pick<CharacterSheetApi, 'characterSpells' | 'allCharacterFe
   spellSlots: Ref<SlotsByType>
   spellCasting: Pick<ReturnType<typeof useSpellCasting>, 'isCastable' | 'isArcanumSpell' | 'isRitualOnly' | 'getArcanumRemaining'>
   pointCasting: Pick<ReturnType<typeof usePointCasting>, 'usesPoints' | 'canPay'>
+  grantedCasting: Pick<ReturnType<typeof useGrantedCasting>, 'canCastByGrant'>
 }
 
 type PlayFeature = CharacterSheetApi['allCharacterFeatures']['value'][number]
@@ -25,12 +28,15 @@ type FeatureCost = NonNullable<NonNullable<PlayFeature['meta']>['cost']>
 type ResourceGroup = CharacterSheetApi['resourceGroups']['value'][number]
 
 // A cost that depends on the spell being cast (Twinned Spell) is paid from the reserve's window.
-const getFeaturePayment = ({ id, meta }: { id: number, meta: { cost?: FeatureCost } | null }, resourceGroups: ResourceGroup[]): PlayCardPayment | null => {
-  const cost = meta?.cost
-  const group = cost && resourceGroups.find(({ key }) => key === cost.resource)
-  if (!group || typeof cost.amount !== 'number') return null
-  const remaining = group.unlimited || group.max === null ? null : Math.max(0, group.max - group.spent)
-  return { resource: group.key, name: group.name, amount: cost.amount, remaining, upgrades: group.costs.find(({ featureId }) => featureId === id)?.upgrades ?? [] }
+const getFeaturePayment = (feature: PlayFeature, resourceGroups: ResourceGroup[]): PlayCardPayment | null => {
+  const { id, meta } = feature
+  const cost: FeatureCost | undefined = meta?.cost
+  const groups = getPayingGroups({ tag: feature.tag, meta }, resourceGroups)
+  const group = groups[0]
+  if (!cost || !group || typeof cost.amount !== 'number') return null
+  const remainings = groups.map(({ unlimited, max, spent }) => (unlimited || max === null ? null : Math.max(0, max - spent)))
+  const remaining = remainings.reduce<number | null>((sum, left) => (sum === null || left === null ? null : sum + left), 0)
+  return { resource: group.key, resources: groups.map(({ key }) => key), name: group.name, amount: cost.amount, remaining, upgrades: group.costs.find(({ featureId }) => featureId === id)?.upgrades ?? [] }
 }
 
 // Pact Magic, Mystic Arcanum and free casts are spent from the spell cards; a pooled feature counts its pool's uses.
@@ -39,7 +45,7 @@ const projectFeatures = (features: PlayFeature[], resourceGroups: ResourceGroup[
   .map((feature) => {
     const pool = resourceGroups.find(group => group.featureIds.includes(feature.id))
     const ownMaxUses = hasInformativeCounter(feature.meta) ? null : feature.maxUses ?? null
-    const payment = getFeaturePayment({ id: feature.id, meta: feature.meta ?? null }, resourceGroups)
+    const payment = getFeaturePayment(feature, resourceGroups)
     return {
       feature,
       projected: {
@@ -73,7 +79,7 @@ export const usePassiveFeatures = ({ allCharacterFeatures, resourceGroups }: Pic
     return [...groups].map(([label, features]) => ({ label, features }))
   })
 
-export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGroups, equippedWeaponStats, inventory, spellSlots, spellCasting, pointCasting }: PlayCardsDeps) => {
+export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGroups, equippedWeaponStats, inventory, spellSlots, spellCasting, pointCasting, grantedCasting }: PlayCardsDeps) => {
   const entryById = computed(() => new Map((inventory.value ?? []).map(entry => [entry.id, entry])))
 
   const spellCards = computed(() => (characterSpells.value ?? [])
@@ -84,9 +90,9 @@ export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGr
         spellId: characterSpell.spellId,
         isArcanum: spellCasting.isArcanumSpell(characterSpell),
         isRitualOnly: spellCasting.isRitualOnly(characterSpell),
-        hasSlotAvailable: pointCasting.usesPoints(characterSpell)
+        hasSlotAvailable: grantedCasting.canCastByGrant(characterSpell) || (!characterSpell.isGrantOnly && (pointCasting.usesPoints(characterSpell)
           ? pointCasting.canPay(characterSpell)
-          : hasAvailableSlot(spellSlots.value, characterSpell.spell.level),
+          : hasAvailableSlot(spellSlots.value, characterSpell.spell.level))),
         arcanumUses: arcanumRemaining === null ? null : { max: 1, remaining: arcanumRemaining },
         spell: characterSpell.spell,
       })

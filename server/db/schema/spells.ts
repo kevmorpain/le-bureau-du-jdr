@@ -80,6 +80,8 @@ const spells = sqliteTable('spells', {
   range: integer('range').notNull(),
   // NULL: deduced from the range (`isTouchSpell`).
   isTouch: integer('is_touch', { mode: 'boolean' }),
+  // Shown instead of a range that no number tells (sight, special).
+  rangeLabel: text('range_label'),
   components: text('components', { mode: 'json' })
     .$type<SpellComponent[]>()
     .default(sql`(json_array())`)

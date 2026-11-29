@@ -86,7 +86,7 @@ progression {
   featureId: integer FK → features.id (cascade)   // owner + niveau + ruleset hérités
   kind: text $type<ChoiceKind>          // 'subclass'|'pact_boon'|'fighting_style'|'expertise'
                                         // |'invocations'|'asi_or_feat'|'metamagic'|'maneuvers'
-                                        // |'class_options'|'ability_scores'|'skill'|'language'|'tool'
+                                        // |'class_options'|'origin_options'|'granted_spell'|'ability_scores'|'skill'|'language'|'tool'
                                         // |'cantrip'|'spell'|'ancestry'|'weapon_mastery'
   count: JSON<Formula>                  // {op:'fixed',value:2} ou {op:'lookup',table:[0,2,2,3,…]}
   optionSource: JSON<OptionSource>
@@ -96,12 +96,13 @@ progression {
 type OptionSource =
   | { type: 'enum';            values: string[] }
   | { type: 'subclasses' }
-  | { type: 'feature_group';   group: FeatureTag; key?: string } // invocation/metamagic/maneuver/… ; key : groupe de class_option
+  | { type: 'feature_group';   group: FeatureTag; key?: string; isSwappable?: boolean } // key : groupe de class_option ou d'origin_option
   | { type: 'skills';          from: SkillKey[] | 'all' }
   | { type: 'proficient_skills' }
   | { type: 'languages';       from?: string[] }
   | { type: 'tools';           from?: string[] }
   | { type: 'abilities';       from: AbilityKey[]; distributions: ('2+1'|'1+1+1')[] }
+  | { type: 'listed_spells';   level: number; schoolsByOption: Record<string, string[]> } // écoles ouvertes par une option prise
   | { type: 'spells';          spellClass: string; maxLevel?: number; cantripsOnly?: boolean }
   | { type: 'feats';           category?: FeatCategory }
 ```
@@ -224,6 +225,15 @@ du niveau de classe, et le GET `/spells` les ajoute avec `alwaysPrepared: true`.
 n'apparaît pas, et apparaît de lui-même une fois seedé. Le `terrain` du Cercle de la terre est un point de choix `terrain`
 (`LABEL_CHOICE_KINDS`) porté par la sous-classe : une valeur, sans effet dérivé, que lit seulement cette dérivation.
 
+### Sorts donnés par l'espèce, l'historique et les dons
+
+Les `spell_grant` d'un trait d'espèce ou de lignée, d'un don ou d'un historique ne sont **pas stockés** :
+`loadSheetGrantedSpells` les dérive des capacités de la fiche, de son niveau et de ses choix ([D47](./decisions.md#d47)).
+`loadSheetSpells` réunit tous les sorts d'une fiche, une fois chacun : stockés, donnés, toujours préparés et lancés sans points.
+Chaque `grants` dit quelle capacité donne le sort, avec quelles caractéristiques et à quel niveau elle le lance. `isGrantOnly` :
+rien d'autre ne permet de le lancer. Les capacités elles-mêmes viennent de `deriveSheetFeatures` : celles de l'historique
+et les traits à utilisations ne sont pas enregistrés, seulement leurs utilisations. Seules les manifestations stockent leurs sorts.
+
 ### Caractéristique d'incantation d'espèce
 
 Les `spell_grant` d'un trait d'espèce déclarent leur `spellcastingAbility` (Charisme pour le Tieffelin et le Drow). Quand
@@ -251,7 +261,7 @@ repropose pas ceux qu'elle a déjà.
 ### Chemin générique des picks d'options de feature
 
 Un point de choix dont les options sont des features (`optionSource: feature_group`) passe par `featurePicks`
-(`FEATURE_PICK_KINDS` : `fighting_style`, `additional_fighting_style`, `pact_boon`, `invocations`, `metamagic`, `maneuvers`, `class_options`) :
+(`FEATURE_PICK_KINDS` : `fighting_style`, `additional_fighting_style`, `pact_boon`, `invocations`, `metamagic`, `maneuvers`, `class_options`, `origin_options`) :
 payload `[{ progressionId, featureId }]` à la création et au level-up, validé contre `resolveChoices` (`featurePicksError` : point de
 choix proposé, nombre, options, aucune option déjà portée par la fiche ni prise deux fois dans la requête), enregistré en
 `character_choices.selected_feature_id` **et** matérialisé en `character_features`, pour que l'option s'affiche et que ses effets
@@ -275,7 +285,11 @@ s'échangent qu'à un palier qui en donne de nouvelles ; les manifestations et l
 
 Les `class_options` sont les options propres à une classe ([D46](./decisions.md#d46)). `buildCatalog` ne garde que celles du
 groupe demandé (`features.option_key` = `optionSource.key`) qui appartiennent à la classe ou à une de ses sous-classes ;
-celles d'une sous-classe ne sont proposées qu'avec elle (`requiredSubclassId`).
+celles d'une sous-classe ne sont proposées qu'avec elle (`requiredSubclassId`). Les `origin_options` sont celles d'un historique.
+
+Un don peut porter `class_options`, `granted_spell` ou `spellcasting_ability`. `buildCatalog` ne lit ses choix que pour les dons
+de `featIds`, et `getFeatChoices` les ajoute à la montée de niveau. `requiredFeatureIds` réserve une option à qui en a pris
+une autre. Une option `isSwappable` se change depuis la fiche (`swapOption`).
 
 ---
 
@@ -295,6 +309,7 @@ Ce qui s'y ajoute vit dans `features.meta` (`FeatureMeta`) et dans des effets ty
 | `meta.spends` / `meta.cost` | usages décrits en texte et payés par la réserve (ki) / capacités d'une autre feature payées par elle (Métamagie, `spell_level` = niveau du sort ; options de Conduit divin, disciplines élémentaires) ; `cost.upgrades` : versions plus chères, à partir d'un niveau de classe |
 | `meta.regains` | points que la réserve regagne sur décision du joueur, éventuellement à réserve vide (Perfection de l'être : 4 ki) |
 | `meta.saveDcAbility` | DD de la réserve (DD de ki) |
+| `option_points` | réserve qui ne paye que les options payées par les `spell_points` ; elle part en premier (`getPayingGroups`, `splitPayment`) |
 
 **Formules au niveau de la classe propriétaire** : `featureFormulaContext` remplace `class_level` par le niveau de la classe qui
 porte la feature (`class_feature` → sa classe, `subclass_feature` → la classe de la sous-classe). Un Moine 5 / Barbare 3 compte

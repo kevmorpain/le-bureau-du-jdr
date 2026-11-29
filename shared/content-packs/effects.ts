@@ -121,6 +121,7 @@ const EFFECT_VALUES = {
   hp_per_level: amountSchema,
   passive_skill_bonus: z.object({ skill: z.enum(['perception', 'investigation']), amount: z.number().int() }).strict(),
   armor_class_bonus: amountSchema,
+  armor_class_minimum: z.object({ minimum: positiveIntSchema }).strict(),
   saving_throw_bonus: z.object({ ability: abilityOrAllSchema, amount: z.number().int() }).strict(),
   weapon_attack_bonus: weaponAmountSchema,
   weapon_damage_bonus: weaponAmountSchema,

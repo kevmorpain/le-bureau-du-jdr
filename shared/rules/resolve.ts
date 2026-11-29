@@ -16,6 +16,8 @@ export interface ResolvedOption {
   value?: string // enum / skills / languages / tools (valeur typée sans table)
   /** Subclass that gives access to the option. Always checked, unlike the prerequisites. */
   requiredSubclassId?: number
+  /** Options that give access to this one: one of them is enough. Always checked too. */
+  requiredFeatureIds?: number[]
   prerequisites?: FeaturePrerequisite | null
   /** Comparé au niveau de la classe propriétaire, pas au niveau total. */
   levelRequired?: number
@@ -26,13 +28,14 @@ export interface ResolvedOption {
 export type ClassGrant = 'start' | 'multiclass'
 
 // Propriétaire d'un point de choix : au plus un de classe (précisée par `ownerSubclassId` / `classGrant`),
-// espèce, lignée ou historique. Aucun pour une règle générale (`global`), due à tout personnage.
+// espèce, lignée, historique ou don. Aucun pour une règle générale (`global`), due à tout personnage.
 export interface ProgressionOwner {
   ownerFeatureId?: number
   ownerClassId?: number
   ownerSpeciesId?: number
   ownerLineageId?: number
   ownerBackgroundId?: number
+  ownerFeatId?: number
   ownerSubclassId?: number
   classGrant?: ClassGrant
   global?: boolean
@@ -63,6 +66,10 @@ export interface CharacterProjection {
   speciesId?: number
   lineageId?: number
   backgroundId?: number
+  /** Feats whose own choices are resolved. */
+  featIds?: number[]
+  /** Features already held, or picked at the same time. */
+  featureIds?: number[]
   subclassIds?: number[]
   /** Maîtrises reçues en double de deux sources fixes, à remplacer (cf. `duplicateGrants`). */
   duplicates?: { skills: number, tools: number }
@@ -153,6 +160,7 @@ export function resolveChoices(projection: CharacterProjection, catalog: Catalog
       if (p.ownerSpeciesId != null && projection.speciesId !== p.ownerSpeciesId) continue
       if (p.ownerLineageId != null && projection.lineageId !== p.ownerLineageId) continue
       if (p.ownerBackgroundId != null && projection.backgroundId !== p.ownerBackgroundId) continue
+      if (p.ownerFeatId != null && !projection.featIds?.includes(p.ownerFeatId)) continue
       // Acquis dès la création, sans classe propriétaire : niveau total, au moins 1 (builder avant la classe).
       ownerLevel = Math.max(1, totalLevel)
     }
@@ -185,6 +193,7 @@ export function resolveChoices(projection: CharacterProjection, catalog: Catalog
         : (p.options ?? [])
     const options = rawOptions
       .filter(o => o.requiredSubclassId == null || subclassIds.includes(o.requiredSubclassId))
+      .filter(o => !o.requiredFeatureIds || o.requiredFeatureIds.some(id => projection.featureIds?.includes(id)))
       .filter(o => isOptionEligible(o, ownerLevel, projection))
 
     choices.push({
@@ -194,6 +203,7 @@ export function resolveChoices(projection: CharacterProjection, catalog: Catalog
       ownerSpeciesId: p.ownerSpeciesId,
       ownerLineageId: p.ownerLineageId,
       ownerBackgroundId: p.ownerBackgroundId,
+      ownerFeatId: p.ownerFeatId,
       ownerSubclassId: p.ownerSubclassId,
       classGrant: p.classGrant,
       global: p.global,

@@ -69,6 +69,12 @@ export interface FeatureMeta {
   reducedCasting?: { reduction: Formula, minCost: number, ignoresOneFromClassLevel?: number }
   /** Keeps points of this pool, rests included: `currentUses` counts what it HOLDS, up to `maxUsesFormula`. */
   pointStore?: { resource: ResourceKey }
+  /**
+   * How the spells this feature gives are cast: with the best of `abilities`, or with the ability chosen on the feature
+   * of the same pack that has the `abilityFrom` key. `castLevel`: they are only cast with the uses of this feature, at
+   * this level.
+   */
+  grantedSpells?: { abilities?: AbilityScoreKey[], abilityFrom?: string, castLevel?: Formula }
   /** On a short rest, hit dice of the class give points back; `maxUsesFormula` counts the dice. */
   hitDiceExchange?: { resource: ResourceKey }
 }
@@ -81,6 +87,10 @@ export interface FeaturePrerequisite {
   minAbilityScore?: { abilities: AbilityScoreKey[], score: number }
   requiredArmorProficiency?: 'light' | 'medium' | 'heavy'
   requiresSpellcasting?: boolean
+  // Keys of elements of the same pack, unlike the names above: the server refuses the feat without them.
+  requiredSpeciesKey?: string
+  requiredBackgroundKey?: string
+  requiredFeatureKey?: string
 }
 
 const features = sqliteTable(

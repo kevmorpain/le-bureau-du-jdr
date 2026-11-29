@@ -272,7 +272,7 @@ async function _resolveRollTables(featureDefs: FeatureDef[], ruleset: Ruleset): 
     .select({ id: schema.rollTables.id, key: schema.rollTables.key })
     .from(schema.rollTables)
     .where(and(inArray(schema.rollTables.key, keys), eq(schema.rollTables.ruleset, ruleset), isNull(schema.rollTables.packId)))
-  const ids = new Map(rows.map(r => [r.key, r.id]))
+  const ids = new Map(rows.map(r => [r.key as RollTableKey, r.id]))
   const missing = keys.filter(k => !ids.has(k))
   if (missing.length) {
     throw new Error(`[seedClass] table(s) ${missing.join(', ')} (${ruleset}) introuvable(s) : lancer le seed rollTables d'abord`)

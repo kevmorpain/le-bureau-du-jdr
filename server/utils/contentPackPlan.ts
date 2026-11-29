@@ -11,6 +11,7 @@ import {
   type ContentPackInput, type ContentRef, type ContentSection, type PackContent, type PackIssue,
 } from '~~/shared/content-packs/pack'
 import { CORE_SOURCE } from '~~/shared/rules/source'
+import { groupOptions, type EquipmentGroup } from '~~/shared/rules/startingEquipment'
 
 /** A row of the pack, which may not exist yet, or a public one. */
 type Target = { section: ContentSection, key: string } | { id: number, publicName: string }
@@ -21,6 +22,8 @@ interface DesiredRow {
   /** Cannot change: the sheets rely on it. */
   fixedColumns: Record<string, unknown>
   parents: Record<string, Target | null>
+  /** Rows of the pack it points to, which may change. */
+  links: Record<string, Target | null>
 }
 
 interface DesiredChoice { featureKey: string, kind: string, values: Record<string, unknown> }
@@ -35,6 +38,7 @@ interface Desired {
   itemEffects: DesiredEffect[]
   spellClasses: DesiredLink[]
   spellSubclasses: DesiredLink[]
+  spellBackgrounds: DesiredLink[]
 }
 
 interface Changes<T = string> { added: string[], changed: T[], removed: string[] }
@@ -112,12 +116,21 @@ export function resolveContent(content: PackContent, publicContent: PublicConten
   const versioned = { ...shared, ruleset: PACK_RULESET }
   const desired: Desired = {
     rows: Object.fromEntries(CONTENT_SECTIONS.map(section => [section, []])) as unknown as Desired['rows'],
-    featureParents: [], choices: [], featureEffects: [], itemEffects: [], spellClasses: [], spellSubclasses: [],
+    featureParents: [], choices: [], featureEffects: [], itemEffects: [], spellClasses: [], spellSubclasses: [], spellBackgrounds: [],
   }
   const addRow = (section: ContentSection, row: Pick<DesiredRow, 'key' | 'columns'> & Partial<DesiredRow>) =>
-    desired.rows[section].push({ fixedColumns: {}, parents: {}, ...row })
+    desired.rows[section].push({ fixedColumns: {}, parents: {}, links: {}, ...row })
+
+  const checkEquipment = (groups: readonly EquipmentGroup[], path: PackIssue['path']) => groups.forEach((group, i) =>
+    groupOptions(group).forEach(({ refs }, j) => refs.forEach((ref, k) => {
+      if (!('item' in ref)) return
+      const isKnown = [...content.items, ...publicContent.items]
+        .some(item => item.name === ref.item && (ref.itemType === undefined || item.itemType === ref.itemType))
+      if (!isKnown) addIssue([...path, i, ...('options' in group ? ['options', j, 'refs'] : ['fixed']), k, 'item'], 'No item has this name')
+    })))
 
   content.classes.forEach(({ key, publicSpells, ...columns }, i) => {
+    checkEquipment(columns.startingEquipment, ['classes', i, 'startingEquipment'])
     addRow('classes', { key, columns: { ...versioned, ...columns } })
     desired.spellClasses.push(...publicSpellLinks(publicSpells, { section: 'classes', key }, ['classes', i, 'publicSpells']))
   })
@@ -146,15 +159,22 @@ export function resolveContent(content: PackContent, publicContent: PublicConten
     key, columns: { ...shared, ...columns }, parents: { speciesId: findTarget('species', species, ['lineages', i, 'species']) },
   }))
 
-  content.backgrounds.forEach(({ key, ...columns }) =>
-    addRow('backgrounds', { key, columns: { ...versioned, ...columns, characterSheetId: null } }))
+  content.backgrounds.forEach(({ key, publicSpells, ...columns }, i) => {
+    checkEquipment(columns.startingEquipment, ['backgrounds', i, 'startingEquipment'])
+    addRow('backgrounds', { key, columns: { ...versioned, ...columns, characterSheetId: null } })
+    desired.spellBackgrounds.push(...publicSpellLinks(publicSpells, { section: 'backgrounds', key }, ['backgrounds', i, 'publicSpells']))
+  })
+
+  content.rollTables.forEach(({ key, ...columns }) =>
+    addRow('rollTables', { key, columns: { ...columns, key, ruleset: PACK_RULESET } }))
 
   content.features.forEach((feature, i) => {
-    const { key, featureType, owner, effects, choices, ...columns } = feature
+    const { key, featureType, owner, effects, choices, rollTable, ...columns } = feature
     const ownerTarget: Target | null = owner && { section: SECTION_BY_OWNER[owner.type], key: owner.key }
     addRow('features', {
       key,
-      columns: { ...versioned, ...columns, featCategory: null, rollTableId: null },
+      columns: { ...versioned, ...columns, featCategory: null },
+      links: { rollTableId: rollTable === null ? null : { section: 'rollTables', key: rollTable } },
       fixedColumns: { featureType },
       parents: {
         classId: owner?.type === 'class' ? ownerTarget : null,
@@ -164,6 +184,13 @@ export function resolveContent(content: PackContent, publicContent: PublicConten
     })
     if (owner?.type === 'species') desired.featureParents.push({ table: 'speciesFeatures', ownerKey: owner.key, featureKey: key })
     if (owner?.type === 'background') desired.featureParents.push({ table: 'backgroundFeatures', ownerKey: owner.key, featureKey: key })
+    choices.forEach(({ optionSource }, j) => {
+      if (optionSource.type !== 'listed_spells') return
+      for (const [option, schools] of Object.entries(optionSource.schoolsByOption)) {
+        schools.forEach((school, k) =>
+          findPublic('schools', school, ['features', i, 'choices', j, 'optionSource', 'schoolsByOption', option, k]))
+      }
+    })
     desired.choices.push(...choices.map(({ kind, ...values }) => ({ featureKey: key, kind, values })))
     desired.featureEffects.push(...effects.map(effect => ({ ownerKey: key, effect })))
 
@@ -179,7 +206,7 @@ export function resolveContent(content: PackContent, publicContent: PublicConten
   })
 
   content.spells.forEach((spell, i) => {
-    const { key, school, classes, subclasses, durationText: _, ...columns } = spell
+    const { key, school, classes, subclasses, backgrounds, durationText: _, ...columns } = spell
     addRow('spells', {
       key,
       columns: {
@@ -196,6 +223,7 @@ export function resolveContent(content: PackContent, publicContent: PublicConten
       if (target) desired.spellClasses.push({ spell: self, target })
     })
     desired.spellSubclasses.push(...subclasses.map(ref => ({ spell: self, target: { section: 'subclasses' as const, key: ref.key } })))
+    desired.spellBackgrounds.push(...backgrounds.map(ref => ({ spell: self, target: { section: 'backgrounds' as const, key: ref.key } })))
   })
 
   content.items.forEach(({ key, effects, ...columns }, i) => {
@@ -206,6 +234,12 @@ export function resolveContent(content: PackContent, publicContent: PublicConten
 
   return issues.length ? { issues } : { desired }
 }
+
+const SPELL_LINKS = {
+  classes: { table: schema.spellClasses, column: schema.spellClasses.classId, field: 'classId' },
+  subclasses: { table: schema.spellSubclasses, column: schema.spellSubclasses.subclassId, field: 'subclassId' },
+  backgrounds: { table: schema.spellBackgrounds, column: schema.spellBackgrounds.backgroundId, field: 'backgroundId' },
+} as const
 
 const PARENT_FIELDS: Partial<Record<ContentSection, string>> = { subclasses: 'class', lineages: 'species', features: 'owner' }
 
@@ -267,7 +301,7 @@ export function planContentPack(
       const values: Record<string, unknown> = { ...row.columns, ...row.fixedColumns }
       if (!existing) {
         changes.sections[section].added.push(row.key)
-        for (const [column, target] of Object.entries(row.parents)) values[column] = target && idOf(target)
+        for (const [column, target] of Object.entries({ ...row.parents, ...row.links })) values[column] = target && idOf(target)
         rowWrites.push(db => db.insert(table).values({ ...values, packId, contentKey: row.key } as never))
         return
       }
@@ -281,9 +315,14 @@ export function planContentPack(
         }
       }
       const fields = Object.keys(row.columns).filter(column => canonicalJson(existing[column]) !== canonicalJson(row.columns[column]))
-      if (!fields.length) return
-      changes.sections[section].changed.push({ key: row.key, fields })
-      const changed = Object.fromEntries(fields.map(column => [column, row.columns[column]]))
+      const movedLinks = Object.entries(row.links)
+        .filter(([column, target]) => (existing[column] ?? null) !== (target ? existingIdOf(target) : null))
+      if (!fields.length && !movedLinks.length) return
+      changes.sections[section].changed.push({ key: row.key, fields: [...fields, ...movedLinks.map(([column]) => column)] })
+      const changed = Object.fromEntries([
+        ...fields.map(column => [column, row.columns[column]]),
+        ...movedLinks.map(([column, target]) => [column, target && idOf(target)]),
+      ])
       rowWrites.push(db => db
         .update(table)
         .set({ ...changed, ...(hasUpdatedAt ? { updatedAt: now } : {}) } as never)
@@ -308,6 +347,7 @@ export function planContentPack(
   planEffects('items', desired.itemEffects, state.itemEffects)
   planSpellLinks('classes', desired.spellClasses, state.spellClasses)
   planSpellLinks('subclasses', desired.spellSubclasses, state.spellSubclasses)
+  planSpellLinks('backgrounds', desired.spellBackgrounds, state.spellBackgrounds)
 
   // Species traits and background features are linked by a join table: their owner is compared here.
   function planFeatureParents() {
@@ -396,13 +436,12 @@ export function planContentPack(
     }
   }
 
-  function planSpellLinks(section: 'classes' | 'subclasses', wanted: DesiredLink[], current: PackState['spellClasses']) {
-    const table = section === 'classes' ? schema.spellClasses : schema.spellSubclasses
-    const column = section === 'classes' ? schema.spellClasses.classId : schema.spellSubclasses.subclassId
-    const toTarget = (targetSection: 'spells' | 'classes' | 'subclasses', id: number): Target => {
+  function planSpellLinks(section: keyof typeof SPELL_LINKS, wanted: DesiredLink[], current: PackState['spellClasses']) {
+    const { table, column, field } = SPELL_LINKS[section]
+    const toTarget = (targetSection: 'spells' | keyof typeof SPELL_LINKS, id: number): Target => {
       const key = keyById[targetSection].get(id)
       if (key != null) return { section: targetSection, key }
-      const publicRows: readonly { id: number, name: string }[] = targetSection === 'subclasses' ? [] : publicContent[targetSection]
+      const publicRows: readonly { id: number, name: string }[] = targetSection === 'subclasses' || targetSection === 'backgrounds' ? [] : publicContent[targetSection]
       return { id, publicName: publicRows.find(row => row.id === id)?.name ?? `#${id}` }
     }
     const identify = (target: Target) => 'id' in target ? `id:${target.id}` : `key:${target.key}`
@@ -421,7 +460,7 @@ export function planContentPack(
     for (const link of wanted) {
       if (currentIds.has(toId(link))) continue
       changes.spellLinks.added.push(toLabel(link))
-      const ends = { spellId: idOf(link.spell), [section === 'classes' ? 'classId' : 'subclassId']: idOf(link.target) }
+      const ends = { spellId: idOf(link.spell), [field]: idOf(link.target) }
       const values = section === 'classes' ? { ...ends, ruleset: PACK_RULESET, source: CORE_SOURCE } : ends
       linkWrites.push(db => db.insert(table).values(values as never))
     }

@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import { deriveChosenLineage } from '~~/server/utils/lineageDerivation'
 import { deriveAbilityScoreChoices } from '~~/server/utils/abilityScoreDerivation'
+import { deriveSheetFeatures } from '~~/server/utils/sheetFeatures'
 import { deriveWeaponMasteries } from '~~/server/utils/weaponMasteryDerivation'
 import { deriveBackgroundProficiencies } from '~~/server/utils/backgroundProficiencyDerivation'
 import { deriveClassGrants } from '~~/server/utils/classProficiencyDerivation'
@@ -98,6 +99,7 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
 
   return {
     ...characterSheet,
+    features: await deriveSheetFeatures(db, characterSheet, speciesWithLineage?.speciesFeatures ?? []),
     // `lineageName` ajouté ici (littéral frais → pas de contrôle d'excès sur le type de `species`).
     species: speciesWithLineage ? { ...speciesWithLineage, lineageName } : speciesWithLineage,
     inventory: inventoryWithItems,

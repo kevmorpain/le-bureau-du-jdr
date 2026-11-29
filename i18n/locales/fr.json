@@ -1050,6 +1050,16 @@
     "coming": "Cette vue arrive avec un prochain lot de la refonte.",
     "not_found": "Fiche de personnage introuvable",
     "character": {
+      "background_type_required": "Cet historique demande le type {type}. Voyez avec votre MJ.",
+      "background_type_excluded": "Cet historique n'est pas prévu pour le type {type}. Voyez avec votre MJ.",
+      "background_type_unknown": "Cet historique dépend du type {type}, et celui de votre espèce n'est pas renseigné. Voyez avec votre MJ.",
+      "swap": {
+        "title": "Changer pour",
+        "choose": "Choisir",
+        "choose_option": "Choisir {name}",
+        "offline": "Ce changement demande une connexion.",
+        "error": "Le changement n'a pas pu être enregistré."
+      },
       "abilities": "Caractéristiques et sauvegardes",
       "proficiency_bonus": "Bonus de maîtrise",
       "score": "score {n}",
@@ -1957,7 +1967,8 @@
         "wild_shape": "{n} utilisation | {n} utilisations",
         "lay_on_hands": "{n} point | {n} points",
         "superiority_dice": "{n} dé | {n} dés",
-        "spell_points": "{n} point | {n} points"
+        "spell_points": "{n} point | {n} points",
+        "option_points": "{n} point | {n} points"
       },
       "spell_level_cost": "Le niveau du sort (1 pour un sort mineur)",
       "store": {
@@ -2143,6 +2154,10 @@
       "missing_duration_text": "Durée : le texte est requis pour une durée spéciale.",
       "concentration_instant": "Concentration : un sort instantané ne demande pas de concentration."
     }
+  },
+  "creature_types": {
+    "humanoid": "humanoïde",
+    "fey": "fée"
   },
   "level_up": {
     "multiclass_not_allowed": "Cette classe ne permet pas le multiclassage."

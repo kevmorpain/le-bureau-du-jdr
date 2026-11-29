@@ -76,6 +76,21 @@ export const useClassResources = (
     return group.unlimited || await setSpent(group, group.spent + amount)
   }
 
+  // Several reserves may pay together: when one refuses, those before it are given back.
+  const spendParts = async (groups: readonly ResourceGroup[], parts: readonly number[]): Promise<boolean> => {
+    const paid: { group: ResourceGroup, spent: number }[] = []
+    for (const [index, group] of groups.entries()) {
+      const amount = parts[index] ?? 0
+      if (amount === 0) continue
+      if (!await spend(group, amount)) {
+        for (const { group: refunded, spent } of paid) await setSpent(refunded, spent)
+        return false
+      }
+      paid.push({ group, spent: group.spent })
+    }
+    return true
+  }
+
   const regain = (group: ResourceGroup, amount: number) => setSpent(group, group.spent - amount)
 
   // L'état actif n'est écrit que sur la feature qui le porte ; entrer en rage coûte une utilisation (sauf illimitée).
@@ -123,5 +138,5 @@ export const useClassResources = (
     slot.created = (slot.created ?? 0) + 1
   }
 
-  return { remaining, canSpend, spend, regain, setSpent, setFeatureSpent, setActive, transferToStore, convertSlotToPoints, createSlot }
+  return { remaining, canSpend, spend, spendParts, regain, setSpent, setFeatureSpent, setActive, transferToStore, convertSlotToPoints, createSlot }
 }

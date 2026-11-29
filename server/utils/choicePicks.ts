@@ -92,6 +92,12 @@ export async function deleteBackgroundChoicePicks(db: Db, characterSheetId: numb
         inArray(schema.characterChoices.progressionId, generalRuleProgressions),
       ),
     ))
+  await db
+    .delete(schema.characterFeatures)
+    .where(and(
+      eq(schema.characterFeatures.characterSheetId, characterSheetId),
+      inArray(schema.characterFeatures.featureId, db.select({ id: schema.backgroundFeatures.featureId }).from(schema.backgroundFeatures)),
+    ))
 }
 
 const PROFICIENCY_EFFECT_BY_KIND = {

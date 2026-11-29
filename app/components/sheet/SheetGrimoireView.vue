@@ -184,7 +184,7 @@
               />
               {{ cs.spell.castingTime }}
             </span>
-            <span class="spell-row__cell wide">{{ formatRange(cs.spell.range, cs.spell.isTouch) }}</span>
+            <span class="spell-row__cell wide">{{ formatSpellRange(cs.spell) }}</span>
             <span class="spell-row__cell wide">{{ cs.spell.duration }}</span>
             <span class="spell-row__traits wide">
               <span
@@ -214,6 +214,7 @@
 
     <SheetPlayDrawer
       v-if="selectedSpell && selectedCard && selectedDetail"
+      :character-sheet-id="characterSheet.id"
       :card="selectedCard"
       :detail="selectedDetail"
       :actions="[]"
@@ -272,6 +273,7 @@ import type { CharacterSpellWithSpell } from '~/composables/character/useCharact
 import { hasAvailableSlot } from '~/composables/character/useCharacterSpells'
 import type { SlotsByType } from '~/composables/character/useCharacterSpellcasting'
 import { usePlayCardDetails } from '~/composables/character/usePlayCardDetails'
+import { useGrantedCasting } from '~/composables/character/useGrantedCasting'
 import { usePointCasting } from '~/composables/character/usePointCasting'
 import { usePreparedSpells } from '~/composables/character/usePreparedSpells'
 import { useSpellCasting } from '~/composables/character/useSpellCasting'
@@ -294,7 +296,8 @@ const {
 const spellCasting = useSpellCasting(characterSheet, { ...sheet, spellSlots })
 const pointCasting = usePointCasting(characterSheet, sheet)
 const { freeCasts } = pointCasting
-const { getDetail } = usePlayCardDetails({ ...sheet, spellSlots, spellCasting, pointCasting })
+const grantedCasting = useGrantedCasting(sheet)
+const { getDetail } = usePlayCardDetails({ ...sheet, spellSlots, spellCasting, pointCasting, grantedCasting })
 const { getPreparedLimit, getPreparedCount, preparedLimit, preparedCount } = usePreparedSpells(characterSheet, sheet)
 
 const casterRows = computed(() => spellcasterClasses.value.map((caster) => {
@@ -402,7 +405,8 @@ const selectedCard = computed(() => {
     spellId: cs.spellId,
     isArcanum: spellCasting.isArcanumSpell(cs),
     isRitualOnly: spellCasting.isRitualOnly(cs),
-    hasSlotAvailable: pointCasting.usesPoints(cs) ? pointCasting.canPay(cs) : hasAvailableSlot(spellSlots.value, cs.spell.level),
+    hasSlotAvailable: grantedCasting.canCastByGrant(cs)
+      || (!cs.isGrantOnly && (pointCasting.usesPoints(cs) ? pointCasting.canPay(cs) : hasAvailableSlot(spellSlots.value, cs.spell.level))),
     arcanumUses: arcanumRemaining === null ? null : { max: 1, remaining: arcanumRemaining },
     spell: cs.spell,
   })
@@ -432,7 +436,7 @@ const selectedActions = computed(() => {
     })
   }
   // Derived from the class: there is nothing to remove.
-  if (status !== 'always' && status !== 'free') actions.push({ key: 'remove', label: t('sheet.grimoire.actions.remove'), variant: 'secondary', isDisabled: false })
+  if (status !== 'always' && status !== 'free' && !cs.grants?.length) actions.push({ key: 'remove', label: t('sheet.grimoire.actions.remove'), variant: 'secondary', isDisabled: false })
   return actions
 })
 

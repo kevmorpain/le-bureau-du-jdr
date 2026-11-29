@@ -16,6 +16,9 @@ export const formatRange = (range: number, isTouch?: boolean | null): string => 
   return new Intl.NumberFormat('fr-FR', { style: 'unit', unit: 'meter' }).format(range)
 }
 
+export const formatSpellRange = (spell: { range: number, isTouch?: boolean | null, rangeLabel?: string | null }): string =>
+  spell.rangeLabel ?? formatRange(spell.range, spell.isTouch)
+
 // Facteur de puissance : les quarts et demis s'écrivent en fraction, comme dans les blocs de statistiques.
 export const formatChallenge = (challenge: number): string => {
   if (challenge === 0.125) return '1/8'

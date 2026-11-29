@@ -20,4 +20,5 @@ export const FEATURE_TAG_CONTRACT: FeatureTagContract[] = [
   { tag: 'fighting_style', featureType: null, seeded: false },
   { tag: 'pact_boon', featureType: null, seeded: false },
   { tag: 'class_option', featureType: null, seeded: false },
+  { tag: 'origin_option', featureType: null, seeded: false },
 ]

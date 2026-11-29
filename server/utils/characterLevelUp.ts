@@ -15,6 +15,8 @@ import { levelUpReplacements } from '~~/server/utils/duplicateProficiencies'
 import { hitDieSidesOf } from '~~/shared/rules/hitDice'
 import { hitPointGain } from '~~/shared/rules/hitPoints'
 import { loadSheetRelations, sheetHitPointsOf } from '~~/server/utils/characterSheetLoader'
+import { getFeatError } from '~~/server/utils/feats'
+import { getFeatChoices } from '~~/server/utils/featChoices'
 import { getMulticlassError } from '~~/server/utils/multiclass'
 import { combinedSpellSlots } from '~~/shared/rules/spellSlots'
 import { multiclassSkillGrant } from '~~/shared/rules/multiclass'
@@ -159,7 +161,7 @@ type LevelUpClass = Parameters<typeof learnedSpellsError>[1]['cls']
 
 const ARCANUM_SPELL_LEVEL: Record<number, number> = { 11: 6, 13: 7, 15: 8, 17: 9 }
 
-async function validateLevelUpSpells(db: Db, characterSheetId: number, d: LevelUpInput, cls: LevelUpClass, newLevel: number, subclassId: number | null, gained: ResolvedChoice[], pactBoon: PactBoon | null): Promise<void> {
+async function validateLevelUpSpells(db: Db, characterSheetId: number, d: LevelUpInput, cls: LevelUpClass, newLevel: number, subclassId: number | null, backgroundId: number | null, gained: ResolvedChoice[], pactBoon: PactBoon | null): Promise<void> {
   const known = await db
     .select({ spellId: schema.characterSpells.spellId })
     .from(schema.characterSpells)
@@ -179,6 +181,7 @@ async function validateLevelUpSpells(db: Db, characterSheetId: number, d: LevelU
     alreadyKnownIds,
     replacing: d.replacedSpellId != null,
     subclassId,
+    backgroundId,
   })
   if (error) throw new CharacterValidationError(error)
 
@@ -285,7 +288,7 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   if (accessError) throw new CharacterValidationError(accessError)
 
   const [charSheet] = await db
-    .select({ hpBase: schema.characterSheets.hpBase, currentHitDie: schema.characterSheets.currentHitDie, ruleset: schema.characterSheets.ruleset })
+    .select({ hpBase: schema.characterSheets.hpBase, currentHitDie: schema.characterSheets.currentHitDie, ruleset: schema.characterSheets.ruleset, speciesId: schema.characterSheets.speciesId, backgroundId: schema.characterSheets.backgroundId })
     .from(schema.characterSheets)
     .where(eq(schema.characterSheets.id, characterSheetId))
     .limit(1)
@@ -313,7 +316,7 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   const mainClassId = currentClasses.find(c => c.isMain)?.classId ?? currentClasses[0]?.classId ?? cls.id
   const subclassIdsBefore = existingClass?.subclassId != null ? [existingClass.subclassId] : []
   const subclassAfter = subclassId ?? existingClass?.subclassId
-  const gained = choicesGainedAtLevelUp(await buildCatalog(db, { classIds: [cls.id], packIds }), {
+  const gainedByClass = choicesGainedAtLevelUp(await buildCatalog(db, { classIds: [cls.id], packIds }), {
     classId: cls.id,
     fromLevel: newLevel - 1,
     toLevel: newLevel,
@@ -321,13 +324,30 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     subclassIdsBefore,
     subclassIdsAfter: subclassAfter != null ? [subclassAfter] : [],
   })
+  const totalLevel = currentClasses.reduce((sum, { level }) => sum + level, 0) + 1
+  const heldIds = [...await ownedFeatureIds(db, characterSheetId)]
+  if (d.asiChoice === 'feat' && d.featureId != null) {
+    const featError = await getFeatError(db, [{ featureId: d.featureId, level: totalLevel }], {
+      speciesId: charSheet.speciesId, backgroundId: charSheet.backgroundId, level: totalLevel, heldIds,
+    })
+    if (featError) throw new CharacterValidationError(featError)
+  }
+  const gained = [...gainedByClass, ...await getFeatChoices(db, {
+    newFeatId: d.asiChoice === 'feat' ? d.featureId ?? null : null,
+    heldIds,
+    // A feat lets its options change at the levels that give an improvement.
+    isImprovementLevel: gainedByClass.some(choice => choice.kind === 'asi_or_feat'),
+    classLevels: { ...Object.fromEntries(currentClasses.map(owner => [owner.classId, owner.level])), [cls.id]: newLevel },
+    subclassIds: [...currentClasses.filter(owner => owner.classId !== cls.id).flatMap(owner => owner.subclassId ?? []), ...(subclassAfter != null ? [subclassAfter] : [])],
+    packIds,
+  })]
   const replacements = existingClass == null && currentClasses.length > 0
     ? (await levelUpReplacements(db, characterSheetId, cls.id)).choices
     : []
   await validateLevelUpChoicePicks(db, characterSheetId, gained, replacements, d.choicePicks ?? [])
   await validateLevelUpFeaturePicks(db, characterSheetId, gained, d.featurePicks ?? [], d.featureReplacements ?? [])
   const pactBoon = await pickedPactBoon(db, d.featurePicks ?? [], gained)
-  await validateLevelUpSpells(db, characterSheetId, d, cls, newLevel, subclassAfter ?? null, gained, pactBoon)
+  await validateLevelUpSpells(db, characterSheetId, d, cls, newLevel, subclassAfter ?? null, charSheet.backgroundId, gained, pactBoon)
   validateLevelUpAsi(d, newLevel, gained)
 
   // 4. Lectures dépendantes (features débloquées, familier, slots)

@@ -73,7 +73,7 @@
                 :label="$t('sheet.grimoire.flags.concentration')"
               />
             </span>
-            <span class="result__sub">{{ levelLabel(spell.level) }} · {{ schoolOf(spell) }} · {{ formatRange(spell.range, spell.isTouch) }}</span>
+            <span class="result__sub">{{ levelLabel(spell.level) }} · {{ schoolOf(spell) }} · {{ formatSpellRange(spell) }}</span>
           </button>
           <span
             v-if="isOwned(spell.id)"
@@ -114,7 +114,7 @@
             <dt class="ds-label">
               {{ $t('sheet.play.tiles.range') }}
             </dt>
-            <dd>{{ formatRange(focusedSpell.range, focusedSpell.isTouch) }}</dd>
+            <dd>{{ formatSpellRange(focusedSpell) }}</dd>
           </div>
           <div>
             <dt class="ds-label">

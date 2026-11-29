@@ -5,7 +5,7 @@ import { ScriptError, resolvePrivatePath } from './privateFiles.mjs'
 
 const MANIFEST = 'pack.json'
 const FILE_NAME = /^[a-z0-9][a-z0-9._-]*\.json$/
-const SECTIONS = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'features', 'spells', 'items']
+const SECTIONS = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'rollTables', 'features', 'spells', 'items']
 
 const USAGE = `Usage : SEED_SECRET=… npm run content:pack -- <dossier> <url de base> [options]
   Sans option, contrôle le paquet et affiche ce qui changerait, sans rien écrire.

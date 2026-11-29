@@ -4,6 +4,7 @@ import type { CreatureSize } from '../../schema/character_species'
 import type { Effect } from '../../schema/effects'
 import type { Db } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
+import { getCreatureTypes } from '../data/creatureTypes'
 import { ensureFeatureChoice, type FeatureChoice } from './featureChoice'
 
 // Moteur générique du modèle « espèce = base + lignées » (D17) : ajouter une espèce = 1 fichier de
@@ -58,7 +59,7 @@ export async function seedLineages(db: Db, data: LineageSpeciesData): Promise<Li
     .where(and(eq(schema.characterSpecies.name, name), eq(schema.characterSpecies.ruleset, ruleset), isNull(schema.characterSpecies.packId)))
     .limit(1)
     .get()
-  const base = existingBase ?? await db.insert(schema.characterSpecies).values({ name, ruleset, size, speed }).returning().get()
+  const base = existingBase ?? await db.insert(schema.characterSpecies).values({ name, ruleset, size, speed, creatureTypes: getCreatureTypes({ name, ruleset }) }).returning().get()
   if (!existingBase) speciesInserted++
 
   for (const trait of baseTraits) {

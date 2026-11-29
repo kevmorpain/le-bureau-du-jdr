@@ -129,6 +129,7 @@
     <SheetPlayDrawer
       v-if="selectedCard && selectedDetail"
       v-model:selected-slot-key="selectedSlotKey"
+      :character-sheet-id="characterSheet.id"
       :card="selectedCard"
       :detail="selectedDetail"
       :actions="selectedActions"
@@ -187,6 +188,8 @@ import { useCombatTracker } from '~/composables/character/useCombatTracker'
 import type { CharacterSpellWithSpell } from '~/composables/character/useCharacterSpells'
 import { usePlayCardDetails, type PlayActionKey } from '~/composables/character/usePlayCardDetails'
 import { usePlayCards } from '~/composables/character/usePlayCards'
+import { splitPayment } from '~~/shared/rules/classResources'
+import { useGrantedCasting } from '~/composables/character/useGrantedCasting'
 import { usePointCasting } from '~/composables/character/usePointCasting'
 import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
 import { useSheetWindows } from '~/composables/character/useSheetWindows'
@@ -222,14 +225,15 @@ const {
 } = sheet
 const spellCasting = useSpellCasting(characterSheetRef, { ...sheet, spellSlots })
 const pointCasting = usePointCasting(characterSheetRef, sheet)
+const grantedCasting = useGrantedCasting(sheet)
 const { pool: spellPointPool, reduction, isReduced, keepsDice, canReduce, resetReduction } = pointCasting
 const { getFacts: getFeatureFacts } = useFeatureFacts(characterSheetRef)
-const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting, pointCasting })
-const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites } = usePlayCardDetails({ ...sheet, getFeatureFacts, spellSlots, spellCasting, pointCasting })
+const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting, pointCasting, grantedCasting })
+const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites } = usePlayCardDetails({ ...sheet, getFeatureFacts, spellSlots, spellCasting, pointCasting, grantedCasting })
 const { roll } = useDiceRoller()
 const { rollAttack, rollDamage, rollOffhandDamage, rollExtraDice } = useWeaponAttacks({ ...sheet, roll })
 const { slots, rollSlotDamage } = useSlotDamage({ spellSlots, roll })
-const { canSpend, spend, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
+const { remaining, spend, spendParts, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
 const { isActive: isInCombat, spendAction, recordAttack } = useCombatTracker(characterSheet.id)
 const { openReserve } = useSheetWindows(characterSheetRef)
 
@@ -337,10 +341,9 @@ const handleSetRemaining = async (remaining: number) => {
 // Uses and payment leave together: nothing is spent when the reserve cannot pay.
 const handleUse = async (card: PlayCard, upgradeAmount = 0) => {
   if (card.payment) {
-    const group = resourceGroups.value.find(({ key }) => key === card.payment!.resource)
-    const amount = card.payment.amount + upgradeAmount
-    if (!group || !canSpend(group, amount)) return
-    await spend(group, amount)
+    const groups = card.payment.resources.flatMap(resource => resourceGroups.value.find(({ key }) => key === resource) ?? [])
+    const parts = splitPayment(card.payment.amount + upgradeAmount, groups.map(remaining))
+    if (!parts || !await spendParts(groups, parts)) return
   }
   if (card.uses) await handleSetRemaining(card.uses.remaining - 1)
   spendAction(card.cost)
@@ -349,7 +352,7 @@ const handleUse = async (card: PlayCard, upgradeAmount = 0) => {
 const handleCast = async (key: PlayActionKey, characterSpell: CharacterSpellWithSpell, cost: ActionCost) => {
   if (key === 'cast-slot') {
     if (!selectedSlot.value) return
-    const { payment, level, reducesDice } = selectedSlot.value
+    const { payment, level, reducesDice, grant } = selectedSlot.value
     if (payment.kind === 'slot') {
       spellCasting.castWithSlot(characterSpell, level, payment.slotType, null)
     } else {
@@ -357,7 +360,7 @@ const handleCast = async (key: PlayActionKey, characterSpell: CharacterSpellWith
         ? await setFeatureSpent(payment.featureId, payment.max - payment.remaining + 1)
         : !!spellPointPool.value && await spend(spellPointPool.value, payment.cost)
       if (!isPaid) return
-      spellCasting.resolveCast(characterSpell, level, { reducesDice })
+      spellCasting.resolveCast(characterSpell, level, { reducesDice, grant })
       resetReduction()
     }
   } else if (key === 'cast-arcanum') {

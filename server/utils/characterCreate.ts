@@ -11,6 +11,8 @@ import { featurePicksError } from '~~/shared/rules/featurePicks'
 import { resolveExpertiseProgressionId, expertiseWriteStmts } from '~~/server/utils/expertise'
 import { choicePickSchema, choicePicksError, choicePickWriteStmts, type ChoicePick } from '~~/server/utils/choicePicks'
 import { creationDuplicates } from '~~/server/utils/duplicateProficiencies'
+import { getFeatError, type TakenFeat } from '~~/server/utils/feats'
+import { loadBackgroundFeatureIds } from '~~/server/utils/sheetFeatures'
 import { learnedSpellsError } from '~~/server/utils/spellLearning'
 import { loadSpellcasting, spellcastingClassColumns } from '~~/server/utils/classSpellcasting'
 import { abilityEnum } from '~~/shared/rules/abilities'
@@ -237,6 +239,11 @@ async function validateInventory(db: Db, inventory: CreateCharacterInput['invent
   if (unknown != null) throw new CharacterValidationError(`Objet introuvable (id=${unknown}).`)
 }
 
+const getTakenFeats = (d: CreateCharacterInput): TakenFeat[] => [
+  ...d.asiFeats.map(({ featureId, classLevel }) => ({ featureId, level: classLevel })),
+  ...(d.bonusFeatureId == null ? [] : [{ featureId: d.bonusFeatureId, level: null }]),
+]
+
 interface ValidatedPicks {
   picks: ChoicePick[]
   choices: ResolvedChoice[]
@@ -279,6 +286,8 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
     const check = isValidAbilityDistribution(asc.payload as Partial<Record<AbilityKey, number>>, { from: source.from, distributions: source.distributions })
     if (!check.ok) throw new CharacterValidationError(check.reason ?? `Répartition de caractéristiques invalide (progression id=${asc.progressionId}).`)
   }
+  const scoreProgressionIds = (d.abilityScoreChoices ?? []).map(choice => choice.progressionId)
+  if (new Set(scoreProgressionIds).size !== scoreProgressionIds.length) throw new CharacterValidationError('Le même choix de caractéristiques est fait deux fois.')
 
   // Le nombre et la maîtrise réelle des armes restent front-autoritaires.
   for (const wm of d.weaponMasteryChoices ?? []) {
@@ -295,16 +304,18 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
   const classSkills = d.classSkills ?? []
   const choicePicks = d.choicePicks ?? []
   const featurePicks = d.featurePicks ?? []
-  const needsCatalog = (d.arcaneMysteria?.length ?? 0) > 0 || expertiseSkills.length > 0 || classSkills.length > 0 || choicePicks.length > 0 || featurePicks.length > 0
+  const needsCatalog = (d.arcaneMysteria?.length ?? 0) > 0 || expertiseSkills.length > 0 || classSkills.length > 0 || choicePicks.length > 0 || featurePicks.length > 0 || scoreProgressionIds.length > 0
   if (!needsCatalog) return { picks: [], choices: [] }
 
   const speciesId = d.speciesId ?? undefined
   const lineageId = d.selectedLineageId ?? undefined
+  const featIds = [...getTakenFeats(d).map(feat => feat.featureId), ...await loadBackgroundFeatureIds(db, backgroundId)]
   const catalog = await buildCatalog(db, {
     classIds: [classId],
     speciesIds: speciesId != null ? [speciesId] : [],
     lineageIds: lineageId != null ? [lineageId] : [],
     backgroundIds: backgroundId != null ? [backgroundId] : [],
+    featIds,
     packIds,
   })
   const { choices } = resolveChoices({
@@ -313,9 +324,15 @@ async function validateChoices(db: Db, d: CreateCharacterInput, classId: number,
     speciesId,
     lineageId,
     backgroundId: backgroundId ?? undefined,
+    featIds,
+    featureIds: [...featIds, ...featurePicks.map(pick => pick.featureId)],
     duplicates: await creationDuplicates(db, { classId, speciesId: speciesId ?? null, lineageId: lineageId ?? null, backgroundId }),
     ignorePrerequisites: true,
   }, catalog)
+
+  // Another species could otherwise give its bonuses too.
+  const foreignId = scoreProgressionIds.find(id => !choices.some(choice => choice.progressionId === id))
+  if (foreignId != null) throw new CharacterValidationError(`Le choix de caractéristiques (id=${foreignId}) n'est pas proposé à ce personnage.`)
 
   // Matcher par maxLevel évite d'accepter un arcanum niv. 9 pour un occultiste 13.
   for (const arc of d.arcaneMysteria ?? []) {
@@ -413,12 +430,14 @@ async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, 
   await validateRulesetCoherence(db, d, ruleset)
   await validateInventory(db, d.inventory)
   const validated = await validateChoices(db, d, cls.id, subclassId, backgroundId, packIds)
+  const featError = await getFeatError(db, getTakenFeats(d), { speciesId, backgroundId, level: d.level, heldIds: [] })
+  if (featError) throw new CharacterValidationError(featError)
   const hitDieSides = hitDieSidesOf(cls.hitDice)
   if (hitDieSides) {
     const { min, max } = baseHitPointsBounds(Number(hitDieSides), d.level)
     if (d.hpBase < min || d.hpBase > max) throw new CharacterValidationError(`Les PV de base (${d.hpBase}) sortent de ce que permettent les dés de la classe au niveau ${d.level} (${min} à ${max}).`)
   }
-  const spellsError = await learnedSpellsError(db, { cls, fromLevel: 0, toLevel: d.level, spellIds: d.spellIds, alreadyKnownIds: [], atCreation: true, subclassId })
+  const spellsError = await learnedSpellsError(db, { cls, fromLevel: 0, toLevel: d.level, spellIds: d.spellIds, alreadyKnownIds: [], atCreation: true, subclassId, backgroundId })
   if (spellsError) throw new CharacterValidationError(spellsError)
   const notChosen = (d.preparedSpellIds ?? []).find(id => !d.spellIds.includes(id))
   if (notChosen != null) throw new CharacterValidationError(`Le sort préparé (id=${notChosen}) ne fait pas partie des sorts choisis.`)
@@ -454,37 +473,6 @@ async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, 
   if (pactBoon === 'chain') {
     const [familiarId] = await loadGrantedSpellIds(db, [{ spellName: 'Appel de familier', packId: null }], ruleset)
     familiarSpellId = familiarId ?? null
-  }
-
-  // Sorts innés d'espèce (+ lignée) matérialisés en `character_spells`, sinon ils restent en prose.
-  // Nom → id filtré par `ruleset` : deux éditions peuvent partager un nom.
-  let speciesGrantSpellIds: number[] = []
-  if (speciesId != null) {
-    const baseFeatureRows = await db
-      .select({ featureId: schema.speciesFeatures.featureId })
-      .from(schema.speciesFeatures)
-      .where(eq(schema.speciesFeatures.speciesId, speciesId))
-    const lineageFeatureRows = d.selectedLineageId != null
-      ? await db
-          .select({ id: schema.features.id })
-          .from(schema.features)
-          .where(eq(schema.features.lineageId, d.selectedLineageId))
-      : []
-    const featureIds = [...baseFeatureRows.map(r => r.featureId), ...lineageFeatureRows.map(r => r.id)]
-    if (featureIds.length) {
-      const grants = await db
-        .select({ packId: schema.features.packId, value: schema.effects.value })
-        .from(schema.featureEffects)
-        .innerJoin(schema.features, eq(schema.features.id, schema.featureEffects.featureId))
-        .innerJoin(schema.effects, eq(schema.featureEffects.effectId, schema.effects.id))
-        .where(and(inArray(schema.featureEffects.featureId, featureIds), eq(schema.effects.type, 'spell_grant')))
-      speciesGrantSpellIds = await loadGrantedSpellIds(db, grants.flatMap((grant) => {
-        const value = grant.value as { spellName?: string, unlockLevel?: number } | null
-        return typeof value?.spellName === 'string' && (value.unlockLevel ?? 0) <= d.level
-          ? [{ spellName: value.spellName, packId: grant.packId }]
-          : []
-      }), ruleset)
-    }
   }
 
   let lineageProgressionId: number | null = null
@@ -655,37 +643,6 @@ async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .map(rows => db.insert(schema.characterFeatures).values(rows as any).onConflictDoNothing()))
 
-  // Faveur des fées (dons marqués `other:{kind:'fey_touched_spells'}`) : octroie Foulée brumeuse
-  // (fixe) + le sort de niveau 1 choisi (choices.spellId) comme sorts connus (source 'feat').
-  const feyFeatEntries = [
-    ...(d.asiFeats ?? []).map(f => ({ featureId: f.featureId, spellId: f.choices?.spellId })),
-    ...(d.bonusFeatureId ? [{ featureId: d.bonusFeatureId, spellId: d.bonusFeatChoices?.spellId }] : []),
-  ]
-  if (feyFeatEntries.length) {
-    const markers = await db
-      .select({ featureId: schema.featureEffects.featureId, value: schema.effects.value })
-      .from(schema.featureEffects)
-      .innerJoin(schema.effects, eq(schema.featureEffects.effectId, schema.effects.id))
-      .where(and(
-        inArray(schema.featureEffects.featureId, feyFeatEntries.map(f => f.featureId)),
-        eq(schema.effects.type, 'other'),
-      ))
-    const feyFeatIds = new Set(
-      markers.filter(m => (m.value as { kind?: string } | null)?.kind === 'fey_touched_spells').map(m => m.featureId),
-    )
-    if (feyFeatIds.size) {
-      const featSpellIds = new Set(await loadGrantedSpellIds(db, [{ spellName: 'Foulée brumeuse', packId: null }], ruleset))
-      for (const entry of feyFeatEntries) {
-        if (feyFeatIds.has(entry.featureId) && entry.spellId != null) featSpellIds.add(entry.spellId)
-      }
-      if (featSpellIds.size) {
-        stmts.push(db.insert(schema.characterSpells)
-          .values([...featSpellIds].map(spellId => ({ characterSheetId: sheetId, spellId, isKnown: true, isPrepared: false, source: 'feat' as const })))
-          .onConflictDoNothing())
-      }
-    }
-  }
-
   const abilityScoreRows = Object.entries(d.abilityScores).map(([key, value]) => ({ characterSheetId: sheetId, abilityId: key, value }))
   stmts.push(...chunkRows(schema.characterAbilityScores, abilityScoreRows)
     .map(rows => db.insert(schema.characterAbilityScores).values(rows)))
@@ -745,13 +702,13 @@ async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, 
       .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()))
   }
 
-  // Sort mineur choisi par un trait d'espèce ou de lignée (Haut-elfe) : rangé avec les sorts innés.
+  // Sort mineur choisi par un trait d'espèce ou de lignée (Haut-elfe). Les sorts que donnent les traits et les dons sont
+  // dérivés à la lecture.
   const speciesChoiceSpellIds = validated.picks
     .filter(p => p.spellId != null && validated.choices.some(c =>
       c.progressionId === p.progressionId && (c.ownerSpeciesId != null || c.ownerLineageId != null)))
     .map(p => p.spellId!)
-  const speciesSpellIds = [...new Set([...speciesGrantSpellIds, ...speciesChoiceSpellIds])]
-  const speciesSpellRows = speciesSpellIds.map(spellId => ({ characterSheetId: sheetId, spellId, isKnown: true, isPrepared: false, source: 'species' as const }))
+  const speciesSpellRows = [...new Set(speciesChoiceSpellIds)].map(spellId => ({ characterSheetId: sheetId, spellId, isKnown: true, isPrepared: false, source: 'species' as const }))
   stmts.push(...chunkRows(schema.characterSpells, speciesSpellRows)
     .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()))
 

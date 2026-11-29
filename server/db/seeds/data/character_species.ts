@@ -1062,7 +1062,7 @@ const tiefling: SpeciesSeed = {
           value: {
             level: 0,
             spellcastingAbility: 'cha',
-            spellName: 'thaumaturgy',
+            spellName: 'Thaumaturgie',
             countPerLongRest: Infinity,
           },
         },
@@ -1071,7 +1071,7 @@ const tiefling: SpeciesSeed = {
           value: {
             level: 2,
             spellcastingAbility: 'cha',
-            spellName: 'hellish_rebuke',
+            spellName: 'Représailles infernales',
             countPerLongRest: 1,
             unlockLevel: 3,
           },
@@ -1081,7 +1081,7 @@ const tiefling: SpeciesSeed = {
           value: {
             level: 2,
             spellcastingAbility: 'cha',
-            spellName: 'darkness',
+            spellName: 'Ténèbres',
             countPerLongRest: 1,
             unlockLevel: 5,
           },
@@ -1168,7 +1168,7 @@ const drow: SpeciesSeed = {
           value: {
             level: 0,
             spellcastingAbility: 'cha',
-            spellName: 'dancing_lights',
+            spellName: 'Lumières dansantes',
             countPerLongRest: Infinity,
           },
         },
@@ -1177,7 +1177,7 @@ const drow: SpeciesSeed = {
           value: {
             level: 1,
             spellcastingAbility: 'cha',
-            spellName: 'faerie_fire',
+            spellName: 'Lueurs féeriques',
             countPerLongRest: 1,
             unlockLevel: 3,
           },
@@ -1187,7 +1187,7 @@ const drow: SpeciesSeed = {
           value: {
             level: 2,
             spellcastingAbility: 'cha',
-            spellName: 'darkness',
+            spellName: 'Ténèbres',
             countPerLongRest: 1,
             unlockLevel: 5,
           },

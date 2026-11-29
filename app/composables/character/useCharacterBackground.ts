@@ -1,7 +1,9 @@
+import type { BackgroundPrerequisite } from '~~/shared/rules/creatureTypes'
 import { sheetTextField } from './sheetField'
 import { useSheetResource } from './useSheetResource'
 
 export type Background = {
+  prerequisite?: BackgroundPrerequisite | null
   id: number
   name: string
   description: string

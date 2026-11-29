@@ -61,6 +61,7 @@ const USAGE_CONDITIONS: Record<RemovableKind, (id: SQL) => SQL> = {
   species: id => sql`(cs.species_id = ${id})`,
   lineages: id => sql`(${choiceCondition('selected_lineage_id', id)})`,
   backgrounds: id => sql`(cs.background_id = ${id})`,
+  rollTables: id => sql`EXISTS (SELECT 1 FROM features tf WHERE tf.roll_table_id = ${id} AND ${featureCondition(sql`tf.id`)})`,
   features: featureCondition,
   spells: id => sql`(
     cs.concentrating_spell_id = ${id}

@@ -1,5 +1,6 @@
 import type { WeaponProperties } from '~~/server/db/schema/items'
 import type { ActionCost } from '~~/shared/rules/actionCost'
+import type { SpellGrant } from '~~/shared/rules/spellGrants'
 import { reduceDice } from '~~/shared/rules/spellPoints'
 import { resolveAttackCount, resolveDamageDie, resolveHealDie, type CastLevels } from '~~/shared/rules/spellScaling'
 import { weaponCategoryLabels, weaponPropertyLabels } from '~~/shared/utils/item'
@@ -10,14 +11,16 @@ import type { CharacterSpellWithSpell, SlotType } from './useCharacterSpells'
 import type { SlotsByType } from './useCharacterSpellcasting'
 import type { PlayCardSource } from './usePlayCards'
 import type { useFeatureFacts } from './useFeatureFacts'
+import type { useGrantedCasting } from './useGrantedCasting'
 import type { PointPayment, usePointCasting } from './usePointCasting'
 import type { useSpellCasting } from './useSpellCasting'
 
 type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
-type PlayCardDetailsDeps = Pick<CharacterSheetApi, 'statsForSpell' | 'characterLevel' | 'classTraits'> & {
+type PlayCardDetailsDeps = Pick<CharacterSheetApi, 'statsForSpell' | 'statsForGrant' | 'characterLevel' | 'classTraits'> & {
   getFeatureFacts?: ReturnType<typeof useFeatureFacts>['getFacts']
   spellSlots: Ref<SlotsByType>
   pointCasting: Pick<ReturnType<typeof usePointCasting>, 'usesPoints' | 'getOptions'>
+  grantedCasting: Pick<ReturnType<typeof useGrantedCasting>, 'getGrantOptions'>
   spellCasting: Pick<ReturnType<typeof useSpellCasting>,
     | 'isAttackSpell' | 'isArcanumSpell' | 'isRitualOnly' | 'canRitual' | 'getCastLevel' | 'isEldritchBlast' | 'eldritchBlastMods' | 'getDamageModifier'>
 }
@@ -45,6 +48,8 @@ export interface PlaySlotOption {
   payment: { kind: 'slot', slotType: SlotType } | PointPayment
   level: number
   reducesDice: boolean
+  // Set when the uses of a feature cast the spell: it has its own ability.
+  grant?: SpellGrant
   label: string
   detail: string | null
   damageType: string | undefined
@@ -88,7 +93,7 @@ export interface PlayDetail {
 
 const isMeleeAttack = (weapon: WeaponStats): boolean => !weapon.isRanged && !weapon.throwing
 
-export const usePlayCardDetails = ({ statsForSpell, characterLevel, classTraits, getFeatureFacts, spellSlots, pointCasting, spellCasting }: PlayCardDetailsDeps) => {
+export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLevel, classTraits, getFeatureFacts, spellSlots, pointCasting, grantedCasting, spellCasting }: PlayCardDetailsDeps) => {
   const { t } = useI18n()
   const { previewAt } = useSpellEffectPreview()
 
@@ -98,7 +103,7 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, classTraits,
   const getSpellRange = (characterSpell: CharacterSpellWithSpell): string => {
     const { spell } = characterSpell
     if (spellCasting.isEldritchBlast(characterSpell) && spellCasting.eldritchBlastMods.value.rangeExtended) return t('sheet.play.eldritch_blast.range')
-    return spell.areaOfEffect ? areaLabel(spell.areaOfEffect) : formatRange(spell.range, spell.isTouch)
+    return spell.areaOfEffect ? areaLabel(spell.areaOfEffect) : formatSpellRange(spell)
   }
 
   const getEldritchBlastNotes = (characterSpell: CharacterSpellWithSpell): string[] =>
@@ -209,11 +214,26 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, classTraits,
   const getSlotOptions = (characterSpell: CharacterSpellWithSpell): PlaySlotOption[] => {
     const { spell } = characterSpell
     if (spell.level === 0 || spellCasting.isArcanumSpell(characterSpell) || spellCasting.isRitualOnly(characterSpell)) return []
-    const stats = statsForSpell(characterSpell)
-    const detail = stats ? t('sheet.play.slot_dc', { dc: stats.dc, ability: t(`sheet.rail.abilities.${stats.ability}`) }) : null
+    const getDc = (stats: ReturnType<typeof statsForSpell>) =>
+      (stats ? t('sheet.play.slot_dc', { dc: stats.dc, ability: t(`sheet.rail.abilities.${stats.ability}`) }) : null)
+    const detail = getDc(statsForSpell(characterSpell))
     const damageType = spell.damages?.[0]?.damage_type ?? (spell.heal ? 'heal' : undefined)
+    const granted = grantedCasting.getGrantOptions(characterSpell).map(({ grant, level, remaining, max }): PlaySlotOption => ({
+      key: `grant-${grant.featureId}`,
+      payment: { kind: 'free', featureId: grant.featureId, name: grant.name, remaining, max },
+      level,
+      reducesDice: false,
+      grant,
+      label: t('sheet.play.slot.free', { name: grant.name, level }),
+      detail: grant.abilities.length ? getDc(statsForGrant(grant)) : detail,
+      damageType,
+      uses: { max, current: remaining },
+      isAvailable: remaining > 0,
+      effect: previewAt(spell, level),
+    }))
+    if (characterSpell.isGrantOnly) return granted
     if (pointCasting.usesPoints(characterSpell)) {
-      return pointCasting.getOptions(characterSpell).map(({ key, level, payment, isAvailable, reducesDice }) => {
+      const paid = pointCasting.getOptions(characterSpell).map(({ key, level, payment, isAvailable, reducesDice }) => {
         const effect = previewAt(spell, level)
         return {
           key,
@@ -230,8 +250,9 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, classTraits,
           effect: reducesDice ? reduceDice(effect) : effect,
         }
       })
+      return [...paid, ...granted]
     }
-    return (['pact_magic', 'spellcasting'] as const).flatMap(slotType =>
+    return [...granted, ...(['pact_magic', 'spellcasting'] as const).flatMap(slotType =>
       Object.entries(spellSlots.value[slotType])
         .map(([level, slot]) => ({ level: Number(level), slot }))
         .filter(({ level, slot }) => level >= spell.level && slot.max > 0)
@@ -246,7 +267,7 @@ export const usePlayCardDetails = ({ statsForSpell, characterLevel, classTraits,
           uses: { max: slot.max, current: slot.current },
           isAvailable: slot.current > 0,
           effect: previewAt(spell, level),
-        })))
+        })))]
   }
 
   const getCardUsesLabel = (card: PlayCard): string | null => {

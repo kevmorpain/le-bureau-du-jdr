@@ -1,6 +1,7 @@
 import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { relations, sql } from 'drizzle-orm'
 import type { Ruleset } from '~~/shared/rules/ruleset'
+import type { CreatureType } from '~~/shared/rules/creatureTypes'
 import type { Source } from '~~/shared/rules/source'
 import contentPacks from './content_packs'
 import speciesFeatures from './species_features'
@@ -23,6 +24,8 @@ const characterSpecies = sqliteTable('character_species', {
   contentKey: text('content_key'),
   size: text('size').$type<CreatureSize>().notNull(),
   speed: integer('speed').notNull(),
+  // NULL: not known.
+  creatureTypes: text('creature_types', { mode: 'json' }).$type<CreatureType[]>(),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),
 }, table => [uniqueIndex('character_species_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`)])

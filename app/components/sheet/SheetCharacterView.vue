@@ -279,6 +279,13 @@
                 <dd>{{ backgroundSkills || $t('sheet.character.none') }}</dd>
               </div>
             </dl>
+            <p
+              v-if="backgroundWarning"
+              class="row__hint"
+              role="note"
+            >
+              {{ backgroundWarning }}
+            </p>
             <LightMarkdown
               class="accordion__body"
               :source="backgroundText"
@@ -327,6 +334,16 @@
                 class="accordion__body"
                 :source="feature.description ?? ''"
               />
+              <SheetRollTable
+                v-if="feature.rollTableId"
+                :roll-table-id="feature.rollTableId"
+                :character-sheet-id="characterSheet.id"
+              />
+              <SheetOptionSwap
+                v-if="feature.tag === 'class_option'"
+                :character-sheet-id="characterSheet.id"
+                :feature-id="feature.id"
+              />
             </template>
           </div>
         </div>
@@ -341,6 +358,7 @@ import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
 import { usePassiveFeatures } from '~/composables/character/usePlayCards'
 import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
+import { meetsBackgroundPrerequisite } from '~~/shared/rules/creatureTypes'
 import { hitDiceTotals, remainingHitDice, setRemainingHitDice } from '~~/shared/rules/hitDice'
 import { languageLabel } from '~~/shared/rules/languages'
 import { armorProficiencyLabels, weaponProficiencyLabels } from '~~/shared/utils/item'
@@ -420,6 +438,14 @@ const backgroundText = computed(() => {
   if (!background) return ''
   const feature = background.featureName ? `**${background.featureName}**\n\n${background.featureDescription}` : ''
   return [background.description, feature].filter(Boolean).join('\n\n')
+})
+// A warning only: the game master has the last word.
+const backgroundWarning = computed(() => {
+  const prerequisite = selectedBackground.value?.prerequisite
+  if (!prerequisite || meetsBackgroundPrerequisite(prerequisite, species.value?.creatureTypes) === true) return null
+  const type = t(`creature_types.${prerequisite.creatureType}`)
+  if (!species.value?.creatureTypes) return t('sheet.character.background_type_unknown', { type })
+  return t(prerequisite.isExcluded ? 'sheet.character.background_type_excluded' : 'sheet.character.background_type_required', { type })
 })
 const passiveGroups = usePassiveFeatures(sheet)
 const { roll, rollsEnabled } = useDiceRoller()

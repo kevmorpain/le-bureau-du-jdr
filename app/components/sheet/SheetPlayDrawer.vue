@@ -117,6 +117,7 @@
           v-if="detail.rollTableId"
           :key="detail.rollTableId"
           :roll-table-id="detail.rollTableId"
+          :character-sheet-id="characterSheetId"
         />
 
         <div
@@ -199,7 +200,8 @@ import type { PlayAction, PlayActionKey, PlayDetail } from '~/composables/charac
 import type { PlayCard } from '~/utils/playCards'
 import { SPELL_COMPONENT_KEYS } from '~/utils/spellComponents'
 
-const { card, detail, actions, warning = null } = defineProps<{
+const { characterSheetId, card, detail, actions, warning = null } = defineProps<{
+  characterSheetId: number
   card: PlayCard
   detail: PlayDetail
   actions: PlayAction[]

@@ -4,6 +4,7 @@ import type { FormulaContext, Formula } from '~~/shared/utils/formula'
 import type { FeatureMeta } from '~~/server/db/schema/features'
 import type { Effect } from '~~/server/db/schema/effects'
 import { speciesSpellcastingAbility } from '~~/shared/rules/speciesSpellcasting'
+import { getBestAbility, type SpellGrant } from '~~/shared/rules/spellGrants'
 
 // `max` inclut les emplacements `created` par les points de sorcellerie.
 export type SlotState = { max: number, current: number, created?: number }
@@ -155,7 +156,13 @@ export const useCharacterSpellcasting = (
 
   // Un sort d'espèce s'incante avec la caractéristique que l'espèce déclare, pas celle d'une classe.
   const speciesAbility = computed(() => speciesSpellcastingAbility(deps?.speciesEffects?.value ?? []))
-  const statsForSpell = (spell: { classId?: number | null, source?: string | null }): SpellStats | null =>
+  const statsForGrant = ({ abilities }: Pick<SpellGrant, 'abilities'>): SpellStats | null =>
+    computeStats(getBestAbility(abilities, deps?.abilityModifiers.value ?? {}))
+  const statsForSpell = (spell: { classId?: number | null, source?: string | null, grants?: SpellGrant[] }): SpellStats | null => {
+    const grant = spell.source ? spell.grants?.find(({ abilities }) => abilities.length > 0) : undefined
+    return grant ? statsForGrant(grant) : statsWithoutGrant(spell)
+  }
+  const statsWithoutGrant = (spell: { classId?: number | null, source?: string | null }): SpellStats | null =>
     spell.source === 'species' && speciesAbility.value ? computeStats(speciesAbility.value) : statsForCasterClass(spell.classId)
 
   const spellcastingModifier = computed<number | null>(() => spellcastingStats.value?.modifier ?? null)
@@ -283,6 +290,7 @@ export const useCharacterSpellcasting = (
     pactMagicAbility,
     statsForCasterClass,
     statsForSpell,
+    statsForGrant,
     spellSlots,
     availableSpellSlots,
     spellcasterClasses,
