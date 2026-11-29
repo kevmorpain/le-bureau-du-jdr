@@ -29,11 +29,10 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const isSpellbook = inject<boolean>('isSpellbook', false)
-const spellContext = inject<SpellContext | null>('spellContext', null)
-const { characterLevel, spellcastingModifier } = spellContext ?? useSpellLens()
+const { characterLevel, spellcastingModifier } = useSpellLens()
 
 // Sort lancé SANS montée en puissance — cf. la note de DamageSection : la progression par
-// emplacement est rendue par `UpcastSection` et par le récapitulatif de CastSpellModal.
+// emplacement est rendue par `UpcastSection` et à l'endroit où l'emplacement se choisit.
 const levels = computed(() => baseCastLevels(props.spell, characterLevel.value))
 
 const die = computed<string | undefined>(() =>

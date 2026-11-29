@@ -145,7 +145,6 @@ export const useCharacterSpellcasting = (
   }
 
   const spellcastingStats = computed(() => computeStats(spellcastingAbility.value))
-  const pactMagicStats = computed(() => computeStats(pactMagicAbility.value))
 
   // Sort sans classe (espèce, don, ajout antérieur) : repli sur la classe active, comme avant `class_id`.
   const statsForCasterClass = (classId: number | null | undefined): SpellStats | null => {
@@ -279,7 +278,6 @@ export const useCharacterSpellcasting = (
     spellSaveDC,
     spellAttackModifier,
     spellcastingStats,
-    pactMagicStats,
     pactMagicAbility,
     statsForCasterClass,
     statsForSpell,

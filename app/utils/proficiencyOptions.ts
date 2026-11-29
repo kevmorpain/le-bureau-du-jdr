@@ -5,7 +5,7 @@ import { armorProficiencyLabels, weaponProficiencyLabels } from '~~/shared/utils
 
 export type ListedProficiencyType = Extract<ProficiencyOverrideType, 'weapon' | 'armor' | 'tool' | 'language'>
 
-export interface ProficiencyOptionGroup {
+interface ProficiencyOptionGroup {
   label: string | null
   options: { value: string, label: string }[]
 }

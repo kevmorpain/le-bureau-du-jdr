@@ -28,18 +28,6 @@
       <DsBlock :ribbon="$t('sheet.settings.appearance')">
         <div class="setting">
           <p class="setting__label">
-            {{ $t('sheet.settings.legacy') }}
-          </p>
-          <DsLinkButton
-            :label="$t('sheet.settings.open_legacy')"
-            @click="emit('openLegacySheet')"
-          />
-          <p class="setting__help">
-            {{ $t('sheet.settings.legacy_help') }}
-          </p>
-        </div>
-        <div class="setting">
-          <p class="setting__label">
             {{ $t('sheet.settings.theme') }}
           </p>
           <DsThemePicker
@@ -114,8 +102,6 @@ const characterSheet = defineModel<CharacterSheet>('characterSheet', { required:
 const { deleteCharacter } = defineProps<{
   deleteCharacter: () => Promise<void>
 }>()
-
-const emit = defineEmits<{ openLegacySheet: [] }>()
 
 const { t } = useI18n()
 const { ownPreferences, accountPreferences, setPreference, species, mainClass, multiClass } = useCharacterSheet(characterSheet)

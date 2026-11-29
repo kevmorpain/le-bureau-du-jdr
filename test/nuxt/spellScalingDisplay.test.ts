@@ -4,8 +4,7 @@ import DamageSection from '../../app/components/spells/DamageSection.vue'
 import HealSection from '../../app/components/spells/HealSection.vue'
 import UpcastSection from '../../app/components/spells/UpcastSection.vue'
 import SpellCard from '../../app/components/spells/SpellCard.vue'
-import CastSpellModal from '../../app/components/character_sheet/CastSpellModal.vue'
-import RollDamageModal from '../../app/components/character_sheet/RollDamageModal.vue'
+import SheetSpellDamageWindow from '../../app/components/sheet/SheetSpellDamageWindow.vue'
 
 // Garde-fou de rendu : l'affichage d'un sort doit
 // dire la même chose que le jet. Les sections rendent le niveau de BASE, et la montée en puissance
@@ -81,8 +80,6 @@ describe('affichage de la montée en puissance des sorts', () => {
   })
 })
 
-// La carte et la modale sont les deux surfaces où le joueur lit la montée en puissance : la carte
-// pour la table complète, la modale au moment où il choisit l'emplacement qu'il va dépenser.
 describe('surfaces de lecture', () => {
   const cardSpell = asSpell({
     ...magicMissile,
@@ -103,30 +100,13 @@ describe('surfaces de lecture', () => {
     expect(wrapper.text()).toContain('Aux niveaux supérieurs')
     expect(wrapper.text()).toContain('5d4+5')
   })
-
-  it('la modale de lancement annonce ce que donne chaque emplacement', async () => {
-    const slot = { max: 2, current: 2 }
-    const wrapper = await mountSuspended(CastSpellModal, {
-      props: {
-        spell: cardSpell,
-        spellSlots: {
-          spellcasting: { 1: slot, 2: slot, 3: slot },
-          pact_magic: {},
-        },
-        open: true,
-      },
-    })
-    const text = document.body.textContent ?? wrapper.text()
-    expect(text).toContain('3d4+3')
-    expect(text).toContain('5d4+5')
-  })
 })
 
 // Un sort d'attaque jette ses dégâts en second geste : le niveau est donc redemandé là, sans
 // dépenser d'emplacement — y compris un niveau dont il ne reste plus rien, puisque c'est
 // justement celui que le lancement vient de consommer.
 describe('choix du niveau au jet de dégâts', () => {
-  const mountModal = (props: Record<string, unknown> = {}) => mountSuspended(RollDamageModal, {
+  const mountModal = (props: Record<string, unknown> = {}) => mountSuspended(SheetSpellDamageWindow, {
     props: { spell: asSpell(magicMissile), ownedLevels: [1, 2, 3], open: true, ...props },
   })
 
@@ -147,7 +127,7 @@ describe('choix du niveau au jet de dégâts', () => {
   })
 
   it('présélectionne le niveau du dernier lancement et le renvoie', async () => {
-    const wrapper = await mountModal({ initialLevel: 3 })
+    const wrapper = await mountModal({ castLevel: 3 })
     const buttons = document.body.querySelectorAll('button')
     const confirm = [...buttons].find(b => b.textContent?.includes('Jeter les dégâts'))
     confirm?.click()
@@ -156,7 +136,7 @@ describe('choix du niveau au jet de dégâts', () => {
   })
 
   it('garde un niveau dont l\'emplacement est épuisé (il vient d\'être dépensé)', async () => {
-    await mountModal({ ownedLevels: [], initialLevel: 3 })
+    await mountModal({ ownedLevels: [], castLevel: 3 })
     const text = document.body.textContent ?? ''
     expect(text).toContain('Niveau 3')
   })

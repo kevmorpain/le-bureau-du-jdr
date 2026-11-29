@@ -25,8 +25,8 @@ const nextSheetId = () => {
 }
 
 // DEX 14 : initiative +2.
-const barbarian = (isRaging = false) =>
-  classSheet(nextSheetId(), 'Barbare', BARBARIAN, 5, [featureRow(named(barbareFeatures, 'Rage'), BARBARIAN, { active: isRaging })], {
+const barbarian = (isRaging = false, { level = 5, feature = 'Rage' } = {}) =>
+  classSheet(nextSheetId(), 'Barbare', BARBARIAN, level, [featureRow(named(barbareFeatures, feature), BARBARIAN, { active: isRaging })], {
     name: 'Brannoc', currentHp: 30, temporaryHp: 0, deathSaveSuccesses: 0, deathSaveFailures: 0, exhaustionLevel: 0,
     baseAbilityScores: abilityScores({ dex: 14 }),
     species: { name: 'Humain', speed: 9, speciesFeatures: [] },
@@ -228,6 +228,29 @@ describe('bandeau de combat', () => {
     expect(cs.features[0].active).toBe(true)
     expect(body().querySelector('[role="alert"]')).toBeNull()
     expect(body().querySelector('[role="status"]')!.textContent).toContain('Rage continue.')
+  })
+})
+
+describe('« Nouveau tour » et les capacités actives', () => {
+  const nextTurn = async (cs: ReturnType<typeof barbarian>) => {
+    useCombatTracker(cs.id).start({ total: 17, natural: 15 })
+    await mount(SheetCombatBar, { characterSheet: cs })
+    await click('Nouveau tour')
+    await tick()
+  }
+
+  it.each([
+    { label: 'Rage persistante (niveau 15)', isRaging: true, level: 15 },
+    { label: 'rage inactive', isRaging: false, level: 5 },
+  ])('$label : aucune question', async ({ isRaging, level }) => {
+    await nextTurn(barbarian(isRaging, { level }))
+    expect(body().querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('met fin à l\'Attaque téméraire', async () => {
+    const cs = barbarian(true, { feature: 'Attaque téméraire' })
+    await nextTurn(cs)
+    await vi.waitFor(() => expect(cs.features[0].active).toBe(false))
   })
 })
 

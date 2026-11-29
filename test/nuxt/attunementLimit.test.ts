@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import MagicItemMeta from '../../app/components/character_sheet/MagicItemMeta.vue'
+import { registerEndpoint } from '@nuxt/test-utils/runtime'
 import { baseScores, inventoryEntry as entry, mountSheet as mount } from './fixtures/mountSheet'
 
 // O1 : un personnage ne s'harmonise pas à plus de trois objets. La limite se garde côté fiche : un refus du serveur au
@@ -65,28 +64,5 @@ describe('fiche — limite d\'harmonisation', () => {
     await s.toggleAttuned(4)
     expect(attunedOf(s, 4)).toBe(false)
     expect(puts).toEqual([4])
-  })
-})
-
-describe('interrupteur d\'harmonisation', () => {
-  const mountMeta = (attuned: boolean, attunementFull: boolean) =>
-    mountSuspended(MagicItemMeta, {
-      props: { entry: ring(1, 1, attuned) as never, attunementFull },
-      global: { stubs: { UTooltip: { template: '<div><slot /></div>' } } },
-    })
-
-  it('limite atteinte : un objet non harmonisé ne peut plus l\'être', async () => {
-    const wrapper = await mountMeta(false, true)
-    expect(wrapper.find('[role="switch"]').attributes('disabled')).toBeDefined()
-  })
-
-  it('limite atteinte : un objet harmonisé peut toujours être libéré', async () => {
-    const wrapper = await mountMeta(true, true)
-    expect(wrapper.find('[role="switch"]').attributes('disabled')).toBeUndefined()
-  })
-
-  it('sous la limite, l\'interrupteur est libre', async () => {
-    const wrapper = await mountMeta(false, false)
-    expect(wrapper.find('[role="switch"]').attributes('disabled')).toBeUndefined()
   })
 })

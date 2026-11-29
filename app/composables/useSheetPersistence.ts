@@ -92,13 +92,6 @@ export async function useSheetPersistence(charId: Ref<number>) {
     return saveNow()
   }
 
-  // Both pages share the `useFetch` cache: without a refresh, the other page would open on the sheet as first loaded.
-  async function openSheetPage(path: string) {
-    await saveNow()
-    await refreshSheet()
-    await navigateTo(path)
-  }
-
   // The pending save is dropped first: leaving the page would flush it onto the deleted sheet.
   async function deleteCharacter() {
     cancelSave()
@@ -113,7 +106,7 @@ export async function useSheetPersistence(charId: Ref<number>) {
     await navigateTo('/characters')
   }
 
-  return { characterSheet, refreshSheet, autoSaveStatus, saveNow, retrySave, openSheetPage, deleteCharacter }
+  return { characterSheet, refreshSheet, autoSaveStatus, saveNow, retrySave, deleteCharacter }
 }
 
 // Once the offline queue is flushed or a conflict resolved, the server state is canonical (real ids, rest results).

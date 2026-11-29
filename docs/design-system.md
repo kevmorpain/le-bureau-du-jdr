@@ -15,7 +15,7 @@ décision du PM.
 | Textes | `i18n/locales/fr.json`, section `ds` |
 | Tests | `test/nuxt/ds*.test.ts` |
 
-Les jetons sont préfixés `ds-` pour que l'ancienne fiche garde les couleurs Nuxt UI jusqu'à la bascule (U26).
+Les jetons sont préfixés `ds-` : le reste du site garde les couleurs Nuxt UI.
 
 ## Conventions
 

@@ -4,7 +4,6 @@ import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-uti
 import { readBody } from 'h3'
 import { clearNuxtData } from '#app'
 import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
-import OldSheetPage from '../../app/pages/characters/[id]/legacy.vue'
 import { useOfflineSync } from '../../app/composables/useOfflineSync'
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
@@ -72,18 +71,11 @@ beforeEach(() => {
   useOfflineSync().conflicts.value = []
 })
 
-// An old sheet left mounted would re-render during the next test, without its UTooltip stub.
 enableAutoUnmount(afterEach)
 
 const getNavigations = () => events.filter(event => event.startsWith('navigate'))
 
 const mountNew = (query = '') => mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}${query}` })
-
-// UTooltip requires a UApp parent, irrelevant here: render its content only.
-const mountOld = () => mountSuspended(OldSheetPage, {
-  route: `/characters/${SHEET_ID}/legacy`,
-  global: { stubs: { UTooltip: { template: '<div><slot /></div>' } } },
-})
 
 describe('nouvelle fiche — coquille', () => {
   it('la tranche liste les six vues et le retour aux personnages, la vue courante marquée', async () => {
@@ -135,42 +127,9 @@ describe('nouvelle fiche — coquille', () => {
   })
 })
 
-describe('passage d\'une fiche à l\'autre', () => {
-  const clickButton = async (wrapper: Awaited<ReturnType<typeof mountNew>>, label: string) => {
-    const button = wrapper.findAll('button').find(candidate => candidate.text() === label)
-    await button!.trigger('click')
-  }
-
-  it('« Ouvrir l\'ancienne fiche » enregistre puis relit la fiche avant de changer de page', async () => {
-    const wrapper = await mountNew('?view=settings')
-    wrapper.findComponent({ name: 'SheetSettingsView' }).props('characterSheet').name = 'Ambre'
-    events.length = 0
-
-    await clickButton(wrapper, 'Ouvrir l\'ancienne fiche')
-    await vi.waitFor(() => expect(events).toHaveLength(3))
-
-    expect(puts.at(-1)?.name).toBe('Ambre')
-    expect(events).toEqual(['put', 'get', `navigate /characters/${SHEET_ID}/legacy`])
-  })
-
-  it('« Nouvelle fiche », dans l\'ancienne, relit la fiche avant d\'ouvrir la nouvelle', async () => {
-    const wrapper = await mountOld()
-    events.length = 0
-
-    await clickButton(wrapper, 'Nouvelle fiche')
-    await vi.waitFor(() => expect(getNavigations()).toHaveLength(1))
-
-    expect(events.slice(-2)).toEqual(['get', `navigate /characters/${SHEET_ID}`])
-  })
-
-  it.each([true, false])('un ancien choix de design enregistré (%s) ne renvoie plus l\'ancienne fiche ailleurs', async (newSheet) => {
-    stored = buildSheet({ preferences: { newSheet }, owner: { id: 1, name: 'PM', preferences: { newSheet } } })
-    await mountOld()
-    expect(getNavigations()).toEqual([])
-  })
-
-  it('ni la nouvelle, dont les Réglages ne le comptent pas', async () => {
-    stored = buildSheet({ preferences: { newSheet: false } })
+describe('ancien choix de design', () => {
+  it.each([true, false])('enregistré (%s), il n\'est ni suivi ni compté dans les Réglages', async (newSheet) => {
+    stored = buildSheet({ preferences: { newSheet } })
     const wrapper = await mountNew('?view=settings')
     expect(getNavigations()).toEqual([])
     expect(wrapper.findAll('dd').at(-1)!.text()).toBe('Ceux du compte')
