@@ -48,6 +48,8 @@ export default defineNuxtConfig({
     // Le brouillon du builder vit en localStorage, lu par l'initialiseur de `useState` : rendue en
     // SSR, la page sérialiserait l'état vide dans le payload, qui l'emporte à l'hydratation (F5 → brouillon perdu).
     '/characters/new': { ssr: false },
+    // The service worker keeps the HTML of every page for 30 days: this one must not hold the emails.
+    '/admin': { ssr: false },
   },
 
   // Sourcemaps serveur (activées par défaut en prod) : jamais uploadées sur le Worker (pas de

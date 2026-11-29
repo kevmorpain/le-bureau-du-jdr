@@ -30,4 +30,11 @@ describe('pages légales', () => {
     expect(wrapper.text()).toContain('CNIL')
     expect(wrapper.text()).toContain('Cloudflare')
   })
+
+  it('la politique de confidentialité dit que les administrateurs voient l\'email des comptes', async () => {
+    const text = (await mountSuspended(Confidentialite)).text().replace(/\s+/g, ' ')
+
+    expect(text).toContain('Accès à du contenu réservé')
+    expect(text).toMatch(/Les administrateurs du site[^.]*son adresse email/)
+  })
 })

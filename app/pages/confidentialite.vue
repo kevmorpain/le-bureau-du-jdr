@@ -27,6 +27,11 @@
         lien avec votre compte et peuvent être visibles des autres utilisateurs. N'y mettez aucune donnée personnelle.
       </li>
       <li>
+        <strong>Accès à du contenu réservé</strong> : si un administrateur vous donne accès à un contenu réservé, le
+        site enregistre cet accès et sa date, associés à votre compte. Cet enregistrement est supprimé lorsque l'accès
+        est retiré.
+      </li>
+      <li>
         <strong>Données techniques</strong> : l'hébergeur traite par nature l'adresse IP et les informations des
         requêtes reçues, et le site active l'observabilité de Cloudflare Workers (journaux techniques).
       </li>
@@ -36,6 +41,10 @@
     <ul>
       <li>
         Créer et gérer votre compte et vos fiches : exécution du service que vous demandez (article 6.1.b du RGPD).
+      </li>
+      <li>
+        Gérer l'accès aux contenus réservés, en identifiant le bon compte : intérêt légitime de l'éditeur
+        (article 6.1.f du RGPD).
       </li>
       <li>
         Assurer la sécurité et le bon fonctionnement du site : intérêt légitime de l'éditeur (article 6.1.f du RGPD).
@@ -55,6 +64,11 @@
 
     <h2>Destinataires</h2>
     <ul>
+      <li>
+        Les administrateurs du site, désignés par l'éditeur : pour gérer ces accès, ils peuvent rechercher un compte
+        et voir son nom, son avatar, son fournisseur de connexion (Google ou Discord), son adresse email et son numéro
+        de compte, ainsi que les contenus réservés auxquels il a accès.
+      </li>
       <li>
         Cloudflare, Inc. (hébergement du site, de la base de données et des images).
       </li>

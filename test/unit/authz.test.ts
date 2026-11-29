@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { hasMalformedSheetId, sheetIdFromPath } from '../../shared/utils/sheetIdFromPath'
 import { requiresAuth } from '../../app/utils/requiresAuth'
-import { isKnApiPath, knCharacterIdFromPath, parseKnCharacterId } from '../../server/utils/knPaths'
+import { isKnApiPath, knCharacterIdFromPath } from '../../server/utils/knPaths'
+import { parseRouteId } from '../../server/utils/routeId'
 
 describe('garde serveur Ker Nethalas', () => {
   it('couvre tout `/api/ker-nethalas`, collection comprise', () => {
@@ -33,12 +34,13 @@ describe('garde serveur Ker Nethalas', () => {
   })
 
   it('refuse côté handler les ids que le middleware ne reconnaît pas', () => {
-    expect(parseKnCharacterId('12')).toBe(12)
-    expect(parseKnCharacterId('12abc')).toBeNull()
-    expect(parseKnCharacterId('%31%32')).toBeNull()
-    expect(parseKnCharacterId('-1')).toBeNull()
-    expect(parseKnCharacterId('')).toBeNull()
-    expect(parseKnCharacterId(undefined)).toBeNull()
+    expect(parseRouteId('12')).toBe(12)
+    for (const id of ['0x1', '1.0', '+1', '1e0', ' 1', '1\n', '9'.repeat(20)]) expect(parseRouteId(id)).toBeNull()
+    expect(parseRouteId('12abc')).toBeNull()
+    expect(parseRouteId('%31%32')).toBeNull()
+    expect(parseRouteId('-1')).toBeNull()
+    expect(parseRouteId('')).toBeNull()
+    expect(parseRouteId(undefined)).toBeNull()
   })
 })
 
@@ -88,6 +90,7 @@ describe('requiresAuth (garde de navigation)', () => {
     expect(requiresAuth('/spells/new')).toBe(true)
     expect(requiresAuth('/ker-nethalas')).toBe(true)
     expect(requiresAuth('/ker-nethalas/12')).toBe(true)
+    expect(requiresAuth('/admin')).toBe(true)
   })
 
   it('laisse le reste public', () => {
