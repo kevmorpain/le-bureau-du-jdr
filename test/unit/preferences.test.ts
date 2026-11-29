@@ -5,9 +5,9 @@ import { updateCharacterSheetSchema } from '../../shared/utils/character_sheet'
 // D18 : `fiche ?? compte ?? défaut codé`, où une clé absente — et non `false` — veut dire « hérite ».
 
 describe('resolvePreferences — héritage live', () => {
-  it('sans rien de posé, le défaut codé s\'applique (jets activés, munitions et encombrement sans effet, ancienne fiche, thème noir)', () => {
-    expect(resolvePreferences(null, null)).toEqual({ diceRolls: true, ammunition: false, encumbrance: false, newSheet: false, theme: 'black' })
-    expect(resolvePreferences(undefined, {})).toEqual({ diceRolls: true, ammunition: false, encumbrance: false, newSheet: false, theme: 'black' })
+  it('sans rien de posé, le défaut codé s\'applique (jets activés, munitions et encombrement sans effet, thème noir)', () => {
+    expect(resolvePreferences(null, null)).toEqual({ diceRolls: true, ammunition: false, encumbrance: false, theme: 'black' })
+    expect(resolvePreferences(undefined, {})).toEqual({ diceRolls: true, ammunition: false, encumbrance: false, theme: 'black' })
   })
 
   it('le compte l\'emporte sur le défaut codé, la fiche sur le compte', () => {
@@ -32,7 +32,7 @@ describe('resolvePreferences — héritage live', () => {
   })
 
   it('le thème n\'est pas un réglage oui / non', () => {
-    expect(SWITCH_PREFERENCE_KEYS).toEqual(['diceRolls', 'ammunition', 'encumbrance', 'newSheet'])
+    expect(SWITCH_PREFERENCE_KEYS).toEqual(['diceRolls', 'ammunition', 'encumbrance'])
   })
 
   it('chaque réglage oui / non a un défaut booléen, un libellé et une description', () => {

@@ -6,7 +6,7 @@
           {{ $t('sheet.settings.rules_help') }}
         </p>
         <div
-          v-for="key in GAME_RULE_KEYS"
+          v-for="key in SWITCH_PREFERENCE_KEYS"
           :key="key"
           class="setting"
         >
@@ -28,16 +28,14 @@
       <DsBlock :ribbon="$t('sheet.settings.appearance')">
         <div class="setting">
           <p class="setting__label">
-            {{ $t('sheet.settings.design') }}
+            {{ $t('sheet.settings.legacy') }}
           </p>
-          <DsSegmented
-            :model-value="isNewSheet ? 'new' : 'old'"
-            :options="designOptions"
-            :label="$t('sheet.settings.design')"
-            @update:model-value="value => emit('chooseDesign', value === 'new')"
+          <DsLinkButton
+            :label="$t('sheet.settings.open_legacy')"
+            @click="emit('openLegacySheet')"
           />
           <p class="setting__help">
-            {{ $t('sheet.settings.design_help') }}
+            {{ $t('sheet.settings.legacy_help') }}
           </p>
         </div>
         <div class="setting">
@@ -109,16 +107,15 @@
 </template>
 
 <script lang="ts" setup>
-import { PREFERENCES, SHEET_THEMES, type PreferenceKey, type SheetTheme, type SwitchPreferenceKey } from '~~/shared/rules/preferences'
+import { PREFERENCE_KEYS, PREFERENCES, SHEET_THEMES, SWITCH_PREFERENCE_KEYS, type SheetTheme, type SwitchPreferenceKey } from '~~/shared/rules/preferences'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
-const { isNewSheet, deleteCharacter } = defineProps<{
-  isNewSheet: boolean
+const { deleteCharacter } = defineProps<{
   deleteCharacter: () => Promise<void>
 }>()
 
-const emit = defineEmits<{ chooseDesign: [isNewSheet: boolean] }>()
+const emit = defineEmits<{ openLegacySheet: [] }>()
 
 const { t } = useI18n()
 const { ownPreferences, accountPreferences, setPreference, species, mainClass, multiClass } = useCharacterSheet(characterSheet)
@@ -126,9 +123,6 @@ const { ownPreferences, accountPreferences, setPreference, species, mainClass, m
 // A dotted ruleset ('5.5') cannot be an i18n key.
 const RULESET_YEARS = { 5: '2014', 5.5: '2024' } as const satisfies Record<Ruleset, string>
 
-// The design has its own row; these preferences change how the game is played.
-const GAME_RULE_KEYS = ['diceRolls', 'ammunition', 'encumbrance'] as const satisfies SwitchPreferenceKey[]
-const COUNTED_KEYS: PreferenceKey[] = [...GAME_RULE_KEYS, 'theme']
 type Choice = 'inherit' | 'on' | 'off'
 
 const choiceOf = (key: SwitchPreferenceKey): Choice => {
@@ -161,12 +155,7 @@ const handleChooseTheme = (choice?: SheetTheme | 'inherit') => {
   if (choice) setPreference('theme', choice === 'inherit' ? null : choice)
 }
 
-const ownSettingCount = computed(() => COUNTED_KEYS.filter(key => ownPreferences.value?.[key] !== undefined).length)
-
-const designOptions = computed(() => [
-  { value: 'new' as const, label: t('sheet.settings.design_new') },
-  { value: 'old' as const, label: t('sheet.settings.design_old') },
-])
+const ownSettingCount = computed(() => PREFERENCE_KEYS.filter(key => ownPreferences.value?.[key] !== undefined).length)
 
 const characterSummary = computed(() => [
   species.value?.name,

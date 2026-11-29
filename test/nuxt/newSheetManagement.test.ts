@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { createError, readBody } from 'h3'
 import { clearNuxtData } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { barbareFeatures } from '../../server/db/seeds/data/barbare'
 import { abilityScores, featureRow, named } from '../fixtures/classSheet'
 
@@ -107,7 +107,7 @@ afterEach(() => {
 })
 
 const mountView = async (view: string) => {
-  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle?view=${view}` })
+  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}?view=${view}` })
   mounted.push(wrapper)
   await flushPromises()
   return wrapper

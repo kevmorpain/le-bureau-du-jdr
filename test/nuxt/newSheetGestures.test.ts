@@ -4,7 +4,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { readBody } from 'h3'
 import { clearNuxtData, useState } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { barbareFeatures } from '../../server/db/seeds/data/barbare'
 import { moineFeatures } from '../../server/db/seeds/data/moine'
 import { paladinFeatures } from '../../server/db/seeds/data/paladin'
@@ -128,7 +128,7 @@ const stored = (key: string) => {
 }
 
 const mountView = async (view = '') => {
-  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle${view && `?view=${view}`}` })
+  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}${view && `?view=${view}`}` })
   mounted.push(wrapper)
   await flushPromises()
   await nextTick()

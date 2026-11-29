@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { readBody } from 'h3'
 import { clearNuxtData } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { abilityScores } from '../fixtures/classSheet'
 
 mockNuxtImport('navigateTo', () => vi.fn())
@@ -161,7 +161,7 @@ afterEach(() => {
 })
 
 const mountInventory = async () => {
-  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle?view=inventory` })
+  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}?view=inventory` })
   mounted.push(wrapper)
   await flushPromises()
   return wrapper

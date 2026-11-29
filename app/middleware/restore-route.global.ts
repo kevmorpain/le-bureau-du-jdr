@@ -12,6 +12,8 @@ export default defineNuxtRouteMiddleware((to) => {
 
   const last = readLastRoute()
   if (!last || last === to.fullPath) return
+  // A page removed since the last visit would reopen the app on a 404.
+  if (!useRouter().resolve(last).matched.length) return
 
   return navigateTo(last, { replace: true })
 })

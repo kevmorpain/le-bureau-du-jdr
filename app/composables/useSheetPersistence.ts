@@ -1,13 +1,11 @@
 import { useEventListener } from '@vueuse/core'
 import { getCurrentScope, nextTick, onScopeDispose, provide, ref, watch, type Ref } from 'vue'
-import { useCharacterPreferences } from '~/composables/character/useCharacterPreferences'
 
 export async function useSheetPersistence(charId: Ref<number>) {
   const scope = getCurrentScope()
   const { offlineMutate } = useOfflineMutation(charId)
   const toaster = useToast()
   const { t } = useI18n()
-  const route = useRoute()
   const isAutoSavePaused = ref(false)
   const characterSheet = ref() as Ref<CharacterSheet>
 
@@ -94,16 +92,11 @@ export async function useSheetPersistence(charId: Ref<number>) {
     return saveNow()
   }
 
-  const { setPreference } = useCharacterPreferences(characterSheet)
-
-  // Both pages share the `useFetch` cache: the other page would read the previous choice and redirect back.
-  async function switchSheetDesign(isNewSheet: boolean) {
-    setPreference('newSheet', isNewSheet)
+  // Both pages share the `useFetch` cache: without a refresh, the other page would open on the sheet as first loaded.
+  async function openSheetPage(path: string) {
     await saveNow()
-    const target = isNewSheet ? getNewSheetPath(charId.value) : `/characters/${charId.value}`
-    if (route.path === target) return
     await refreshSheet()
-    await navigateTo(target)
+    await navigateTo(path)
   }
 
   // The pending save is dropped first: leaving the page would flush it onto the deleted sheet.
@@ -120,7 +113,7 @@ export async function useSheetPersistence(charId: Ref<number>) {
     await navigateTo('/characters')
   }
 
-  return { characterSheet, refreshSheet, autoSaveStatus, saveNow, retrySave, switchSheetDesign, deleteCharacter }
+  return { characterSheet, refreshSheet, autoSaveStatus, saveNow, retrySave, openSheetPage, deleteCharacter }
 }
 
 // Once the offline queue is flushed or a conflict resolved, the server state is canonical (real ids, rest results).

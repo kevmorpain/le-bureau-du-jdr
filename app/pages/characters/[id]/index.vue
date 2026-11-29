@@ -1,125 +1,86 @@
 <template>
-  <div
-    v-if="characterSheet"
-    class="min-h-screen bg-default"
-  >
-    <DashboardHeaderSection
-      v-model:character-sheet="characterSheet"
-      :is-resting
-      :combat-mode
-      :roll
-      @short-rest="shortRest()"
-      @long-rest="longRest"
-      @dawn="dawn()"
-      @toggle-combat="toggleCombat"
-      @open-new-sheet="switchSheetDesign(true)"
+  <div class="sheet font-atkinson">
+    <SheetNav
+      class="sheet__nav"
+      :active="view"
+      @retry="retrySave"
+      @resolve="isConflictOpen = true"
     />
 
-    <div class="dashboard-grid">
-      <!-- ── Colonne gauche : Attributs + Maîtrises ── -->
-      <div class="flex flex-col gap-3">
-        <AbilityScoresSection
-          v-model:character-sheet="characterSheet"
-          :roll="roll"
+    <SheetHeader
+      v-model:character-sheet="characterSheet"
+      class="sheet__header"
+      @retry="retrySave"
+      @resolve="isConflictOpen = true"
+    />
+
+    <SheetRail
+      v-model:character-sheet="characterSheet"
+      class="sheet__rail"
+    />
+
+    <main class="sheet__main">
+      <div
+        v-if="hasConflict"
+        class="sheet__conflict"
+        role="alert"
+      >
+        <strong>{{ $t('sheet.conflict_banner.title') }}</strong>
+        <span>{{ $t('sheet.conflict_banner.body') }}</span>
+        <DsLinkButton
+          class="ml-auto"
+          :label="$t('sheet.conflict_banner.action')"
+          @click="isConflictOpen = true"
         />
-        <ProficienciesSection :character-sheet="characterSheet" />
       </div>
 
-      <!-- ── Colonne centrale : Sections collapsibles ── -->
-      <div class="flex flex-col gap-3 min-w-0">
-        <CollapsibleSection
-          title="Statistiques"
-          storage-key="quick-stats"
-        >
-          <QuickStatsSection
-            v-model:character-sheet="characterSheet"
-            :roll="roll"
-          />
-        </CollapsibleSection>
+      <SheetPlayView
+        v-if="view === 'play'"
+        :character-sheet="characterSheet"
+      />
+      <SheetCharacterView
+        v-else-if="view === 'character'"
+        v-model:character-sheet="characterSheet"
+      />
+      <SheetInventoryView
+        v-else-if="view === 'inventory'"
+        v-model:character-sheet="characterSheet"
+      />
+      <SheetGrimoireView
+        v-else-if="view === 'grimoire'"
+        v-model:character-sheet="characterSheet"
+      />
+      <SheetNotesView
+        v-else-if="view === 'notes'"
+        v-model:character-sheet="characterSheet"
+      />
+      <SheetSettingsView
+        v-else-if="view === 'settings'"
+        v-model:character-sheet="characterSheet"
+        :delete-character="deleteCharacter"
+        @open-legacy-sheet="openSheetPage(getLegacySheetPath(charId))"
+      />
+      <DsBlock
+        v-else
+        :ribbon="$t(`sheet.views.${view}`)"
+      >
+        <p class="sheet__coming">
+          {{ $t('sheet.coming') }}
+        </p>
+      </DsBlock>
+    </main>
 
-        <template v-if="combatMode">
-          <CollapsibleSection
-            title="Tour actif"
-            storage-key="combat-mode"
-          >
-            <CombatModeSection
-              :character-sheet="characterSheet"
-              :roll="roll"
-            />
-          </CollapsibleSection>
-        </template>
+    <SheetTabBar
+      class="sheet__tabs"
+      :active="view"
+    />
 
-        <CollapsibleSection
-          v-if="resourceGroups.length"
-          title="Ressources de classe"
-          storage-key="class-resources"
-        >
-          <ClassResourcesSection :character-sheet="characterSheet" />
-        </CollapsibleSection>
-
-        <CollapsibleSection
-          title="Capacités"
-          :badge="availableFeaturesCount"
-          storage-key="features"
-        >
-          <FeaturesSection
-            :character-sheet="characterSheet"
-          />
-        </CollapsibleSection>
-
-        <CollapsibleSection
-          title="Sorts"
-          :badge="preparedSpellsCount"
-          storage-key="spells"
-        >
-          <MagicSection :character-sheet="characterSheet" />
-        </CollapsibleSection>
-
-        <CollapsibleSection
-          title="Inventaire"
-          storage-key="inventory"
-        >
-          <InventorySection
-            v-model:character-sheet="characterSheet"
-            :roll="roll"
-          />
-        </CollapsibleSection>
-
-        <CollapsibleSection
-          title="Identité"
-          storage-key="identity"
-        >
-          <IdentitySection v-model:character-sheet="characterSheet" />
-        </CollapsibleSection>
-      </div>
-
-      <!-- ── Colonne droite : Widgets compacts ── -->
-      <div class="flex flex-col gap-3">
-        <HitPointsSection
-          v-model:character-sheet="characterSheet"
-          :roll="roll"
-        />
-        <DeathSavingThrowSection
-          :character-sheet="characterSheet"
-          :roll="roll"
-        />
-        <HitDiceSection
-          v-model:character-sheet="characterSheet"
-          :roll="roll"
-        />
-        <DefensesSection :character-sheet="characterSheet" />
-        <StatusSection :character-sheet="characterSheet" />
-        <TemporaryEffectsSection :character-sheet="characterSheet" />
-        <SpellSlotsSection :character-sheet="characterSheet" />
-        <ConcentrationSection :character-sheet="characterSheet" />
-        <QuickNotesSection :character-sheet="characterSheet" />
-      </div>
-    </div>
-
-    <DiceRollerSection />
+    <SheetRollPanel />
 
     <ClientOnly>
-      <SyncConflictModal
+      <SheetWindows v-model:character-sheet="characterSheet" />
+      <SheetConflictWindow
+        v-model:open="isConflictOpen"
         :character-sheet-id="charId"
         @resolved="reconcile"
       />
@@ -129,62 +90,90 @@
 
 <script lang="ts" setup>
 import { rollEngineKey } from '~/composables/character/useCharacterRolls'
-import { useCombatTurn } from '~/composables/character/useCombatTurn'
 import { useSheetUnconsciousEndings } from '~/composables/character/useUnconsciousEndings'
-import { resolvePreferences } from '~~/shared/rules/preferences'
 
 definePageMeta({
-  layout: 'sheet',
+  layout: 'blank',
+  footer: false,
 })
 
 const route = useRoute()
 const charId = computed(() => Number(route.params.id))
+const view = computed(() => getSheetView(route.query.view))
 
-const { characterSheet, refreshSheet, switchSheetDesign } = await useSheetPersistence(charId)
+const { characterSheet, refreshSheet, retrySave, openSheetPage, deleteCharacter } = await useSheetPersistence(charId)
 
-if (resolvePreferences(characterSheet.value.preferences, characterSheet.value.owner?.preferences).newSheet) {
-  await navigateTo(getNewSheetPath(charId.value), { replace: true })
-}
+const { refreshInventory, refreshSpells, preferences, spellSlots, rollEngine } = useCharacterSheet(characterSheet)
 
-const { allCharacterFeatures, characterSpells, spellSlots, maxHitPointsFor, refreshInventory, refreshSpells, resourceGroups, rollEngine } = useCharacterSheet(characterSheet)
-useSheetUnconsciousEndings(characterSheet)
+// On <html> and not on the sheet: Nuxt UI teleports its windows to <body>.
+useHead({ htmlAttrs: { 'data-ds-theme': () => preferences.value.theme } })
+
 provide('spellSlots', spellSlots)
 provide(rollEngineKey, rollEngine)
-const { roll } = useDiceRoller(rollEngine)
+useSheetUnconsciousEndings(characterSheet)
 
 const { reconcile } = useSheetReconciliation(charId, [refreshSheet, refreshInventory, refreshSpells])
 
-const { shortRest, longRest, dawn, isResting } = useRest(characterSheet, spellSlots, maxHitPointsFor, { onRested: refreshInventory })
-
-const { isActive: combatMode, rollInitiative, startCombat, endCombat } = useCombatTurn(characterSheet, { engine: rollEngine, slots: spellSlots })
-
-const toggleCombat = () => {
-  if (combatMode.value) endCombat()
-  else startCombat(rollInitiative())
-}
-
-// Badges pour les sections collapsibles
-const availableFeaturesCount = computed(() =>
-  allCharacterFeatures.value.filter(f => f.maxUses !== null && f.currentUses < (f.maxUses ?? 0)).length || null,
-)
-
-const preparedSpellsCount = computed(() =>
-  (characterSpells.value ?? []).filter(s => s.prepared).length || null,
-)
+const { conflicts } = useOfflineSync()
+const hasConflict = computed(() => conflicts.value.includes(charId.value))
+const isConflictOpen = ref(false)
 </script>
 
 <style scoped>
-.dashboard-grid {
-  display: grid;
-  grid-template-columns: 240px 1fr 240px;
-  gap: 12px;
-  padding: 16px 20px;
-  align-items: start;
+.sheet {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--color-ds-ink);
+  background: var(--color-ds-bg);
 }
 
-@media (max-width: 1200px) {
-  .dashboard-grid {
-    grid-template-columns: 200px 1fr 200px;
-  }
+.sheet .sheet__rail {
+  width: 248px;
+  flex-shrink: 0;
+  padding: 12px 10px 12px 0;
+}
+
+.sheet .sheet__header,
+.sheet .sheet__tabs { display: none; }
+
+.sheet__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 12px 12px 4px;
+  overflow-y: auto;
+}
+
+.sheet__conflict {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--color-ds-bad) 12%, var(--color-ds-panel));
+  box-shadow: inset 3px 0 0 var(--color-ds-bad);
+}
+
+.sheet__conflict strong { color: var(--color-ds-bad); }
+
+@media (max-width: 767px) {
+  /* Height of the tab bar, which the fixed rolls button must clear. */
+  .sheet { --sheet-bottom-inset: 66px; flex-direction: column; }
+
+  .sheet .sheet__nav,
+  .sheet .sheet__rail { display: none; }
+
+  .sheet .sheet__header { display: flex; }
+  .sheet .sheet__tabs { display: grid; }
+
+  .sheet__main { padding: 0 12px 10px; }
+}
+
+.sheet__coming {
+  font-size: 13px;
+  color: var(--color-ds-mute);
 }
 </style>

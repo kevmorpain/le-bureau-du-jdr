@@ -30,7 +30,7 @@ Les jetons sont préfixés `ds-` pour que l'ancienne fiche garde les couleurs Nu
   composants qui changent de forme portent leur propre `@media (max-width: 767px)` : `DsModal` (plein écran),
   `DsCategoryTabs` (une ligne qui défile), `SheetPlayDrawer` (feuille du bas).
 - **Thèmes de fond** (Noir, Prune, Sapin, Bleu nuit, Bordeaux) : attribut `data-ds-theme`, posé sur `<html>` par
-  `nouvelle.vue` (les fenêtres sont téléportées dans `<body>`) et sur chaque vignette de `DsThemePicker`. Un thème ne
+  `characters/[id]/index.vue` (les fenêtres sont téléportées dans `<body>`) et sur chaque vignette de `DsThemePicker`. Un thème ne
   change que le fond, les panneaux, les filets et les encres ; l'or et les couleurs de sens restent fixes. Un thème de
   plus : une valeur de `SHEET_THEMES` (`shared/rules/preferences.ts`), son bloc dans `ds.css` et son nom dans
   `sheet.settings.themes` ; `test/unit/sheetThemes.test.ts` vérifie que les trois concordent.

@@ -2,11 +2,12 @@
 
 Page : `app/pages/characters/[id]/index.vue`
 
-La refonte (épopée U14) monte la nouvelle fiche à côté, sur la route provisoire `/characters/{id}/nouvelle`
-(`app/pages/characters/[id]/nouvelle.vue`, composants `app/components/sheet/`) : tranche de navigation, rail
-personnage et vues choisies par `?view=`. La préférence `newSheet` (fiche, sinon compte, sinon ancienne fiche) choisit
-le design : l'ancienne page redirige vers la nouvelle quand elle est activée, et chacune a de quoi basculer vers
-l'autre. Les deux partagent le chargement et la sauvegarde (`useSheetPersistence`, voir [`persistence.md`](./persistence.md)).
+C'est la fiche de la refonte (épopée U14, composants `app/components/sheet/`), « nouvelle fiche » dans ce document :
+tranche de navigation, rail personnage et vues choisies par `?view=`. L'ancienne fiche reste provisoirement sur
+`/characters/{id}/legacy` (`app/pages/characters/[id]/legacy.vue`) : on y va depuis les Réglages, et son bouton
+« Nouvelle fiche » ramène. Les deux partagent le chargement et la sauvegarde (`useSheetPersistence`, voir
+[`persistence.md`](./persistence.md)) ; passer de l'une à l'autre (`openSheetPage`) enregistre, puis relit la fiche. La
+montée de niveau revient toujours à la nouvelle.
 
 Sur téléphone (moins de 768 px de large), la tranche devient une barre d'onglets en bas (`SheetTabBar` : En jeu,
 Personnage, Inventaire, Grimoire, et « Plus » pour Notes, Réglages et Personnages) et le rail un en-tête compact
@@ -68,8 +69,8 @@ Vues de gestion de la nouvelle fiche, en deux colonnes (contenu, côté) :
   (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. `SheetAddSpellWindow`
   filtre le catalogue par classe, école et niveau (`useSpellCatalogSearch`, partagé avec `AddSpellSlideover`) ; un
   sort ajouté pendant la visite se reprend au même endroit.
-- **Réglages** (`SheetSettingsView`) : préférences de jeu de la fiche (Compte / Oui / Non), design, thème de fond
-  (`DsThemePicker`, posé sur `<html>` par `nouvelle.vue` dès le rendu serveur), défauts du compte
+- **Réglages** (`SheetSettingsView`) : préférences de jeu de la fiche (Compte / Oui / Non), accès à l'ancienne fiche, thème de fond
+  (`DsThemePicker`, posé sur `<html>` par `index.vue` dès le rendu serveur), défauts du compte
   (`SheetAccountPreferencesWindow`, logique `useAccountPreferences` partagée avec `AccountPreferencesModal`) et
   suppression confirmée. `useSheetPersistence.deleteCharacter` annule la sauvegarde en attente avant
   `deleteCharacterSheet`, qui efface aussi l'état local du personnage (`forgetCharacterStorage`).
@@ -80,7 +81,7 @@ La fiche charge le personnage via `GET /api/character_sheets/{id}` (include tout
 
 ## Mise en page
 
-La page utilise un **dashboard 3 colonnes** (`dashboard-grid`) :
+L'ancienne fiche (`legacy.vue`) utilise un **dashboard 3 colonnes** (`dashboard-grid`) :
 
 | Colonne gauche (240px) | Colonne centrale (flex) | Colonne droite (240px) |
 |---|---|---|

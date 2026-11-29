@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { readBody } from 'h3'
 import { clearNuxtData, useState } from '#app'
-import NewSheetPage from '../../app/pages/characters/[id]/nouvelle.vue'
+import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { spells } from '../../server/db/seeds/data/spells'
 import { rollTables } from '../../server/db/seeds/data/rollTables'
 import { abilityScores } from '../fixtures/classSheet'
@@ -71,7 +71,7 @@ afterEach(() => {
 })
 
 const openConfusion = async () => {
-  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}/nouvelle` })
+  const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
   mounted.push(wrapper)
   await flushPromises()
   await wrapper.findAll('button.play-card').find(card => card.text().includes('Confusion'))!.trigger('click')
