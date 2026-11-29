@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
+import { chunkRows } from '~~/server/utils/chunkRows'
 import type { Db } from '~~/server/utils/db'
 import type { Effect } from '~~/server/db/schema/effects'
 import { PICK_CHOICE_KINDS, SPELL_CHOICE_KINDS, VALUE_CHOICE_KINDS, type ChoiceKind } from '~~/shared/rules/choices'
@@ -55,15 +56,14 @@ export async function alreadyPickedError(db: Db, characterSheetId: number, picks
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function choicePickWriteStmts(db: Db, characterSheetId: number, picks: ChoicePick[]): any[] {
-  if (!picks.length) return []
-  return [db.insert(schema.characterChoices)
-    .values(picks.map(p => ({
-      characterSheetId,
-      progressionId: p.progressionId,
-      selectedValue: p.value ?? null,
-      selectedSpellId: p.spellId ?? null,
-    })))
-    .onConflictDoNothing()]
+  const rows = picks.map(p => ({
+    characterSheetId,
+    progressionId: p.progressionId,
+    selectedValue: p.value ?? null,
+    selectedSpellId: p.spellId ?? null,
+  }))
+  return chunkRows(schema.characterChoices, rows)
+    .map(chunk => db.insert(schema.characterChoices).values(chunk).onConflictDoNothing())
 }
 
 // Au changement d'historique : les choix faits sur ses points de choix ne valent plus, ni les remplacements de
