@@ -1,6 +1,7 @@
 import { useSheetResource } from './useSheetResource'
 
-export type CharacterSpellWithSpell = CharacterSpell & { spell: Spell }
+// `alwaysPrepared` and `freeCast` spells are derived by the server: they may not be stored on the sheet.
+export type CharacterSpellWithSpell = CharacterSpell & { spell: Spell, alwaysPrepared?: boolean, freeCast?: boolean }
 
 type SlotState = { max: number, current: number }
 type SlotsByType = {

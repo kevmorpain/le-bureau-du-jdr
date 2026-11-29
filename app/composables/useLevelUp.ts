@@ -11,10 +11,9 @@ import {
   type AbilityKey,
 } from '~/data/character-builder'
 import { SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf, type SpellcastingSubclassRow } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, getMaxSpellLevel, resolveClassSpellcasting, spellcastingInfoOf, type SpellcastingSubclassRow } from '~~/shared/rules/classSpellcasting'
 import { spellsGained } from '~~/shared/rules/spellRules'
 import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
-import { maxSpellLevelForLevel } from '~~/shared/rules/spellSlots'
 import {
   meetsMulticlassPrerequisites,
   multiclassSkillGrant,
@@ -199,6 +198,8 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   })
 
   const totalLevel = computed(() => charClasses.value.reduce((s, c) => s + c.level, 0))
+
+  const isMulticlassAllowed = computed(() => (charSheet.value?.classes ?? []).every(cc => cc.class?.allowsMulticlass !== false))
 
   // Caractéristiques et maîtrises lues dans la MÊME couche que la fiche : le stocké ne porte ni les bonus
   // d'espèce fixes ni ceux des dons, et `character_skills` que les overrides et l'expertise.
@@ -560,10 +561,9 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const freeListPicks = computed(() => anyListSpells.value.anyList + anyListSpells.value.extra)
 
   // Plafonné par le niveau DANS la classe montée, pas par les emplacements combinés du multiclassage.
-  const maxLearnableSpellLevel = computed(() => {
-    const type = levelUpSpellcasting.value?.type
-    return type && hasSpellcasting.value ? maxSpellLevelForLevel(type, state.value.toLevel) : 0
-  })
+  const maxLearnableSpellLevel = computed(() => (classSpellcasting.value && hasSpellcasting.value
+    ? getMaxSpellLevel(classSpellcasting.value, state.value.toLevel)
+    : 0))
 
   const catalogQuery = useCatalogQuery(ruleset)
   const classSpellsQuery = computed(() => ({
@@ -916,6 +916,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     abilityMod,
     formatMod,
     spellSlotsAtLevel,
+    isMulticlassAllowed,
     toast,
   }
 }

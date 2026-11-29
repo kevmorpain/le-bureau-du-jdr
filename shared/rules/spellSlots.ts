@@ -1,4 +1,4 @@
-import type { CasterType, SpellcastingType } from './spellcasting'
+import type { SlotCasterType, SpellcastingType } from './spellcasting'
 
 // Lanceur complet (Barde, Clerc, Druide, Ensorceleur, Magicien). Index = niveau - 1 ; colonnes = niveaux de sort 1→9.
 const FULL_SLOTS: number[][] = [
@@ -39,7 +39,7 @@ const PACT_LEVEL = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
 const PACT_COUNT = [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4]
 
 /** Niveau borné à [1, 20]. */
-export function slotsForLevel(type: CasterType, level: number): number[] {
+export function slotsForLevel(type: SlotCasterType, level: number): number[] {
   const idx = Math.max(0, Math.min(19, level - 1))
   if (type === 'full') return [...FULL_SLOTS[idx]!]
   if (type === 'half') return [...HALF_SLOTS[idx]!]
@@ -50,7 +50,7 @@ export function slotsForLevel(type: CasterType, level: number): number[] {
   return row
 }
 
-export function maxSpellLevelForLevel(type: CasterType, level: number): number {
+export function maxSpellLevelForLevel(type: SlotCasterType, level: number): number {
   const slots = slotsForLevel(type, level)
   for (let i = 8; i >= 0; i--) {
     if ((slots[i] ?? 0) > 0) {
@@ -71,8 +71,8 @@ export function combinedSpellSlots(classes: Array<{ casterType: SpellcastingType
   let combined = 0
   let pactLvl = 0
   let hasPact = false
-  const regularCasters: Array<{ casterType: CasterType, level: number }> = []
-  const contribute = (casterType: CasterType, level: number, castingLevels: number) => {
+  const regularCasters: Array<{ casterType: SlotCasterType, level: number }> = []
+  const contribute = (casterType: SlotCasterType, level: number, castingLevels: number) => {
     combined += castingLevels
     regularCasters.push({ casterType, level })
   }

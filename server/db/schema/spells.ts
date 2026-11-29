@@ -78,6 +78,8 @@ const spells = sqliteTable('spells', {
   level: integer('level').notNull(),
   castingTime: text('casting_time').notNull(),
   range: integer('range').notNull(),
+  // NULL: deduced from the range (`isTouchSpell`).
+  isTouch: integer('is_touch', { mode: 'boolean' }),
   components: text('components', { mode: 'json' })
     .$type<SpellComponent[]>()
     .default(sql`(json_array())`)

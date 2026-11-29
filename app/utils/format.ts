@@ -1,3 +1,5 @@
+import { isTouchSpell } from '~~/shared/rules/spellPoints'
+
 export const formatModifier = (modifier: number | null): string => {
   if (modifier === null) return '-'
   return modifier >= 0 ? `+${modifier}` : `${modifier}`
@@ -7,9 +9,9 @@ export const formatModifier = (modifier: number | null): string => {
 // plan). Au-delà de tout rayon de sort réel (le plus long, Clairvoyance, = 1500 m).
 export const UNLIMITED_RANGE = 100000
 
-export const formatRange = (range: number): string => {
+export const formatRange = (range: number, isTouch?: boolean | null): string => {
   if (range === 0) return 'Personnelle'
-  if (range === 1.5) return 'Contact'
+  if (isTouchSpell({ range, isTouch })) return 'Contact'
   if (range >= UNLIMITED_RANGE) return 'Illimitée'
   return new Intl.NumberFormat('fr-FR', { style: 'unit', unit: 'meter' }).format(range)
 }

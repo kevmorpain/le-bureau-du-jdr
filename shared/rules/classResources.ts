@@ -5,7 +5,7 @@ import type { Formula, FormulaContext } from '~~/shared/utils/formula'
 import { REST_RECHARGE_MAP } from '~~/shared/utils/rest'
 import type { RestType } from '~~/shared/utils/rest'
 
-export const RESOURCE_KEYS = ['rage', 'ki', 'sorcery_points', 'bardic_inspiration', 'channel_divinity', 'wild_shape', 'lay_on_hands', 'superiority_dice'] as const
+export const RESOURCE_KEYS = ['rage', 'ki', 'sorcery_points', 'bardic_inspiration', 'channel_divinity', 'wild_shape', 'lay_on_hands', 'superiority_dice', 'spell_points'] as const
 export type ResourceKey = typeof RESOURCE_KEYS[number]
 
 export interface ResourceFeature {
@@ -253,6 +253,16 @@ export const slotDamageDiceCount = (damage: SlotDamage, slotLevel: number, bonus
   return Math.min(base + damage.bonus.dice, damage.bonus.maxDice)
 }
 
+export type CostUpgrade = Pick<NonNullable<NonNullable<FeatureMeta['cost']>['upgrades']>[number], 'label' | 'amount'>
+
+/** Stronger versions of a paid feature that the level of its class allows. Their amount comes on top of the cost. */
+export const getCostUpgrades = (
+  feature: Pick<ResourceFeature, 'featureType' | 'classId' | 'subclassId' | 'meta'>,
+  classes: readonly OwnerClass[],
+): CostUpgrade[] => (feature.meta?.cost?.upgrades ?? [])
+  .filter(({ minClassLevel = 1 }) => (ownerClassOf(feature, classes)?.level ?? 0) >= minClassLevel)
+  .map(({ label, amount }) => ({ label, amount }))
+
 export interface ResourceGroup {
   key: ResourceKey
   name: string
@@ -267,7 +277,7 @@ export interface ResourceGroup {
   spends: NonNullable<FeatureMeta['spends']>
   regains: NonNullable<FeatureMeta['regains']>
   // Capacités d'AUTRES features payées par cette réserve (options de Métamagie).
-  costs: { featureId: number, name: string, amount: number | 'spell_level' }[]
+  costs: { featureId: number, name: string, amount: number | 'spell_level', upgrades: CostUpgrade[] }[]
 }
 
 const rechargeUpgrades = (features: readonly ResourceFeature[], classes: readonly OwnerClass[]) =>
@@ -304,7 +314,7 @@ export const resourceGroups = (features: readonly ResourceFeature[], base: Formu
         .filter(s => (ownerClassOf(m.feature, classes)?.level ?? 0) >= (s.minClassLevel ?? 0))),
       regains: members.flatMap(m => (m.feature.meta?.regains ?? [])
         .filter(r => (ownerClassOf(m.feature, classes)?.level ?? 0) >= (r.minClassLevel ?? 0))),
-      costs: unlocked.flatMap(f => (f.meta?.cost?.resource === key ? [{ featureId: f.id, name: f.name, amount: f.meta.cost.amount }] : [])),
+      costs: unlocked.flatMap(f => (f.meta?.cost?.resource === key ? [{ featureId: f.id, name: f.name, amount: f.meta.cost.amount, upgrades: getCostUpgrades(f, classes) }] : [])),
     }
   })
 }

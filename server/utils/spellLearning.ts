@@ -2,8 +2,8 @@ import { and, eq, inArray } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import { loadSpellcasting, type SpellcastingClass } from '~~/server/utils/classSpellcasting'
 import type { Db } from '~~/server/utils/db'
+import { getMaxSpellLevel } from '~~/shared/rules/classSpellcasting'
 import { spellsGained } from '~~/shared/rules/spellRules'
-import { maxSpellLevelForLevel } from '~~/shared/rules/spellSlots'
 import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
 
 export interface LearnedSpellsInput {
@@ -36,7 +36,7 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
 
   if (new Set(spellIds).size !== spellIds.length) return 'Un sort est choisi plusieurs fois.'
   const rows = await db
-    .select({ id: schema.spells.id, name: schema.spells.name, level: schema.spells.level, school: schema.magicSchools.name })
+    .select({ id: schema.spells.id, name: schema.spells.name, level: schema.spells.level, ritual: schema.spells.ritual, school: schema.magicSchools.name })
     .from(schema.spells)
     .innerJoin(schema.magicSchools, eq(schema.magicSchools.id, schema.spells.schoolId))
     .where(inArray(schema.spells.id, spellIds))
@@ -63,7 +63,8 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
         .where(and(eq(schema.spellSubclasses.subclassId, listSubclassId), inArray(schema.spellSubclasses.spellId, spellIds)))
   const listed = new Set([...classSpells, ...subclassSpells].map(r => r.spellId))
   const fromAnyList = anyListSpellsGained(spellcasting, fromLevel, toLevel)
-  const unlisted = rows.filter(r => !listed.has(r.id))
+  const isAnyListRitual = (spell: { level: number, ritual: boolean }) => rules?.ritualCasting === 'any' && spell.ritual && spell.level > 0
+  const unlisted = rows.filter(r => !listed.has(r.id) && !isAnyListRitual(r))
   const outsideList = unlisted.find(r => r.level === 0) ?? unlisted[fromAnyList.anyList + fromAnyList.extra]
   if (outsideList) return `Le sort « ${outsideList.name} » n'est pas dans la liste de la classe ${cls.name}.`
 
@@ -88,7 +89,7 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
     if (wrongSchool) return `Le sort « ${wrongSchool.name} » n'est pas d'une école de la sous-classe (hors sorts d'école libre).`
   }
 
-  const maxLevel = spellcasting.type === 'none' ? 0 : maxSpellLevelForLevel(spellcasting.type, toLevel)
+  const maxLevel = getMaxSpellLevel(spellcasting, toLevel)
   const tooHigh = leveled.find(r => r.level > maxLevel)
   if (tooHigh) return `Le sort « ${tooHigh.name} » (niveau ${tooHigh.level}) dépasse le niveau ${maxLevel} accessible à ce niveau de la classe.`
   return null

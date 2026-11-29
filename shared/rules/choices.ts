@@ -19,6 +19,8 @@ export const CHOICE_KINDS = [
   'metamagic',
   'maneuvers',
   'elemental_disciplines',
+  // Options of one class, in a group named in the database (`features.option_key`).
+  'class_options',
   'ability_scores',
   'skill',
   'language',
@@ -63,18 +65,20 @@ export const FEATURE_PICK_KINDS = [
   'metamagic',
   'maneuvers',
   'elemental_disciplines',
+  'class_options',
 ] as const satisfies readonly ChoiceKind[]
 
-// Les manifestations se remplacent à chaque niveau de la classe, même quand le niveau n'en donne aucune nouvelle ; les autres
+// Les manifestations et les options de classe se remplacent à chaque niveau de la classe, même quand le niveau n'en donne aucune nouvelle ; les autres
 // points de choix remplaçables (manœuvres, disciplines) ne s'échangent qu'en en apprenant de nouvelles.
-export const REPLACEABLE_EVERY_LEVEL_KINDS = ['invocations'] as const satisfies readonly ChoiceKind[]
+export const REPLACEABLE_EVERY_LEVEL_KINDS = ['invocations', 'class_options'] as const satisfies readonly ChoiceKind[]
 
 // `proficient_skills` / `proficient_weapons` se résolvent contre l'état du perso (non cachables) ; le reste via le catalogue.
 export type OptionSource
   = | { type: 'enum', values: string[] }
     | { type: 'subclasses' }
     | { type: 'lineages' } // sous-races 2014 / lignées 2024 de l'espèce propriétaire (D17)
-    | { type: 'feature_group', group: FeatureTag }
+    // `key`: required by `class_option`, and only by it. Its options belong to the class, or to one of its subclasses.
+    | { type: 'feature_group', group: FeatureTag, key?: string }
     | { type: 'skills', from: SkillKey[] | 'all' }
     | { type: 'proficient_skills' }
     | { type: 'proficient_weapons' } // maîtrise d'armes 5.5 : N armes parmi celles déjà maîtrisées

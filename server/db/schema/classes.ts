@@ -29,6 +29,7 @@ const classes = sqliteTable('classes', {
   weaponMasteryCount: integer('weapon_mastery_count'),
   // Compétences gagnées en REJOIGNANT la classe par multiclassage ; la liste est celle de sa progression `skill`.
   multiclassSkillCount: integer('multiclass_skill_count').notNull().default(0),
+  allowsMulticlass: integer('allows_multiclass', { mode: 'boolean' }).notNull().default(true),
   multiclassPrerequisites: text('multiclass_prerequisites', { mode: 'json' }).$type<MulticlassPrerequisites>().notNull().default([]),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),

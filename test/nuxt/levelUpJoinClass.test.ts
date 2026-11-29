@@ -38,11 +38,11 @@ beforeAll(() => {
 })
 
 // Paladin 3 (FOR 15) : `cha` décide si SES prérequis (FOR 13 et CHA 13) sont remplis.
-async function mount(component: Component, cha: number, state: Partial<LevelUpState> = {}) {
+async function mount(component: Component, cha: number, state: Partial<LevelUpState> = {}, allowsMulticlass = true) {
   const charSheet = ref({
     id: 1,
     hpBase: 28,
-    classes: [{ classId: PALADIN, level: 3, isMain: true, class: { name: 'Paladin' } }],
+    classes: [{ classId: PALADIN, level: 3, isMain: true, class: { name: 'Paladin', allowsMulticlass } }],
     baseAbilityScores: [
       { abilityId: 'str', value: 15 },
       { abilityId: 'dex', value: 10 },
@@ -97,6 +97,13 @@ describe('Étape Classe du level-up — prérequis de multiclassage', () => {
     expect(levelUp.meetsTargetPrerequisites('wizard')).toBe(false)
     expect(card('Magicien').text()).toContain('INT ≥13 (8)')
     expect(card('Magicien').text()).toContain('Prérequis non remplis')
+  })
+
+  it('classe qui interdit le multiclassage : aucune autre classe proposée', async () => {
+    const { card, text } = await mount(LevelUpStepClass, 13, {}, false)
+    expect(text()).toContain('Cette classe ne permet pas le multiclassage')
+    expect(text()).not.toContain('② Nouvelle classe')
+    expect(card('Guerrier')).toBeUndefined()
   })
 
   it('non bloquant : une classe aux prérequis non remplis reste sélectionnable', async () => {

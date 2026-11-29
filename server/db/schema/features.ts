@@ -58,8 +58,19 @@ export interface FeatureMeta {
   spends?: { label: string, amount: number, minClassLevel?: number }[]
   /** Points que la réserve regagne sur décision du joueur ; `whenEmpty` : seulement réserve vide (Perfection de l'être : 4 ki à l'initiative). */
   regains?: { label: string, amount: number, minClassLevel?: number, whenEmpty?: boolean }[]
-  /** Capacité payée par la réserve d'une AUTRE feature (options de Métamagie) ; `spell_level` : coût = niveau du sort, minimum 1. */
-  cost?: { resource: ResourceKey, amount: number | 'spell_level' }
+  /**
+   * Capacité payée par la réserve d'une AUTRE feature (options de Métamagie) ; `spell_level` : coût = niveau du sort, minimum 1.
+   * `upgrades` : versions plus fortes, dont le montant s'ajoute au coût.
+   */
+  cost?: { resource: ResourceKey, amount: number | 'spell_level', upgrades?: { label: string, amount: number, minClassLevel?: number }[] }
+  /** Casts a spell of the class list, up to this level, at this level and without points; `maxUsesFormula` counts the uses. */
+  freeCast?: { spellLevel: number }
+  /** Spells may be cast for fewer points with a lesser effect. The app applies the cost and the smaller dice only. */
+  reducedCasting?: { reduction: Formula, minCost: number, ignoresOneFromClassLevel?: number }
+  /** Keeps points of this pool, rests included: `currentUses` counts what it HOLDS, up to `maxUsesFormula`. */
+  pointStore?: { resource: ResourceKey }
+  /** On a short rest, hit dice of the class give points back; `maxUsesFormula` counts the dice. */
+  hitDiceExchange?: { resource: ResourceKey }
 }
 
 export interface FeaturePrerequisite {
@@ -93,6 +104,8 @@ const features = sqliteTable(
     levelRequired: integer('level_required'),
     // Groupe d'options auquel la feature appartient. Indexé : résout `optionSource:{feature_group}`.
     tag: text('tag').$type<FeatureTag>(),
+    // Group of a `class_option`, as named by `optionSource.key`.
+    optionKey: text('option_key'),
     // Seuls les dons 2024 en portent une ; NULL ⇒ proposé par tout `optionSource:{feats}` sans catégorie.
     featCategory: text('feat_category').$type<FeatCategory>(),
     actionType: text('action_type').$type<ActionType>(),

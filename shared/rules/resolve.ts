@@ -14,6 +14,8 @@ export interface ResolvedOption {
   lineageId?: number // lineages : sous-race 2014 / lignée 2024 (D17)
   spellId?: number // spells
   value?: string // enum / skills / languages / tools (valeur typée sans table)
+  /** Subclass that gives access to the option. Always checked, unlike the prerequisites. */
+  requiredSubclassId?: number
   prerequisites?: FeaturePrerequisite | null
   /** Comparé au niveau de la classe propriétaire, pas au niveau total. */
   levelRequired?: number
@@ -176,12 +178,14 @@ export function resolveChoices(projection: CharacterProjection, catalog: Catalog
     const made = picks.filter(x => x.progressionId === p.progressionId).length
     const remaining = Math.max(0, count - made)
 
-    const rawOptions = p.optionSource.type === 'proficient_skills'
+    const rawOptions: ResolvedOption[] = p.optionSource.type === 'proficient_skills'
       ? proficientSkills.map(skill => ({ value: skill }))
       : p.optionSource.type === 'proficient_weapons'
         ? proficientWeapons.map(weapon => ({ value: weapon }))
         : (p.options ?? [])
-    const options = rawOptions.filter(o => isOptionEligible(o, ownerLevel, projection))
+    const options = rawOptions
+      .filter(o => o.requiredSubclassId == null || subclassIds.includes(o.requiredSubclassId))
+      .filter(o => isOptionEligible(o, ownerLevel, projection))
 
     choices.push({
       progressionId: p.progressionId,

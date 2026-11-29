@@ -28,6 +28,24 @@ const featureCondition = (id: SQL) => sql`(
   )
 )`
 
+// Spells that loadFreeCastSpells derives. Without a points table, every level up to the free cast counts as used: it
+// protects more spells, never fewer.
+const freeCastCondition = (id: SQL) => sql`EXISTS (
+  SELECT 1 FROM spells fs
+    JOIN character_classes fc ON fc.character_sheet_id = cs.id
+    JOIN classes fcl ON fcl.id = fc.class_id AND fcl.ruleset = fs.ruleset
+    JOIN features ff ON ff.class_id = fc.class_id AND ff.feature_type = 'class_feature' AND fc.level >= COALESCE(ff.level_required, 1)
+  WHERE fs.id = ${id}
+    AND fs.level <= json_extract(ff.meta, '$.freeCast.spellLevel')
+    AND fs.level > COALESCE(json_extract(fcl.spell_rules, '$.points.maxSpellLevel[' || (fc.level - 1) || ']'), 0)
+    AND (
+      EXISTS (SELECT 1 FROM spell_classes fsc WHERE fsc.spell_id = fs.id AND fsc.class_id = fc.class_id AND fsc.ruleset = fcl.ruleset)
+      OR (fc.level >= fcl.subclass_level AND EXISTS (
+        SELECT 1 FROM spell_subclasses fss WHERE fss.spell_id = fs.id AND fss.subclass_id = fc.subclass_id
+      ))
+    )
+)`
+
 // Whether the sheet `cs` uses the row `id`. These conditions cover what a deletion would erase from the sheet, and what
 // the sheet derives without storing it. One expression of `EXISTS`: D1 refuses more than 5 terms in a compound SELECT.
 const USAGE_CONDITIONS: Record<RemovableKind, (id: SQL) => SQL> = {
@@ -61,6 +79,7 @@ const USAGE_CONDITIONS: Record<RemovableKind, (id: SQL) => SQL> = {
         JOIN features gf ON gf.id = gfe.feature_id AND gf.pack_id = gs.pack_id
       WHERE gs.id = ${id} AND ${featureCondition(sql`gf.id`)}
     )
+    OR ${freeCastCondition(id)}
   )`,
   items: id => sql`(
     EXISTS (SELECT 1 FROM character_inventory ci WHERE ci.character_sheet_id = cs.id AND ci.item_id = ${id})

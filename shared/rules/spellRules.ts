@@ -4,8 +4,9 @@ export const SPELL_LEARNING_MODES = ['known', 'prepared', 'spellbook'] as const
 
 export type SpellLearning = (typeof SPELL_LEARNING_MODES)[number]
 
-// `known`: without preparing the spell; `prepared`: only when it is prepared.
-export const RITUAL_CASTING_MODES = ['none', 'known', 'prepared'] as const
+// `known`: without preparing the spell; `prepared`: only when it is prepared; `any`: without preparing it, from any class
+// list, up to the highest level the class can cast.
+export const RITUAL_CASTING_MODES = ['none', 'known', 'prepared', 'any'] as const
 
 const MAX_LEVEL = 20
 
@@ -21,9 +22,21 @@ const spellGainsSchema = z.array(z.object({
 
 export type SpellGain = z.infer<typeof spellGainsSchema>[number]
 
+// The pool itself is a class resource (`SPELL_POINTS`).
+const pointCastingSchema = z.object({
+  // Cost of a spell: the level it is cast at, plus this.
+  costBase: z.number().int().min(0).max(9),
+  // Highest level that points can pay for.
+  maxSpellLevel: levelTableSchema.refine(table => table.every(level => level <= 9), 'Not a spell level'),
+}).strict()
+
+export type PointCasting = z.infer<typeof pointCastingSchema>
+
 const commonRules = {
   cantripsKnown: levelTableSchema,
   ritualCasting: z.enum(RITUAL_CASTING_MODES),
+  // Required by the `points` type, and only by it (`resolveClassSpellcasting`).
+  points: pointCastingSchema.optional(),
 }
 
 // Prepared spells per day: spellcasting modifier + class level / divisor, rounded down.
@@ -38,7 +51,13 @@ export const spellRulesSchema = z.discriminatedUnion('learning', [
     // Spells already counted in `spellsKnown` that may come from any class list.
     anyListSpells: spellGainsSchema,
   }).strict(),
-  z.object({ learning: z.literal('prepared'), ...commonRules, preparedLevelDivisor }).strict(),
+  z.object({
+    learning: z.literal('prepared'),
+    ...commonRules,
+    // One or the other: a formula, or the number of prepared spells at each level.
+    preparedLevelDivisor: preparedLevelDivisor.optional(),
+    preparedSpells: levelTableSchema.optional(),
+  }).strict(),
   z.object({
     learning: z.literal('spellbook'),
     ...commonRules,
@@ -46,7 +65,11 @@ export const spellRulesSchema = z.discriminatedUnion('learning', [
     spellsKnown: levelTableSchema,
     preparedLevelDivisor,
   }).strict(),
-])
+]).superRefine((rules, ctx) => {
+  if (rules.learning === 'prepared' && (rules.preparedLevelDivisor === undefined) === (rules.preparedSpells === undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['preparedSpells'], message: 'Either `preparedLevelDivisor` or `preparedSpells`' })
+  }
+})
 
 export type SpellRules = z.infer<typeof spellRulesSchema>
 
@@ -61,7 +84,7 @@ export const subclassSpellRulesSchema = z.object({
     // Schools (names in the database) of the spells, except as many as `anySchoolSpells` gives.
     schools: z.array(z.string().min(1)).min(1),
     anySchoolSpells: spellGainsSchema,
-    rules: spellRulesSchema,
+    rules: spellRulesSchema.refine(rules => !rules.points, 'A subclass casts with slots'),
   }).strict().nullable(),
   // Spells of any class list, on top of the spells known.
   extraSpells: spellGainsSchema,

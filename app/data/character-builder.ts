@@ -1422,7 +1422,6 @@ export const BACKGROUNDS: BackgroundData[] = [
 // Ré-exports sous les noms historiques (source unique : shared/rules/spellSlots.ts).
 export {
   slotsForLevel as spellSlotsAtLevel,
-  maxSpellLevelForLevel as maxSpellLevelAtLevel,
 } from '~~/shared/rules/spellSlots'
 
 // Ré-exports sous les noms historiques (source unique : shared/rules/math.ts).

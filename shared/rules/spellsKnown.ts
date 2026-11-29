@@ -17,11 +17,12 @@ export function spellsKnownAt(rules: SpellRules | null, level: number): number {
 }
 
 /**
- * Sorts préparés par jour, au moins un ; `null` pour une classe qui ne prépare pas (sorts connus, ou pas d'incantation).
+ * Sorts préparés par jour, d'après la table de la classe ou sa formule (au moins un) ; `null` pour une classe qui ne prépare pas (sorts connus, ou pas d'incantation).
  */
 export function preparedSpellsLimit(rules: SpellRules | null, level: number, spellcastingMod: number): number | null {
   if (!rules || rules.learning === 'known' || level < 1) return null
-  return Math.max(1, spellcastingMod + Math.floor(level / rules.preparedLevelDivisor))
+  if (rules.learning === 'prepared' && rules.preparedSpells) return atLevel(rules.preparedSpells, level)
+  return Math.max(1, spellcastingMod + Math.floor(level / (rules.preparedLevelDivisor ?? 1)))
 }
 
 // Multiclassage (PHB 2014 p.164) : sorts connus et préparés déterminés classe par classe, comme un

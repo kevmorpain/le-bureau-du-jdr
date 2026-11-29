@@ -58,7 +58,9 @@ export function resolveClassSpellcasting(cls: SpellcastingClassRow, subclass?: S
     }
   }
 
-  const rules = type === 'none' ? null : spellRulesSchema.safeParse(cls.spellRules).data ?? null
+  const parsedRules = type === 'none' ? null : spellRulesSchema.safeParse(cls.spellRules).data ?? null
+  // Rules made for the other way of paying would give a wrong highest spell level.
+  const rules = parsedRules && (type === 'points') === !!parsedRules.points ? parsedRules : null
   const isComplete = subclassRules.success && (type === 'none' || rules !== null)
   return {
     status: !isComplete ? 'missing' : type === 'none' ? 'none' : 'ready',
@@ -77,16 +79,25 @@ export interface SpellcastingInfo {
   startsAtLevel: number
 }
 
-/** Premier niveau de classe qui donne un emplacement de sort. */
-export function firstCastingLevel(type: CasterType): number {
+type CastingMeans = Pick<ClassSpellcasting, 'type' | 'rules'>
+
+/** Highest level of the spells that slots or points can pay for at this class level; 0: none. */
+export function getMaxSpellLevel({ type, rules }: CastingMeans, level: number): number {
+  if (type === 'none' || level < 1) return 0
+  if (type === 'points') return rules?.points?.maxSpellLevel[Math.min(level, 20) - 1] ?? 0
+  return maxSpellLevelForLevel(type, level)
+}
+
+/** First class level at which the class can cast a leveled spell. */
+export function firstCastingLevel(means: CastingMeans): number {
   for (let level = 1; level <= 20; level++) {
-    if (maxSpellLevelForLevel(type, level) > 0) return level
+    if (getMaxSpellLevel(means, level) > 0) return level
   }
   return 1
 }
 
 /** `null` si ni la classe ni sa sous-classe n'incantent, ou sans caractéristique d'incantation. */
-export function spellcastingInfoOf({ type, ability }: Pick<ClassSpellcasting, 'type' | 'ability'>): SpellcastingInfo | null {
+export function spellcastingInfoOf({ type, ability, rules }: Pick<ClassSpellcasting, 'type' | 'ability' | 'rules'>): SpellcastingInfo | null {
   if (type === 'none' || !ability) return null
-  return { ability, type, startsAtLevel: firstCastingLevel(type) }
+  return { ability, type, startsAtLevel: firstCastingLevel({ type, rules }) }
 }

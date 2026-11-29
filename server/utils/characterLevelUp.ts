@@ -15,6 +15,7 @@ import { levelUpReplacements } from '~~/server/utils/duplicateProficiencies'
 import { hitDieSidesOf } from '~~/shared/rules/hitDice'
 import { hitPointGain } from '~~/shared/rules/hitPoints'
 import { loadSheetRelations, sheetHitPointsOf } from '~~/server/utils/characterSheetLoader'
+import { getMulticlassError } from '~~/server/utils/multiclass'
 import { combinedSpellSlots } from '~~/shared/rules/spellSlots'
 import { multiclassSkillGrant } from '~~/shared/rules/multiclass'
 import { choicesGainedAtLevelUp, isPickChoice, type ResolvedChoice } from '~~/shared/rules/resolve'
@@ -298,6 +299,8 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
       ? `La classe (id=${cls.id}) est déjà au niveau ${existingClass.level} sur la fiche : ce n'est pas un multiclassage.`
       : `La classe (id=${cls.id}) n'est pas sur la fiche : seul un multiclassage peut l'ajouter.`)
   }
+  const multiclassError = await getMulticlassError(db, characterSheetId, [...new Set([...currentClasses.map(c => c.classId), cls.id])])
+  if (multiclassError) throw new CharacterValidationError(multiclassError)
   const hitDieSides = hitDieSidesOf(cls.hitDice)
   if (hitDieSides && d.hpDie > Number(hitDieSides)) throw new CharacterValidationError(`Le dé de vie (${d.hpDie}) dépasse le d${hitDieSides} de la classe.`)
   const hpGained = hitPointGain(d.hpDie, sheetHitPointsOf(await loadSheetRelations(db, characterSheetId)).naturalConMod)

@@ -138,7 +138,17 @@
       @set-remaining="handleSetRemaining"
     >
       <template
-        v-if="selectedSource?.kind === 'weapon'"
+        v-if="selectedSource?.kind === 'spell' && reduction && canReduce(selectedSource.characterSpell)"
+        #options
+      >
+        <SheetReducedCasting
+          v-model:is-reduced="isReduced"
+          v-model:keeps-dice="keepsDice"
+          :reduction="reduction"
+        />
+      </template>
+      <template
+        v-else-if="selectedSource?.kind === 'weapon'"
         #options
       >
         <SheetWeaponOptions
@@ -177,6 +187,7 @@ import { useCombatTracker } from '~/composables/character/useCombatTracker'
 import type { CharacterSpellWithSpell } from '~/composables/character/useCharacterSpells'
 import { usePlayCardDetails, type PlayActionKey } from '~/composables/character/usePlayCardDetails'
 import { usePlayCards } from '~/composables/character/usePlayCards'
+import { usePointCasting } from '~/composables/character/usePointCasting'
 import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
 import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { useSlotDamage } from '~/composables/character/useSlotDamage'
@@ -210,9 +221,11 @@ const {
   isDying, setThrowing, setRangeChoice, setUsingTwoHanded,
 } = sheet
 const spellCasting = useSpellCasting(characterSheetRef, { ...sheet, spellSlots })
+const pointCasting = usePointCasting(characterSheetRef, sheet)
+const { pool: spellPointPool, reduction, isReduced, keepsDice, canReduce, resetReduction } = pointCasting
 const { getFacts: getFeatureFacts } = useFeatureFacts(characterSheetRef)
-const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting })
-const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites } = usePlayCardDetails({ ...sheet, getFeatureFacts, spellSlots, spellCasting })
+const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting, pointCasting })
+const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites } = usePlayCardDetails({ ...sheet, getFeatureFacts, spellSlots, spellCasting, pointCasting })
 const { roll } = useDiceRoller()
 const { rollAttack, rollDamage, rollOffhandDamage, rollExtraDice } = useWeaponAttacks({ ...sheet, roll })
 const { slots, rollSlotDamage } = useSlotDamage({ spellSlots, roll })
@@ -283,16 +296,17 @@ const selectedActions = computed(() => (selectedCard.value && selectedSource.val
 
 const attackCost = ref<AttackCost>('action')
 
-const getDefaultSlotKey = () => selectedDetail.value?.slotOptions.find(slot => slot.current > 0)?.key ?? null
+const getDefaultSlotKey = () => selectedDetail.value?.slotOptions.find(slot => slot.isAvailable)?.key ?? null
 
 // After a cast empties the chosen slot level, the next cast falls back to the next level still available.
 watch(() => selectedDetail.value?.slotOptions, (options) => {
   const selected = options?.find(slot => slot.key === selectedSlotKey.value)
-  if (!selected || selected.current === 0) selectedSlotKey.value = getDefaultSlotKey()
+  if (!selected?.isAvailable) selectedSlotKey.value = getDefaultSlotKey()
 })
 
 const handleSelect = (key: string) => {
   selectedKey.value = selectedKey.value === key ? null : key
+  resetReduction()
   selectedSlotKey.value = getDefaultSlotKey()
   attackCost.value = 'action'
 }
@@ -321,11 +335,12 @@ const handleSetRemaining = async (remaining: number) => {
 }
 
 // Uses and payment leave together: nothing is spent when the reserve cannot pay.
-const handleUse = async (card: PlayCard) => {
+const handleUse = async (card: PlayCard, upgradeAmount = 0) => {
   if (card.payment) {
     const group = resourceGroups.value.find(({ key }) => key === card.payment!.resource)
-    if (!group || !canSpend(group, card.payment.amount)) return
-    await spend(group, card.payment.amount)
+    const amount = card.payment.amount + upgradeAmount
+    if (!group || !canSpend(group, amount)) return
+    await spend(group, amount)
   }
   if (card.uses) await handleSetRemaining(card.uses.remaining - 1)
   spendAction(card.cost)
@@ -334,7 +349,17 @@ const handleUse = async (card: PlayCard) => {
 const handleCast = async (key: PlayActionKey, characterSpell: CharacterSpellWithSpell, cost: ActionCost) => {
   if (key === 'cast-slot') {
     if (!selectedSlot.value) return
-    spellCasting.castWithSlot(characterSpell, selectedSlot.value.level, selectedSlot.value.slotType, null)
+    const { payment, level, reducesDice } = selectedSlot.value
+    if (payment.kind === 'slot') {
+      spellCasting.castWithSlot(characterSpell, level, payment.slotType, null)
+    } else {
+      const isPaid = payment.kind === 'free'
+        ? await setFeatureSpent(payment.featureId, payment.max - payment.remaining + 1)
+        : !!spellPointPool.value && await spend(spellPointPool.value, payment.cost)
+      if (!isPaid) return
+      spellCasting.resolveCast(characterSpell, level, { reducesDice })
+      resetReduction()
+    }
   } else if (key === 'cast-arcanum') {
     if (!await spellCasting.castArcanum(characterSpell)) return
   } else {
@@ -363,7 +388,10 @@ const handleAction = (key: PlayActionKey) => {
     rollOffhandDamage(card.id)
     spendAction('bonus')
   } else if (key === 'open-reserve') openReserve(card.points!.resource)
-  else if (key === 'use') void handleUse(card)
+  else if (key.startsWith('use-upgrade-')) {
+    const upgrade = card.payment?.upgrades[Number(key.slice('use-upgrade-'.length))]
+    if (upgrade) void handleUse(card, upgrade.amount)
+  } else if (key === 'use') void handleUse(card)
   else if (key === 'activate') {
     void setActive(card.id, true, getPool(card.id))
     spendAction(card.cost)

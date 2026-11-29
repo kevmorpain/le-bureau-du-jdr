@@ -477,6 +477,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     allCharacterFeatures,
     classTraits,
     resourceGroups,
+    formulaContext,
     featuresEndingWhenUnconscious,
     featuresLapsingWithoutCombat,
     spellcastingBlockedWarning,

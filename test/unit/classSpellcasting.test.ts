@@ -144,10 +144,10 @@ describe('hasGainBeforeSubclass', () => {
 
 describe('spellcastingInfoOf', () => {
   it('l\'incantation commence au premier niveau qui donne un emplacement', () => {
-    expect((['full', 'pact', 'half', 'third'] as const).map(firstCastingLevel)).toEqual([1, 1, 2, 3])
+    expect((['full', 'pact', 'half', 'third'] as const).map(type => firstCastingLevel({ type, rules: null }))).toEqual([1, 1, 2, 3])
     expect(spellcastingInfoOf(resolve('Paladin'))).toEqual({ ability: 'cha', type: 'half', startsAtLevel: 2 })
     expect(spellcastingInfoOf(resolve('Guerrier', 'Chevalier occulte'))).toEqual({ ability: 'int', type: 'third', startsAtLevel: 3 })
-    expect(spellcastingInfoOf({ type: 'full', ability: null })).toBeNull()
+    expect(spellcastingInfoOf({ type: 'full', ability: null, rules: null })).toBeNull()
   })
 })
 

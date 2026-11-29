@@ -221,7 +221,7 @@ const isEldritchBlast = computed(() => props.spell.name === 'Décharge occulte')
 
 const displayedRange = computed(() => {
   if (isEldritchBlast.value && props.eldritchBlastRangeExtended) return '90 m'
-  return formatRange(props.spell.range)
+  return formatRange(props.spell.range, props.spell.isTouch)
 })
 
 const levels = computed(() => baseCastLevels(props.spell, props.characterLevel))

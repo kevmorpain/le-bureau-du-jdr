@@ -23,14 +23,14 @@
       >
         <DsGroupTitle :label="$t('sheet.rest.hit_dice_title', { die: group.die, modifier: formatModifier(conModifier) })" />
         <p class="hint">
-          {{ $t('sheet.rest.hit_dice_summary', { chosen: chosenOf(group.die).length, left: group.remaining - chosenOf(group.die).length }) }}
+          {{ $t('sheet.rest.hit_dice_summary', { chosen: chosenOf(group.die).length, left: leftOf(group) }) }}
         </p>
         <div class="dice__row">
           <DsHitDie
             v-for="index in group.total"
             :key="index"
             :die="`d${group.die}`"
-            :spent="index > group.remaining"
+            :spent="isDieUnavailable(group, index)"
             :chosen="isChosen(group.die, index)"
             :value="valueOf(group.die, index)"
             @click="handleToggleDie(group.die, index)"
@@ -71,6 +71,52 @@
       >
         {{ $t('sheet.rest.rolls', { rolls: chosen.map(d => `${d.value} ${formatModifier(conModifier)}`).join(' · '), total: healing }) }}
       </p>
+      <div
+        v-if="exchange && exchangeLimit > 0"
+        class="dice"
+      >
+        <DsGroupTitle :label="exchange.name" />
+        <p class="hint">
+          {{ $t('sheet.rest.exchange.summary', { chosen: exchanged.length, limit: exchangeLimit, die: exchange.die }) }}
+        </p>
+        <div class="dice__row">
+          <DsHitDie
+            v-for="index in exchangeLimit"
+            :key="index"
+            :die="`d${exchange.die}`"
+            :spent="false"
+            :chosen="index <= exchanged.length"
+            :value="exchanged[index - 1]?.value ?? null"
+            @click="handleToggleExchange(index)"
+          />
+        </div>
+        <div
+          v-if="exchanged.length && isManual"
+          class="manual"
+        >
+          <label
+            v-for="(die, index) in exchanged"
+            :key="die.key"
+            class="manual__roll"
+          >
+            <span>{{ $t('sheet.rest.die_n', { n: index + 1 }) }}</span>
+            <DsNumberField
+              v-model="die.value"
+              :label="$t('sheet.rest.die_result', { n: index + 1 })"
+              :min="1"
+              :max="Number(die.die)"
+              :placeholder="`d${die.die}`"
+              :width="60"
+            />
+          </label>
+        </div>
+        <p
+          v-if="exchanged.length && isExchangeRolled"
+          class="rolls"
+        >
+          {{ $t('sheet.rest.exchange.gain', { rolls: exchangeRolls.join(' + '), modifier: formatModifier(conModifier), points: $t(`sheet.resources.amounts.${exchange.resource}`, exchangeGain) }) }}
+        </p>
+      </div>
       <DsLinkButton
         v-if="rollsEnabled && hitDice.length"
         class="self-start"
@@ -183,6 +229,8 @@ import type { DsOption } from '~/components/ds/DsSegmented.vue'
 import type { SlotsByType } from '~/composables/character/useCharacterSpellcasting'
 import { useRestRecap, type RechargeDie, type RestRecapRow } from '~/composables/character/useRestRecap'
 import type { RechargeRoll } from '~/composables/useRest'
+import { resourceFeaturesOf } from '~~/shared/rules/classResources'
+import { getHitDiceExchange, getHitDiceExchangeGain } from '~~/shared/rules/spellPoints'
 import { hitDiceTotals, remainingHitDice } from '~~/shared/rules/hitDice'
 import type { RestType } from '~~/shared/utils/rest'
 
@@ -193,13 +241,14 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
 const spellSlots = inject<Ref<SlotsByType>>('spellSlots')!
-const { abilityModifiers, exhaustionLevel, maxHitPointsFor, effectiveMaxHp, refreshInventory } = useCharacterSheet(characterSheet)
+const { abilityModifiers, formulaContext, exhaustionLevel, maxHitPointsFor, effectiveMaxHp, refreshInventory } = useCharacterSheet(characterSheet)
 const { shortRest, longRest, dawn, isResting } = useRest(characterSheet, spellSlots, maxHitPointsFor, { onRested: refreshInventory })
 const { recapFor } = useRestRecap(characterSheet, spellSlots)
 const { roll, rollsEnabled } = useDiceRoller()
 
 const rest = ref<RestType>('short')
 const chosen = ref<ChosenDie[]>([])
+const exchanged = ref<ChosenDie[]>([])
 const isManualChoice = ref(false)
 const isFedAndWatered = ref(true)
 const rechargeValues = ref<Record<number, number | null>>({})
@@ -210,6 +259,7 @@ watch(open, (isOpen) => {
   if (!isOpen) return
   rest.value = 'short'
   chosen.value = []
+  exchanged.value = []
   isManualChoice.value = false
   isFedAndWatered.value = true
   rechargeValues.value = {}
@@ -226,6 +276,48 @@ const hitDice = computed(() => {
 })
 
 const chosenOf = (die: string) => chosen.value.filter(d => d.die === die)
+
+const exchange = computed(() =>
+  getHitDiceExchange(resourceFeaturesOf(characterSheet.value.features ?? []), characterSheet.value.classes ?? [], formulaContext.value))
+
+// Both uses draw from the same dice.
+const exchangeLimit = computed(() => {
+  if (!exchange.value) return 0
+  const { die, remaining } = exchange.value
+  const left = (hitDice.value.find(group => group.die === die)?.remaining ?? 0) - chosenOf(die).length
+  return Math.max(0, Math.min(remaining, left))
+})
+watch(exchangeLimit, (limit) => {
+  exchanged.value = exchanged.value.slice(0, limit)
+})
+
+const rollExchangeDie = (die: string) => (isManual.value ? null : roll(t('sheet.rest.hit_die_roll', { die }), 0, Number(die), 1))
+
+// A die already rolled keeps its result: only the last ones can be put back.
+const handleToggleExchange = (index: number) => {
+  const die = exchange.value?.die
+  if (!die) return
+  if (index <= exchanged.value.length) {
+    exchanged.value = exchanged.value.slice(0, index - 1)
+    return
+  }
+  const added = Array.from({ length: index - exchanged.value.length }, (_, i): ChosenDie => {
+    const position = exchanged.value.length + i + 1
+    return { key: `exchange-${position}`, die, index: position, value: rollExchangeDie(die) }
+  })
+  exchanged.value = [...exchanged.value, ...added]
+}
+
+const isRollValid = ({ value, die }: ChosenDie) => value !== null && Number.isInteger(value) && value >= 1 && value <= Number(die)
+const isExchangeRolled = computed(() => exchanged.value.every(isRollValid))
+const exchangeRolls = computed(() => exchanged.value.map(({ value }) => value ?? 0))
+const exchangeGain = computed(() => getHitDiceExchangeGain(exchangeRolls.value, conModifier.value))
+
+const exchangedOf = (die: string) => exchanged.value.filter(d => d.die === die).length
+const leftOf = ({ die, remaining }: { die: string, remaining: number }) => remaining - chosenOf(die).length - exchangedOf(die)
+// A chosen die can always be put back, whichever it is.
+const isDieUnavailable = (group: { die: string, remaining: number }, index: number) =>
+  !isChosen(group.die, index) && (index > group.remaining || leftOf(group) <= 0)
 const findChosen = (die: string, index: number) => chosen.value.find(d => d.die === die && d.index === index)
 const isChosen = (die: string, index: number) => !!findChosen(die, index)
 const valueOf = (die: string, index: number) => findChosen(die, index)?.value ?? null
@@ -243,6 +335,7 @@ const handleToggleDie = (die: string, index: number) => {
 const handleToggleManual = () => {
   isManualChoice.value = !isManualChoice.value
   chosen.value = chosen.value.map(d => ({ ...d, value: isManual.value ? null : rollDie(d.die) }))
+  exchanged.value = exchanged.value.map(d => ({ ...d, value: rollExchangeDie(d.die) }))
 }
 
 // Each die heals its roll plus the Constitution modifier, never below zero.
@@ -284,13 +377,20 @@ const rechargeRolls = computed<RechargeRoll[]>(() => (isManual.value
   : []))
 
 const canConfirm = computed(() =>
-  (rest.value !== 'short' || chosen.value.every(die => die.value !== null))
+  (rest.value !== 'short' || (chosen.value.every(die => die.value !== null) && isExchangeRolled.value))
   && (!isManual.value || rechargeDice.value.every(isRechargeEntered)))
 
 const handleConfirm = async (close: () => void) => {
   if (!canConfirm.value) return
-  if (rest.value === 'short') await shortRest(chosen.value.map(die => ({ die: die.die, count: 1, healAmount: healOf(die) })), rechargeRolls.value)
-  else if (rest.value === 'long') await longRest(exhaustionLevel.value > 0 ? isFedAndWatered.value : true, rechargeRolls.value)
+  if (rest.value === 'short') {
+    await shortRest(
+      chosen.value.map(die => ({ die: die.die, count: 1, healAmount: healOf(die) })),
+      rechargeRolls.value,
+      exchange.value && exchanged.value.length
+        ? { exchange: exchange.value, rolls: exchangeRolls.value, conModifier: conModifier.value }
+        : null,
+    )
+  } else if (rest.value === 'long') await longRest(exhaustionLevel.value > 0 ? isFedAndWatered.value : true, rechargeRolls.value)
   else await dawn(rechargeRolls.value)
   close()
 }
