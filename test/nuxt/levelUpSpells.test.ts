@@ -35,6 +35,9 @@ const SPELLS = [
   spell(26, 'Boule de feu', 3, 'Magicien'),
   spell(27, 'Rayon empoisonné', 1, 'Magicien', 'Necromancy'),
   spell(28, 'Sommeil', 1, 'Magicien', 'Enchantment'),
+  spell(50, 'Mains brûlantes', 1, 'subclass 1006'),
+  spell(51, 'Boule de feu', 3, 'subclass 1006'),
+  spell(52, 'Lueurs féeriques', 1, 'subclass 1007'),
   spell(40, 'Sommeil', 1, 'Barde'),
   spell(41, 'Soins', 1, 'Barde'),
   spell(30, 'Marque du chasseur', 1, 'Rôdeur'),
@@ -44,25 +47,27 @@ const SPELLS = [
 
 beforeAll(() => {
   registerEndpoint('/api/spells', (event) => {
-    const { className } = getQuery(event) as { className?: string }
-    return className ? SPELLS.filter(s => s.className === className) : SPELLS
+    const { className, subclassId } = getQuery(event) as { className?: string, subclassId?: string }
+    return className ? SPELLS.filter(s => s.className === className || (subclassId && s.className === `subclass ${subclassId}`)) : SPELLS
   })
   registerEndpoint('/api/catalog/invocations', () => [])
   registerEndpoint('/api/catalog/classes', () => CATALOG_CLASSES)
 })
 
-type ClassFixture = { id: number, name: string, level: number }
+type ClassFixture = { id: number, name: string, level: number, subclassId?: number }
 
 // Ids des classes de ce fichier, que le catalogue doit porter : la fiche et le catalogue désignent la même ligne.
 const CLASS_IDS: Record<string, number> = { Clerc: 3, Guerrier: 5, Magicien: 6, Barde: 7, Rôdeur: 9 }
 const CATALOG_CLASSES = catalogClasses().map(c => ({ ...c, id: CLASS_IDS[c.name] ?? c.id + 100 }))
 const subclassIdOf = (name: string) => CATALOG_CLASSES.flatMap(c => c.subclasses).find(sub => sub.name === name)!.id
+const WARLOCK_ID = CATALOG_CLASSES.find(c => c.name === 'Occultiste')!.id
+const subclassRow = (id?: number) => CATALOG_CLASSES.flatMap(c => c.subclasses).find(sub => sub.id === id) ?? null
 const classRow = (name: string) => CATALOG_CLASSES.find(c => c.name === name) ?? { name }
 
 const sheet = (classes: ClassFixture[], knownSpellIds: number[] = []) => ({
   id: 1,
   ruleset: '5',
-  classes: classes.map((c, i) => ({ classId: c.id, level: c.level, isMain: i === 0, class: classRow(c.name) })),
+  classes: classes.map((c, i) => ({ classId: c.id, level: c.level, isMain: i === 0, class: classRow(c.name), subclassId: c.subclassId ?? null, subclass: subclassRow(c.subclassId) })),
   baseAbilityScores: [{ abilityId: 'int', value: 16 }, { abilityId: 'wis', value: 16 }, { abilityId: 'cha', value: 16 }],
   proficiencyOverrides: [],
   spells: knownSpellIds.map((spellId) => {
@@ -159,6 +164,27 @@ describe('Étape Magie du level-up — multiclassage vers un lanceur', () => {
     expect(levelUp.cantripsToLearn.value).toBe(3)
     expect(levelUp.spellsToLearn.value).toBe(0)
     expect(text()).toMatch(/Sorts mineurs ?0\/3/)
+  })
+})
+
+describe('Étape Magie du level-up — spells a subclass adds to the class list', () => {
+  const learnable = (levelUp: ReturnType<typeof useLevelUp>) => levelUp.learnableSpells.value.map(s => s.name)
+
+  it('offers the spells of the patron chosen at this level, within the spell level reached', async () => {
+    const { levelUp } = await mountSpellsStep([{ id: 5, name: 'Guerrier', level: 3 }], 'warlock', 0, [], { newSubclassId: 1006 })
+    await waitFor(() => learnable(levelUp).includes('Mains brûlantes'))
+    expect(learnable(levelUp)).toContain('Maléfice')
+    expect(learnable(levelUp)).not.toContain('Boule de feu')
+
+    levelUp.state.value.newSubclassId = 1007
+    await waitFor(() => learnable(levelUp).includes('Lueurs féeriques'))
+    expect(learnable(levelUp)).not.toContain('Mains brûlantes')
+  })
+
+  it('offers the spells of a patron already on the sheet', async () => {
+    const { levelUp } = await mountSpellsStep([{ id: WARLOCK_ID, name: 'Occultiste', level: 4, subclassId: 1006 }], 'warlock', 4)
+    await waitFor(() => learnable(levelUp).includes('Boule de feu'))
+    expect(learnable(levelUp)).not.toContain('Lueurs féeriques')
   })
 })
 

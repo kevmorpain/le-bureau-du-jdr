@@ -273,6 +273,11 @@ const alreadyExpertLabels = computed(() => {
 })
 
 function selectSubclass(sub: { id: number, name: string }) {
+  // Another subclass has another spell list: a hidden spell would stay chosen, and the server would refuse it.
+  if (state.value.newSubclassId != null && state.value.newSubclassId !== sub.id) {
+    state.value.newCantripIds = []
+    state.value.newSpellIds = []
+  }
   state.value.newSubclassId = sub.id
   state.value.newSubclassName = sub.name
 }

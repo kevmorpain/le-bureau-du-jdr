@@ -33,7 +33,7 @@ Toutes les seeds de référence sont idempotentes — elles peuvent être relanc
 | `classes` | `classes.ts` | Select + update/insert | |
 | `backgrounds` | `backgrounds.ts` | `upsertByName` | |
 | `barbare` … `warlock` | `[classe].ts` | Vérification par (classId, nom) | 12 classes, features + sous-classes. `warlock.ts` insère aussi le catalogue de manifestations occultes (`warlock_invocations.ts`, 33 entrées avec `featureType: 'eldritch_invocation'`) |
-| `spells` | `spells.ts` | `upsertByName` + `onConflictDoNothing` pour liens | Insère aussi les associations `spell_classes` |
+| `spells` | `spells.ts` | Par (nom, édition), resynchronisé ; liens ajoutés, et leur `source` resynchronisée | Insère aussi les associations `spell_classes` et `spell_subclasses`, mais n'en supprime jamais : retirer un lien demande une migration |
 | `items` | `items.ts` | Par (type, nom) parmi les objets publics, resynchronisé | L'identifiant du seed ne sert que s'il est libre : les objets personnalisés prennent les suivants. Une migration ne fixe donc jamais l'identifiant d'un objet et ne modifie un objet qu'avec une condition sur `is_custom` (gardé par `test/unit/itemMigrationContracts.test.ts`) |
 | `feats` | `feats.ts` | Par (nom, ruleset) | Dons, avec leurs effets |
 | `characterSheets` | `character_sheets.ts` | Vérification par nom | **Dev uniquement** — commenté dans `run.ts` |
@@ -118,7 +118,13 @@ Ajouter un sort à une classe :
 { spellName: 'Nouveau sort', classNames: ['Magicien', 'Barde'] },
 ```
 
-Le seed insère automatiquement les liens `spell_classes` (table de jointure `spellId × classId`) en même temps que les sorts.
+Le seed insère automatiquement les liens `spell_classes` (table de jointure `spellId × classId`) en même temps que les sorts. Il n'en supprime jamais : un lien retiré du fichier doit l'être aussi par une migration.
+
+Les classes viennent de la fiche AideDD du sort (`class='classe'`). Celles qu'un autre livre ajoute (`class='tcoe'`, pour Tasha) vont dans `spell_class_mappings_tasha.ts` avec `source: 'tasha'` : `spell_classes.source` ne les montre qu'avec le contenu étendu, même si le sort est du socle. `spellSeedData.test.ts` vérifie que chaque sort a au moins une classe hors de ces ajouts.
+
+Un sort qu'une seule sous-classe permet d'avoir n'est pas lié à sa classe :
+- **ajouté à la liste**, il s'apprend comme les autres (patrons de l'Occultiste) : `spell_subclass_mappings.ts`, que le même seed écrit dans `spell_subclasses` ;
+- **donné et toujours préparé** (domaine, serment, cercle de la terre) : un effet (`alwaysPreparedSpells.ts`).
 
 ---
 
@@ -132,6 +138,8 @@ Le seed insère automatiquement les liens `spell_classes` (table de jointure `sp
 | `warlock_invocations.ts` | 33 manifestations occultes (PHB 2014 + TCoE) avec prérequis et effets (`spell_grant`, `eldritch_blast_modifier`, `pact_weapon_modifier`, `sight_modifier`, `skill_proficiency`, `advantage`…) |
 | `spells.ts` | Les sorts du catalogue d'origine (`baseSpells`) avec composantes, dégâts/soins, DC, concentration, rituel, plus un fichier par tranche de niveau du socle (`spells_niveau_N.ts`, avec ses liens de classes), fusionnés à la fin du fichier |
 | `spell_class_mappings.ts` | Associations sorts↔classes |
+| `spell_class_mappings_tasha.ts` | Classes que Tasha ajoute à des sorts du socle |
+| `spell_subclass_mappings.ts` | Sorts qu'une sous-classe ajoute à la liste de sa classe ; ceux des patrons viennent de `warlockPatronSpells.ts`, qui en tire aussi le texte des capacités |
 | `rollTables.ts` | Tables à lancer, clé canonique dans `shared/rules/rollTables.ts` ; Pic de magie sauvage et Réincarnation repris d'AideDD, les tables de sort Confusion et Espièglerie de nathair écrites par nous |
 | `items.ts` | Objets (armes, armures, équipement, outils) |
 

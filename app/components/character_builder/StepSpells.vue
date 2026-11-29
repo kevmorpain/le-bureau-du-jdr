@@ -487,6 +487,7 @@ const {
   preparedLimit,
   freeListPicks,
   spellListClassName,
+  spellListSubclassId,
   schoolRestriction,
   pactBoon,
   ABILITY_SHORT,
@@ -505,7 +506,7 @@ const filterRitual = ref(false)
 const catalogQuery = useCatalogQuery(ruleset)
 
 const { data: allSpells, pending } = useFetch<Spell[]>('/api/spells', {
-  query: computed(() => ({ className: spellListClassName.value, ...catalogQuery.value })),
+  query: computed(() => ({ className: spellListClassName.value, subclassId: spellListSubclassId.value, ...catalogQuery.value })),
   immediate: true,
 })
 

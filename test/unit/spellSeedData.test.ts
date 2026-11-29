@@ -3,6 +3,7 @@ import { spells } from '../../server/db/seeds/data/spells'
 import { spellClassMappings } from '../../server/db/seeds/data/spell_class_mappings'
 import { nameRulesetKey, rulesetOf } from '../../server/db/seeds/lib/rulesetOf'
 import { rollTables } from '../../server/db/seeds/data/rollTables'
+import { CORE_SOURCE } from '../../shared/rules/source'
 import { parseDiceNotation } from '../../shared/rules/spellScaling'
 
 // Le seed lie sorts et classes par NOM : un nom de mapping sans sort correspondant est ignoré en
@@ -17,6 +18,18 @@ describe('seed sorts — cohérence des données', () => {
   it('aucun sort n\'est déclaré deux fois pour une même édition', () => {
     const keys = spells.map(s => nameRulesetKey(s))
     expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([])
+  })
+
+  it('every spell is on the list of at least one class, without the additions of another book', () => {
+    const linked = new Set(spellClassMappings
+      .filter(m => (m.source ?? CORE_SOURCE) === CORE_SOURCE && m.classNames.length)
+      .map(m => nameRulesetKey({ name: m.spellName, ruleset: m.ruleset })))
+    expect(spells.filter(s => !linked.has(nameRulesetKey(s))).map(s => s.name)).toEqual([])
+  })
+
+  it('a spell is linked only once to a class, whatever the source', () => {
+    const links = spellClassMappings.flatMap(m => m.classNames.map(c => `${nameRulesetKey({ name: m.spellName, ruleset: m.ruleset })} ${c}`))
+    expect(links.filter((link, i) => links.indexOf(link) !== i)).toEqual([])
   })
 })
 

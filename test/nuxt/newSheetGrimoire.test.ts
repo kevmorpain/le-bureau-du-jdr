@@ -13,6 +13,7 @@ mockNuxtImport('navigateTo', () => vi.fn())
 const SHEET_ID = 9406
 const URL = `/api/character_sheets/${SHEET_ID}`
 const CLERIC_ID = 2
+const DOMAIN = { id: 20, name: 'Domaine factice', spellRules: null }
 
 const catalogSpell = (name: string, id: number) => ({ ...spellSeeds.find(spell => spell.name === name)!, id, school: { name: 'Evocation' } })
 
@@ -35,6 +36,7 @@ const characterSpell = (spell: ReturnType<typeof catalogSpell>, over: Record<str
   ...over,
 })
 
+let subclass: typeof DOMAIN | null
 let ownedSpells: ReturnType<typeof characterSpell>[]
 const spellPuts: unknown[] = []
 const spellDeletes: unknown[] = []
@@ -53,7 +55,7 @@ registerEndpoint(URL, () => ({
   concentratingSpellId: null,
   concentratingOn: null,
   baseAbilityScores: abilityScores({ wis: 16 }),
-  classes: [{ classId: CLERIC_ID, level: 3, isMain: true, class: { name: 'Clerc', hitDice: '1d8', ...classSpellcasting('Clerc') }, subclass: null }],
+  classes: [{ classId: CLERIC_ID, level: 3, isMain: true, class: { name: 'Clerc', hitDice: '1d8', ...classSpellcasting('Clerc') }, subclass }],
   features: [],
   spellSlots: [{ slotType: 'spellcasting', slotLevel: 1, total: 4, used: 1, created: 0 }],
   proficiencyOverrides: [],
@@ -90,8 +92,9 @@ registerEndpoint(`${URL}/spells`, {
 })
 // The catalogue answers a class's spells when asked for one class.
 registerEndpoint('/api/spells', (event) => {
-  const { className } = getQuery(event)
+  const { className, subclassId } = getQuery(event)
   const all = [BLESS, DETECT, SACRED_FLAME, CURE, GUIDANCE, MAGIC_MISSILE]
+  if (className === 'Clerc' && subclassId === String(DOMAIN.id)) return all
   return className === 'Clerc' ? all.filter(spell => spell !== MAGIC_MISSILE) : className ? [MAGIC_MISSILE] : all
 })
 for (const part of ['inventory', 'backgrounds', 'spell_slots']) registerEndpoint(`${URL}/${part}`, () => [])
@@ -102,6 +105,7 @@ const mounted: { unmount: () => void }[] = []
 
 beforeEach(() => {
   clearNuxtData()
+  subclass = null
   ownedSpells = [
     characterSpell(BLESS, { isPrepared: true }),
     characterSpell(DETECT, { isPrepared: true }),
@@ -218,6 +222,14 @@ describe('nouvelle fiche — vue Grimoire', () => {
 
     Array.from(dialog().querySelectorAll<HTMLButtonElement>('[aria-label="Classe"] button')).find(button => button.textContent?.trim() === 'Clerc')!.click()
     await vi.waitFor(() => expect(names()).toContain('Projectile magique'))
+  })
+
+  it('the class list of the add window includes the spells of the character\'s subclass', async () => {
+    subclass = DOMAIN
+    const wrapper = await mountGrimoire()
+    await wrapper.findAll('button').find(button => labelOf(button.text()) === 'Ajouter un sort')!.trigger('click')
+    await vi.waitFor(() => expect(dialog().querySelectorAll('.result').length).toBe(6))
+    expect(dialog().textContent).toContain('Projectile magique')
   })
 
   it('sur téléphone, la liste et l\'aperçu d\'un sort alternent : toucher un sort l\'ouvre, « Retour à la liste » y revient', async () => {

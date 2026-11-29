@@ -346,7 +346,7 @@ pages/composants Vue → composables (useFetch) → routes Nitro → Drizzle ORM
 
 - **Catalogue** : `classes`, `subclasses`, `character_species` + `species_lineages`, `backgrounds`, `features`
   (capacités, dons, manifestations, options), `progression` (points de choix), `effects` et leurs jointures
-  (`feature_effects`, `item_effects`…), `spells` + `spell_classes`, `items`, `roll_tables`, tables de référence
+  (`feature_effects`, `item_effects`…), `spells` + `spell_classes` + `spell_subclasses`, `items`, `roll_tables`, tables de référence
   (`ability_scores`, `damage_types`, `magic_schools`).
 - **Personnage** : `character_sheets` et ses tables `character_*` (classes, scores de base, choix, overrides de
   maîtrises, capacités, sorts, emplacements, inventaire).

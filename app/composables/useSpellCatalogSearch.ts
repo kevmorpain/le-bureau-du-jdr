@@ -4,7 +4,11 @@ import { matchesSearch } from '~~/shared/utils/search'
 
 type CatalogSpell = Spell & { school?: { name: string } | null }
 
-export const useSpellCatalogSearch = (ruleset: MaybeRefOrGetter<Ruleset>) => {
+export const useSpellCatalogSearch = (
+  ruleset: MaybeRefOrGetter<Ruleset>,
+  // A class list includes the spells that the character's own subclass adds to it.
+  subclassIdByClass: MaybeRefOrGetter<Partial<Record<string, number>>> = {},
+) => {
   const catalogQuery = useCatalogQuery(ruleset)
   const { data: spells, pending } = useFetch<CatalogSpell[]>('/api/spells', { query: catalogQuery })
 
@@ -18,7 +22,9 @@ export const useSpellCatalogSearch = (ruleset: MaybeRefOrGetter<Ruleset>) => {
   watch([classNames, catalogQuery], async () => {
     for (const className of classNames.value) {
       if (spellIdsByClass.value.has(className)) continue
-      const classSpells = await $fetch<CatalogSpell[]>('/api/spells', { query: { ...catalogQuery.value, className } })
+      const classSpells = await $fetch<CatalogSpell[]>('/api/spells', {
+        query: { ...catalogQuery.value, className, subclassId: toValue(subclassIdByClass)[className] },
+      })
       spellIdsByClass.value = new Map(spellIdsByClass.value).set(className, new Set(classSpells.map(spell => spell.id)))
     }
   }, { immediate: true })

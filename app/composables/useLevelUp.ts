@@ -11,7 +11,7 @@ import {
   type AbilityKey,
 } from '~/data/character-builder'
 import { SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf, type SpellcastingSubclassRow } from '~~/shared/rules/classSpellcasting'
 import { spellsGained } from '~~/shared/rules/spellRules'
 import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
 import { maxSpellLevelForLevel } from '~~/shared/rules/spellSlots'
@@ -520,18 +520,21 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
   // Comme le dé de vie : la ligne de la fiche si elle porte déjà la classe, sinon celle du catalogue. Une sous-classe
   // choisie à ce niveau n'est que dans le catalogue.
-  const classSpellcasting = computed(() => {
+  const spellcastingOwner = computed(() => {
     const catalogClass = getClass(luClassDbId.value)
     const owned = charSheet.value?.classes?.find(cc => cc.classId === luClassDbId.value)
     const cls = owned?.class ?? catalogClass
     if (!cls) return null
     const newSubclassId = state.value.newSubclassId
     // A subclass that the catalog does not hold has unknown rules: they are missing, not absent.
-    const subclass = newSubclassId == null
+    const subclass: SpellcastingSubclassRow & { id: number } | null | undefined = newSubclassId == null
       ? owned?.subclass
-      : catalogClass?.subclasses.find(sub => sub.id === newSubclassId) ?? {}
-    return resolveClassSpellcasting(cls, getActiveSubclass(cls, subclass, state.value.toLevel))
+      : catalogClass?.subclasses.find(sub => sub.id === newSubclassId) ?? { id: newSubclassId }
+    return { cls, subclass: getActiveSubclass(cls, subclass, state.value.toLevel) }
   })
+  const classSpellcasting = computed(() => spellcastingOwner.value
+    ? resolveClassSpellcasting(spellcastingOwner.value.cls, spellcastingOwner.value.subclass)
+    : null)
   const areSpellRulesMissing = computed(() => classSpellcasting.value?.status === 'missing')
   const levelUpSpellcasting = computed(() => classSpellcasting.value ? spellcastingInfoOf(classSpellcasting.value) : null)
 
@@ -567,6 +570,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     className: hasSpellcasting.value
       ? classSpellcasting.value?.listClassName ?? pickedClass.value?.dbName ?? ''
       : '',
+    subclassId: spellcastingOwner.value?.subclass?.id,
     ...catalogQuery.value,
   }))
   const { data: classSpellsData, pending: classSpellsPending } = useAsyncData<Spell[]>(

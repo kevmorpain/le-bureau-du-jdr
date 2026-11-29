@@ -255,7 +255,8 @@ export async function loadBackgrounds(db: Db, characterSheetId?: number, ruleset
 }
 
 // Un sort porte son propre `ruleset` (description/effets divergent entre 2014 et 2024).
-export async function loadSpells(db: Db, opts: { className?: string, ruleset?: Ruleset, extended?: boolean, packIds?: PackIds } = {}) {
+// `subclassId` adds to the class list the spells of a subclass; without `className`, the catalog has them all already.
+export async function loadSpells(db: Db, opts: { className?: string, subclassId?: number | null, ruleset?: Ruleset, extended?: boolean, packIds?: PackIds } = {}) {
   const ruleset = opts.ruleset ?? '5'
   const packIds = opts.packIds ?? PUBLIC_ONLY
   const visibilityFilter = [
@@ -264,18 +265,39 @@ export async function loadSpells(db: Db, opts: { className?: string, ruleset?: R
   ]
 
   if (opts.className) {
-    const rows = await db
-      .select({ spell: schema.spells, school: schema.magicSchools })
-      .from(schema.spells)
-      .leftJoin(schema.magicSchools, eq(schema.spells.schoolId, schema.magicSchools.id))
-      .leftJoin(schema.spellClasses, eq(schema.spellClasses.spellId, schema.spells.id))
-      .leftJoin(schema.classes, eq(schema.spellClasses.classId, schema.classes.id))
+    const classSpellIds = db
+      .select({ spellId: schema.spellClasses.spellId })
+      .from(schema.spellClasses)
+      .innerJoin(schema.classes, eq(schema.spellClasses.classId, schema.classes.id))
       .where(and(
         eq(schema.classes.name, opts.className),
         eq(schema.classes.ruleset, ruleset),
         eq(schema.spellClasses.ruleset, ruleset),
-        eq(schema.spells.ruleset, ruleset),
+        ...(opts.extended ? [] : [eq(schema.spellClasses.source, CORE_SOURCE)]),
         isAccessible(schema.classes.packId, packIds),
+      ))
+    const subclassSpellIds = opts.subclassId == null
+      ? null
+      : db
+          .select({ spellId: schema.spellSubclasses.spellId })
+          .from(schema.spellSubclasses)
+          .innerJoin(schema.subclasses, eq(schema.spellSubclasses.subclassId, schema.subclasses.id))
+          .innerJoin(schema.classes, eq(schema.subclasses.classId, schema.classes.id))
+          .where(and(
+            eq(schema.subclasses.id, opts.subclassId),
+            isAccessible(schema.subclasses.packId, packIds),
+            isAccessible(schema.classes.packId, packIds),
+          ))
+    const rows = await db
+      .select({ spell: schema.spells, school: schema.magicSchools })
+      .from(schema.spells)
+      .leftJoin(schema.magicSchools, eq(schema.spells.schoolId, schema.magicSchools.id))
+      .where(and(
+        or(
+          inArray(schema.spells.id, classSpellIds),
+          subclassSpellIds ? inArray(schema.spells.id, subclassSpellIds) : undefined,
+        ),
+        eq(schema.spells.ruleset, ruleset),
         ...visibilityFilter,
       ))
       .orderBy(asc(schema.spells.level), asc(schema.spells.name))
