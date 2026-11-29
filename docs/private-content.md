@@ -17,6 +17,88 @@ de lui donner accès à un paquet ou de le lui retirer. Un changement vaut dès 
 - Discord et Google créent **deux comptes distincts** pour une même personne : ajouter celui qu'elle utilise, ou
   les deux. Le nom et l'email peuvent être identiques ; le fournisseur et le numéro de compte les distinguent.
 
+## Charger un paquet
+
+Le modèle du chargeur est dans [D45](decisions.md#d45). Les fichiers restent **hors du dépôt**, par exemple dans
+`~/homebrew-content/packs/<paquet>/` ; le script refuse un dossier placé dans un clone ou un worktree.
+
+### Fichiers
+
+`pack.json` décrit le paquet, cite tous les autres JSON du dossier et donne le nombre d'éléments de **chaque**
+section. Une section absente compte 0 élément :
+
+```json
+{
+  "formatVersion": 1,
+  "pack": { "key": "fake-pack", "name": "Paquet factice" },
+  "files": ["classes.json", "spells.json"],
+  "counts": {
+    "classes": 1, "subclasses": 1, "species": 0, "lineages": 0,
+    "backgrounds": 0, "features": 4, "spells": 2, "items": 0
+  }
+}
+```
+
+Chaque fichier contient une ou plusieurs sections (`{ "spells": [ … ] }`), et une section peut être répartie entre
+plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les effets dans `effects.ts` ;
+`test/fixtures/contentPack.ts` est un exemple complet, avec du contenu factice.
+
+- **Tous les champs sont obligatoires** (`null` ou une liste vide si besoin), et un champ inconnu est refusé.
+- **`key` ne change jamais** : c'est elle qui relie un élément à sa ligne en base. Le nom, lui, peut changer.
+- **Le parent d'un élément et le type d'une capacité ne changent pas.** Pour les changer, il faut une autre clé.
+- **Références** : `{ "key": "…" }` pour un élément du paquet, `{ "publicName": "…" }` pour un élément public.
+- **Listes de sorts** : un sort du paquet cite ses classes et ses sous-classes. Les sorts publics d'une classe ou d'une
+  sous-classe du paquet vont dans son champ `publicSpells`.
+- **Classe** : elle a besoin d'une capacité `proficiency_grant` et, si elle a des sous-classes, d'une capacité qui
+  donne ce choix au niveau `subclassLevel`.
+
+### Commandes
+
+L'instance visée doit déjà avoir le chargeur et la migration 0190. Donner le secret par l'environnement, jamais dans
+l'URL, et éviter qu'il reste dans l'historique du terminal :
+
+```bash
+read -rs SEED_SECRET && export SEED_SECRET
+npm run content:pack -- ~/homebrew-content/packs/<paquet> http://localhost:3000
+```
+
+Cette commande **n'écrit rien**. Elle affiche la base visée, les ajouts, les modifications et les retraits, puis les
+options à ajouter pour écrire exactement ces changements :
+
+| Option | Rôle |
+|---|---|
+| `--load=<code>` | Écrit ce que l'aperçu a montré. Le code ne vaut que pour cette base, ces fichiers et cet état du paquet |
+| `--production` | Confirme l'écriture dans une base distante (HTTPS obligatoire) |
+| `--create-pack` | Crée le paquet s'il n'existe pas. Personne n'y a accès |
+| `--allow-removals` | Autorise le retrait des éléments absents des fichiers, sauf ceux qu'une fiche utilise encore |
+
+Tout est écrit d'un coup, ou rien. Après une coupure, relancer l'aperçu : il dit si l'écriture a eu lieu.
+
+Pour la production :
+
+1. Vérifier que le code et la migration sont déployés, et que l'application applique toutes les règles du paquet.
+2. Charger d'abord en local et contrôler le résultat.
+3. Lancer l'aperçu vers la production et le relire **avant** d'écrire.
+4. Écrire avec les options données, puis relancer l'aperçu : il doit répondre que le paquet est à jour.
+5. Vérifier que le catalogue public n'a pas changé, puis donner les accès dans `/admin`.
+
+Terminer par `unset SEED_SECRET`.
+
+## Contrôler qu'aucun nom privé n'est publié
+
+Avant un commit, un push ou une PR :
+
+```bash
+npm run build
+npm run check:private-names -- ~/homebrew-content/private-names.txt <message-de-commit.txt> <corps-de-pr.md>
+```
+
+La liste a un nom par ligne (`#` pour un commentaire) et reste hors du dépôt. La commande contrôle les fichiers suivis
+ou nouveaux, les modifications indexées, les commits depuis `origin/main`, le nom de la branche, le build et les textes
+donnés. Elle ignore les accents, la casse et les séparateurs. **Elle affiche des nombres, jamais les noms.** Elle
+échoue si git ne peut pas ouvrir le dossier ; l'exécuter alors depuis Git Bash. Mettre `origin/main` à jour avant.
+Elle ne repère pas une paraphrase : relire aussi les textes.
+
 ## Nommer ou retirer un admin
 
 Aucune route n'écrit `users.is_admin` : le rôle se pose en SQL. Repérer d'abord le numéro du compte, puis
@@ -50,5 +132,10 @@ tout de suite, sans attendre la fin de la session.
 | `GET /api/account/permissions` | Dit si le lien vers `/admin` doit s'afficher (tout compte connecté) |
 
 `server/middleware/access-authz.ts` refuse tout `/api/access/**` sans session (401) ou sans le rôle admin (403).
-Les routes à `SEED_SECRET` (`/api/admin/seed`, `/api/admin/ker-nethalas/**`) sont sous un autre préfixe et
-fonctionnent sans session.
+Les routes à `SEED_SECRET` (`/api/admin/seed`, `/api/admin/ker-nethalas/**`, `/api/admin/content-packs/**`) sont
+sous un autre préfixe et fonctionnent sans session.
+
+| Route du chargeur | Rôle |
+|---|---|
+| `POST /api/admin/content-packs/preview` | Contrôle `payload` et dit ce qui changerait, sans rien écrire |
+| `POST /api/admin/content-packs/load` | Écrit, avec le `digest` de l'aperçu, `createPack` et `allowRemovals` |

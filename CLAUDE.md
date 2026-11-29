@@ -175,6 +175,9 @@ npm run test:nuxt    # Nuxt integration tests only
 
 npm run db:generate  # Generate Drizzle migrations
 npm run db:migrate   # Apply pending migrations to the local D1 (also run by `predev`)
+
+npm run content:pack          # Preview, then load, a private content pack (docs/private-content.md)
+npm run check:private-names   # Look for private names before publishing anything
 ```
 
 ESLint runs automatically via Nuxt's ESLint module, and the CI runs `npx eslint .` on every PR (zero errors expected).

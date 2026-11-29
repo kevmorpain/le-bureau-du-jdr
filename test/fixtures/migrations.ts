@@ -18,6 +18,11 @@ export async function applyMigration(client: Client, file: string): Promise<void
   await client.executeMultiple(await readMigration(file))
 }
 
+/** A current seed needs every column of the current schema, as in production, where migrations always run first. */
+export async function applyMigrationsAfter(client: Client, file: string): Promise<void> {
+  for (const later of (await migrationFiles()).filter(f => f > file)) await applyMigration(client, later)
+}
+
 /** Rejoue la chaîne dans l'ordre des noms ; `before` s'arrête juste avant ce fichier. */
 export async function replayMigrations(client: Client, { before }: { before?: string } = {}): Promise<void> {
   for (const file of await migrationFiles()) {

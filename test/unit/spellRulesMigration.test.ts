@@ -9,7 +9,7 @@ import seedRogue from '../../server/db/seeds/roublard'
 import { classesData } from '../../server/db/seeds/data/classes'
 import { spellRulesSchema, subclassSpellRulesSchema } from '../../shared/rules/spellRules'
 import { subclassSpellcasting } from '../fixtures/spellcasting'
-import { applyMigration, replayMigrations } from '../fixtures/migrations'
+import { applyMigration, applyMigrationsAfter, replayMigrations } from '../fixtures/migrations'
 
 const MIGRATION = '0188_spell_rules.sql'
 const PACK = 1
@@ -106,6 +106,7 @@ describe('règles de sorts — migration 0188 sur une base déjà remplie', () =
   })
 
   it('le seed relancé ensuite ne change aucune règle', async () => {
+    await applyMigrationsAfter(client, MIGRATION)
     const privateRules = '{"learning":"fake"}'
     await client.execute(`UPDATE classes SET spell_rules = '${privateRules}' WHERE pack_id IS NOT NULL`)
     await client.execute(`UPDATE subclasses SET spell_rules = '${privateRules}' WHERE pack_id IS NOT NULL`)

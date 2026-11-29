@@ -5,6 +5,8 @@ const contentPacks = sqliteTable('content_packs', {
   id: integer().primaryKey().notNull(),
   key: text('key').notNull().unique(),
   name: text('name').notNull(),
+  // Raised by each load that changes something: a load prepared on an older one is refused.
+  revision: integer('revision').notNull().default(0),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),
 })

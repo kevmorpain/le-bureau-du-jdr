@@ -1331,6 +1331,13 @@
       "when": 1797700000000,
       "tag": "0189_spell_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "6",
+      "when": 1797800000000,
+      "tag": "0190_content_pack_keys",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@ import { itemsData } from '../../server/db/seeds/data/items'
 import { seedItems } from '../../server/db/seeds/lib/seedItems'
 import type { Db } from '../../server/utils/db'
 import { EQUIPMENT_PACKS, resolveLines, type CatalogItem } from '../../shared/rules/startingEquipment'
-import { applyMigration, migrationFiles, replayMigrations } from '../fixtures/migrations'
+import { applyMigration, applyMigrationsAfter, migrationFiles, replayMigrations } from '../fixtures/migrations'
 
 // Same state as production: custom items hold ids 120 to 133 before 0154 runs.
 
@@ -105,6 +105,7 @@ describe('seed des objets', () => {
   it('après la migration, n\'ajoute pas de doublon, ne touche à aucun objet personnalisé et résout tous les sacs', async () => {
     await finishMigrations()
     await applyMigration(client, MIGRATION)
+    await applyMigrationsAfter(client, MIGRATION)
     const customs = await readItems('is_custom = 1')
     await seedItems(db)
     expect(await readItems('is_custom = 1')).toEqual(customs)
@@ -118,6 +119,7 @@ describe('seed des objets', () => {
 
   it('sans la migration, ajoute lui-même les objets manquants ailleurs que sur un identifiant pris', async () => {
     await finishMigrations()
+    await applyMigrationsAfter(client, MIGRATION)
     const customs = await readItems('is_custom = 1')
     await seedItems(db)
     expect(await readItems('is_custom = 1')).toEqual(customs)
@@ -126,6 +128,7 @@ describe('seed des objets', () => {
 
   it('ignore un objet privé de même type et de même nom', async () => {
     await finishMigrations()
+    await applyMigrationsAfter(client, MIGRATION)
     await client.execute('INSERT INTO content_packs (id, key, name) VALUES (1, \'fake\', \'Paquet factice\')')
     await client.execute('INSERT INTO items (id, name, item_type, properties, description, pack_id) VALUES (900, \'Gamelle\', \'equipment\', \'{}\', \'Privé\', 1)')
     await seedItems(db)
