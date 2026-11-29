@@ -92,6 +92,10 @@ par entrée ; le contenu réel est sur les pages de **détail**, que `WebSearch`
    rendue « PHB 2024 (BR - édition brésilienne) », artefact) ; croiser FR/EN là où le mapping est
    piégeux (maîtrise d'armes, effets de dons).
 
+**Règles de sorts** : aucune valeur 2024 n'est posée. Une classe ou une sous-classe lanceuse 2024 doit recevoir ses
+`spell_rules` avec son contenu, sinon le serveur refuse tous ses sorts ([D44](./decisions.md#d44)). Si ces règles ne tiennent pas
+dans le schéma, il faut l'étendre.
+
 **Restant à trancher au fil des lots** : liste à cocher dans
 [#200](https://github.com/kevmorpain/le-bureau-du-jdr/issues/200) (traits d'espèce et lignées,
 triade des historiques, accès à la maîtrise d'armes, catégories de dons, changement de `ruleset` en

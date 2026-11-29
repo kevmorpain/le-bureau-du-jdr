@@ -236,7 +236,7 @@ Section unifiée : stats d'incantation + liste des sorts.
 - Caractéristique d'incantation (celle de la sous-classe, sinon de la classe ; en multiclasse lanceur, une liste « Lance comme » choisit la classe affichée)
 - DD de sauvegarde : 8 + bonus de maîtrise + modificateur
 - Bonus d'attaque avec un sort : bonus de maîtrise + modificateur
-- Sorts préparés : « n / limite » pour un lanceur qui prépare (Clerc, Druide, Magicien : mod + niveau ; Paladin : mod + niveau/2). Non bloquant :
+- Sorts préparés : « n / limite » pour un lanceur qui prépare (modificateur + niveau ÷ `preparedLevelDivisor`, [D44](decisions.md#d44)). Non bloquant :
   un dépassement est signalé. Les sorts mineurs, les sorts toujours préparés et ceux d'une autre source n'y comptent pas.
 
 #### Liste des sorts

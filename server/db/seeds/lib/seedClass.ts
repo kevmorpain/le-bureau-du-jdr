@@ -7,6 +7,7 @@ import type { FeatureTag } from '~~/shared/rules/featureTags'
 import type { ChoiceKind, OptionSource } from '~~/shared/rules/choices'
 import { fixed, type Formula } from '~~/shared/utils/formula'
 import type { Ruleset } from '~~/shared/rules/ruleset'
+import type { SubclassSpellRules } from '~~/shared/rules/spellRules'
 import type { RollTableKey } from '~~/shared/rules/rollTables'
 import { subclassChoiceFeature, SUBCLASS_CHOICE_FEATURE_NAMES } from '../data/subclassChoice'
 import { fightingStyleOptionFeatures } from '../data/fightingStyles'
@@ -85,6 +86,7 @@ export type SubclassDef = {
   name: string
   description?: string | null
   spellcastingAbility?: string | null
+  spellRules?: SubclassSpellRules | null
   features: FeatureDef[]
 }
 
@@ -195,6 +197,10 @@ export async function seedClass(
       if (seedAbility !== null && existingSubclass.spellcastingAbility !== seedAbility) {
         await db.update(schema.subclasses).set({ spellcastingAbility: seedAbility }).where(eq(schema.subclasses.id, existingSubclass.id))
       }
+      const seedSpellRules = subclassDef.spellRules ?? null
+      if (JSON.stringify(existingSubclass.spellRules) !== JSON.stringify(seedSpellRules)) {
+        await db.update(schema.subclasses).set({ spellRules: seedSpellRules }).where(eq(schema.subclasses.id, existingSubclass.id))
+      }
     } else {
       subclass = await db
         .insert(schema.subclasses)
@@ -203,6 +209,7 @@ export async function seedClass(
           name: subclassDef.name,
           description: subclassDef.description ?? null,
           spellcastingAbility: subclassDef.spellcastingAbility ?? null,
+          spellRules: subclassDef.spellRules ?? null,
         })
         .returning()
         .get()

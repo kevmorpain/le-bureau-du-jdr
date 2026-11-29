@@ -15,9 +15,9 @@ import {
   type SubraceData,
 } from '~/data/character-builder'
 import { ALL_TOOLS, SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { classNameFromSlug } from '~~/shared/rules/classSlugs'
-import { anySchoolSpellsGained, subclassCastingOf } from '~~/shared/rules/subclassCasting'
-import { cantripsKnownAt, magicalSecretsGained, preparedSpellsLimit, spellLearningOf, spellsKnownAt } from '~~/shared/rules/spellsKnown'
+import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
+import { spellsGained } from '~~/shared/rules/spellRules'
+import { anyListSpellsGained, cantripsKnownAt, preparedSpellsLimit, spellsKnownAt } from '~~/shared/rules/spellsKnown'
 import type { ChoiceKind } from '~~/shared/rules/choices'
 import { LANGUAGE_KEYS } from '~~/shared/rules/languages'
 import { duplicatedValues, proficiencyDuplicates } from '~~/shared/rules/duplicateProficiencies'
@@ -264,7 +264,7 @@ export function useCharacterBuilder() {
   const { feats, getById: getFeatById, needsAbility: featNeedsAbility, needsSkilled: featNeedsSkilled, languageCount: featLanguageCount } = useFeats(ruleset)
   const { choicesForClassLevel, choicesFor } = useCatalog()
   const { effectsAt: classFeatureEffectsAt } = useClassFeatureEffects(ruleset)
-  const { resolveClassId, resolveSpeciesId, resolveBackgroundId, resolveSubclassId, subclassCatalogFor, classProficienciesFor, hitDieFor, castingFor } = useBuilderEntities(ruleset)
+  const { resolveClassId, resolveSpeciesId, resolveBackgroundId, resolveSubclassId, subclassCatalogFor, classProficienciesFor, hitDieFor, getClass } = useBuilderEntities(ruleset)
 
   // Un don requiert-il un choix de SORT (ex. Faveur des fées) ? Repéré par l'effet marqueur
   // `other:{kind:'fey_touched_spells'}` (data/feats.ts).
@@ -602,23 +602,20 @@ export function useCharacterBuilder() {
     return 10 + (dex != null ? abilityMod(dex) : 0)
   })
 
-  // Chevalier occulte, Escroc arcanique : le Guerrier et le Roublard n'incantent qu'à travers leur sous-classe.
-  const subclassCasting = computed(() => {
-    const casting = subclassCastingOf(ruleset.value, state.value.classId ?? '', state.value.subclass)
-    return casting && level.value >= casting.startsAtLevel ? casting : null
+  const classSpellcasting = computed(() => {
+    const cls = getClass(classDbId.value)
+    if (!cls) return null
+    const subclass = cls.subclasses.find(s => s.id === subclassDbId.value)
+    return resolveClassSpellcasting(cls, getActiveSubclass(cls, subclass, level.value))
   })
-  // Clé des tables de sorts connus : celle de la sous-classe lanceuse, sinon celle de la classe.
-  const casterSlug = computed(() => subclassCasting.value?.slug ?? state.value.classId ?? '')
-  const spellListClassName = computed(() => subclassCasting.value
-    ? classNameFromSlug(subclassCasting.value.listClass) ?? ''
-    : classData.value?.dbName ?? '')
-  const spellcastingInfo = computed(() => castingFor(classDbId.value)
-    ?? (subclassCasting.value
-      ? { ability: subclassCasting.value.ability, type: subclassCasting.value.type, startsAtLevel: subclassCasting.value.startsAtLevel }
-      : null))
-  const schoolRestriction = computed(() => subclassCasting.value
-    ? { schools: subclassCasting.value.schools, freePicks: anySchoolSpellsGained(0, level.value) }
-    : null)
+  const spellRules = computed(() => classSpellcasting.value?.rules ?? null)
+  const areSpellRulesMissing = computed(() => classSpellcasting.value?.status === 'missing')
+  const spellListClassName = computed(() => classSpellcasting.value?.listClassName ?? classData.value?.dbName ?? '')
+  const spellcastingInfo = computed(() => classSpellcasting.value ? spellcastingInfoOf(classSpellcasting.value) : null)
+  const schoolRestriction = computed(() => {
+    const restriction = classSpellcasting.value?.schoolRestriction
+    return restriction ? { schools: restriction.schools, freePicks: spellsGained(restriction.anySchoolSpells, 0, level.value) } : null
+  })
   const spellSlots = computed(() => {
     if (!spellcastingInfo.value) return null
     return spellSlotsAtLevel(spellcastingInfo.value.type, level.value)
@@ -634,25 +631,21 @@ export function useCharacterBuilder() {
       .reduce((n, l) => n + Number(/\+(\d+)\s+au choix/i.exec(l)?.[1] ?? 0), 0)
   })
 
-  const cantripsNeeded = computed(() => {
-    if (!classData.value?.id) return 0
-    return cantripsKnownAt(ruleset.value, casterSlug.value, level.value)
-  })
+  const cantripsNeeded = computed(() => cantripsKnownAt(spellRules.value, level.value))
 
   const preparedLimit = computed(() => {
     const ability = spellcastingInfo.value?.ability
     const mod = ability ? abilityMod(finalAbilities.value[ability] ?? 10) : 0
-    return preparedSpellsLimit(ruleset.value, state.value.classId ?? '', level.value, mod)
+    return preparedSpellsLimit(spellRules.value, level.value, mod)
   })
-  // Secrets magiques du Barde : des sorts de n'importe quelle classe, dont deux de plus hors décompte au Collège du savoir.
-  const magicalSecrets = computed(() => magicalSecretsGained(ruleset.value, state.value.classId ?? '', 0, level.value, state.value.subclass))
-  const freeListPicks = computed(() => magicalSecrets.value.anyList + magicalSecrets.value.extra)
+  const anyListSpells = computed(() => classSpellcasting.value
+    ? anyListSpellsGained(classSpellcasting.value, 0, level.value)
+    : { anyList: 0, extra: 0 })
+  const freeListPicks = computed(() => anyListSpells.value.anyList + anyListSpells.value.extra)
   // Sorts à choisir : sorts connus (grimoire compris) ou sorts préparés.
   const spellsNeeded = computed(() => {
-    const cls = casterSlug.value
-    const learning = spellLearningOf(ruleset.value, cls)
-    if (learning === 'known' || learning === 'spellbook') return spellsKnownAt(ruleset.value, cls, level.value) + magicalSecrets.value.extra
-    return preparedLimit.value ?? 0
+    if (!spellRules.value || spellRules.value.learning === 'prepared') return preparedLimit.value ?? 0
+    return spellsKnownAt(spellRules.value, level.value) + anyListSpells.value.extra
   })
 
   // ─── Arcanums mystiques (Occultiste niv 11/13/15/17) ──────────────────────
@@ -727,7 +720,7 @@ export function useCharacterBuilder() {
 
   const activeSteps = computed<BuilderStep[]>(() => {
     return ALL_STEPS.filter((s) => {
-      if (s.id === 'spells') return !!spellcastingInfo.value
+      if (s.id === 'spells') return !!spellcastingInfo.value || areSpellRulesMissing.value
       if (s.id === 'asi') return needsAsi.value
       return true
     })
@@ -784,6 +777,7 @@ export function useCharacterBuilder() {
         return true
       }
       case 'spells': {
+        if (areSpellRulesMissing.value) return false
         if (!spellcastingInfo.value) return true
         const cantripsDone = cantripsNeeded.value === 0 || s.selectedCantrips.length >= cantripsNeeded.value
         // Arcanums mystiques : un sort obligatoire par palier débloqué (≤ niveau)
@@ -791,8 +785,7 @@ export function useCharacterBuilder() {
         // Livre des secrets anciens : 2 sorts rituels obligatoires si l'invocation est choisie.
         // (Flag positionné par le composant via watchEffect — cf. StepSpells.)
         if (s.bookOfAncientSecretsRequired && s.bookOfAncientSecretsSpellIds.length < 2) return false
-        const learning = spellLearningOf(ruleset.value, casterSlug.value)
-        if (learning !== 'known' && learning !== 'spellbook') return cantripsDone
+        if (!spellRules.value || spellRules.value.learning === 'prepared') return cantripsDone
         const spellsDone = spellsNeeded.value === 0 || s.selectedSpells.length >= spellsNeeded.value
         if (pactBoon.value === 'tome' && s.selectedPactBoonCantripIds.length < 3) return false
         return cantripsDone && spellsDone
@@ -919,7 +912,8 @@ export function useCharacterBuilder() {
     classHitDie,
     // Sorts
     spellcastingInfo,
-    subclassCasting,
+    spellRules,
+    areSpellRulesMissing,
     spellListClassName,
     schoolRestriction,
     spellSlots,

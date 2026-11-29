@@ -1,16 +1,13 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
+import { loadSpellcasting, type SpellcastingClass } from '~~/server/utils/classSpellcasting'
 import type { Db } from '~~/server/utils/db'
-import { subclassNamesById } from '~~/server/utils/subclassNames'
-import { classNameFromSlug, classSlugFromName } from '~~/shared/rules/classSlugs'
-import type { Ruleset } from '~~/shared/rules/ruleset'
-import type { SpellcastingType } from '~~/shared/rules/spellcasting'
+import { spellsGained } from '~~/shared/rules/spellRules'
 import { maxSpellLevelForLevel } from '~~/shared/rules/spellSlots'
-import { anySchoolSpellsGained, casterSlugOf, effectiveCasterType, subclassCastingOf } from '~~/shared/rules/subclassCasting'
-import { hasSpellTables, magicalSecretsGained, spellLearningOf, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
+import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
 
 export interface LearnedSpellsInput {
-  cls: { id: number, name: string, ruleset: Ruleset, spellcastingType: SpellcastingType }
+  cls: SpellcastingClass
   /** Niveau DANS la classe avant et après (0 à la création et au multiclassage vers la classe). */
   fromLevel: number
   toLevel: number
@@ -21,27 +18,21 @@ export interface LearnedSpellsInput {
   atCreation?: boolean
   /** Un sort connu est échangé : un sort de plus que le niveau n'en accorde, et au moins un. */
   replacing?: boolean
-  /** Sous-classe de la classe : Secrets magiques supplémentaires du Collège du savoir, incantation du Chevalier occulte et de l'Escroc arcanique. */
+  /** Sous-classe de la classe, qui peut incanter à sa place ou donner des sorts en plus. */
   subclassId?: number | null
 }
 
-async function listClassIdOf(db: Db, slug: string, ruleset: Ruleset): Promise<number | null> {
-  const name = classNameFromSlug(slug)
-  if (!name) return null
-  const [row] = await db
-    .select({ id: schema.classes.id })
-    .from(schema.classes)
-    .where(and(eq(schema.classes.name, name), eq(schema.classes.ruleset, ruleset), isNull(schema.classes.packId)))
-    .limit(1)
-  return row?.id ?? null
-}
+const getMissingRulesError = (cls: SpellcastingClass): string =>
+  `Les règles de sorts de la classe ${cls.name} ou de sa sous-classe sont absentes ou invalides : aucun sort ne peut être appris.`
 
 // Bornes hautes seulement, comme les autres choix : le nombre exact est imposé par l'assistant.
 export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Promise<string | null> {
   const { cls, fromLevel, toLevel, spellIds } = input
-  const slug = classSlugFromName(cls.name)
-  if (!slug || !hasSpellTables(cls.ruleset)) return null
   if (!spellIds.length) return input.replacing ? 'Un sort est remplacé sans sort pour le remplacer.' : null
+
+  const spellcasting = await loadSpellcasting(db, { cls, subclassId: input.subclassId, level: toLevel })
+  const { rules, schoolRestriction, listClassId } = spellcasting
+  if (spellcasting.status === 'missing') return getMissingRulesError(cls)
 
   if (new Set(spellIds).size !== spellIds.length) return 'Un sort est choisi plusieurs fois.'
   const rows = await db
@@ -55,9 +46,6 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
   const duplicate = rows.find(r => known.has(r.id))
   if (duplicate) return `Le sort « ${duplicate.name} » est déjà sur la fiche.`
 
-  const subclassName = (await subclassNamesById(db, [input.subclassId])).get(input.subclassId ?? -1) ?? null
-  const casting = subclassCastingOf(cls.ruleset, slug, subclassName)
-  const listClassId = casting ? await listClassIdOf(db, casting.listClass, cls.ruleset) : cls.id
   if (listClassId == null) return `La liste de sorts de la sous-classe est introuvable.`
   const listed = new Set((await db
     .select({ spellId: schema.spellClasses.spellId })
@@ -67,52 +55,49 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
       eq(schema.spellClasses.ruleset, cls.ruleset),
       inArray(schema.spellClasses.spellId, spellIds),
     ))).map(r => r.spellId))
-  const secrets = magicalSecretsGained(cls.ruleset, slug, fromLevel, toLevel, subclassName)
+  const fromAnyList = anyListSpellsGained(spellcasting, fromLevel, toLevel)
   const unlisted = rows.filter(r => !listed.has(r.id))
-  const outsideList = unlisted.find(r => r.level === 0) ?? unlisted[secrets.anyList + secrets.extra]
+  const outsideList = unlisted.find(r => r.level === 0) ?? unlisted[fromAnyList.anyList + fromAnyList.extra]
   if (outsideList) return `Le sort « ${outsideList.name} » n'est pas dans la liste de la classe ${cls.name}.`
 
-  const tableSlug = casterSlugOf(cls.ruleset, slug, subclassName)
-  const learned = spellsLearnedOnLevelUp(cls.ruleset, tableSlug, fromLevel, toLevel)
+  const learned = spellsLearnedOnLevelUp(rules, fromLevel, toLevel)
   const cantrips = rows.filter(r => r.level === 0)
   if (cantrips.length > learned.cantrips) {
     return `Trop de sorts mineurs (${cantrips.length} pour ${learned.cantrips} appris au niveau ${toLevel} de la classe).`
   }
 
   const leveled = rows.filter(r => r.level > 0)
-  const preparedAtCreation = input.atCreation && spellLearningOf(cls.ruleset, tableSlug) === 'prepared'
-  const allowed = learned.spells + secrets.extra + (input.replacing ? 1 : 0)
+  const preparedAtCreation = input.atCreation && rules?.learning === 'prepared'
+  const allowed = learned.spells + fromAnyList.extra + (input.replacing ? 1 : 0)
   if (!preparedAtCreation && leveled.length > allowed) {
     return `Trop de sorts (${leveled.length} pour ${allowed} appris au niveau ${toLevel} de la classe).`
   }
   if (input.replacing && !leveled.length) return 'Un sort est remplacé sans sort de niveau 1 ou plus pour le remplacer.'
 
-  if (casting) {
-    const outsideSchools = leveled.filter(r => !casting.schools.includes(r.school))
-    const freeSchoolSpells = anySchoolSpellsGained(fromLevel, toLevel) + (input.replacing ? 1 : 0)
+  if (schoolRestriction) {
+    const outsideSchools = leveled.filter(r => !schoolRestriction.schools.includes(r.school))
+    const freeSchoolSpells = spellsGained(schoolRestriction.anySchoolSpells, fromLevel, toLevel) + (input.replacing ? 1 : 0)
     const wrongSchool = outsideSchools[freeSchoolSpells]
     if (wrongSchool) return `Le sort « ${wrongSchool.name} » n'est pas d'une école de la sous-classe (hors sorts d'école libre).`
   }
 
-  const type = effectiveCasterType(cls.ruleset, cls.spellcastingType, slug, subclassName)
-  const maxLevel = type === 'none' ? 0 : maxSpellLevelForLevel(type, toLevel)
+  const maxLevel = spellcasting.type === 'none' ? 0 : maxSpellLevelForLevel(spellcasting.type, toLevel)
   const tooHigh = leveled.find(r => r.level > maxLevel)
   if (tooHigh) return `Le sort « ${tooHigh.name} » (niveau ${tooHigh.level}) dépasse le niveau ${maxLevel} accessible à ce niveau de la classe.`
   return null
 }
 
-// Barde, Ensorceleur, Occultiste, Rôdeur, Chevalier occulte, Escroc arcanique : en gagnant un niveau dans
-// la classe, on peut remplacer un sort connu de la classe par un autre de sa liste. Les sorts mineurs et les sorts
-// octroyés par autre chose (pacte, espèce, don) n'en font pas partie.
+// Classe ou sous-classe à sorts connus : en gagnant un niveau dans la classe, on peut remplacer un sort connu de la
+// classe par un autre de sa liste. Les sorts mineurs et les sorts octroyés par autre chose (pacte, espèce, don) n'en
+// font pas partie.
 export async function replacedSpellError(
   db: Db,
   input: { cls: LearnedSpellsInput['cls'], characterSheetId: number, fromLevel: number, replacedSpellId: number, subclassId?: number | null },
 ): Promise<string | null> {
   const { cls, characterSheetId, fromLevel, replacedSpellId } = input
-  const slug = classSlugFromName(cls.name)
-  if (!slug || !hasSpellTables(cls.ruleset)) return null
-  const subclassName = (await subclassNamesById(db, [input.subclassId])).get(input.subclassId ?? -1) ?? null
-  if (spellLearningOf(cls.ruleset, casterSlugOf(cls.ruleset, slug, subclassName)) !== 'known') return `La classe ${cls.name} ne remplace pas ses sorts connus.`
+  const { status, rules } = await loadSpellcasting(db, { cls, subclassId: input.subclassId, level: fromLevel + 1 })
+  if (status === 'missing') return getMissingRulesError(cls)
+  if (rules?.learning !== 'known') return `La classe ${cls.name} ne remplace pas ses sorts connus.`
   if (fromLevel < 1) return `Aucun sort de la classe ${cls.name} à remplacer : elle est rejointe à ce niveau.`
 
   const [row] = await db

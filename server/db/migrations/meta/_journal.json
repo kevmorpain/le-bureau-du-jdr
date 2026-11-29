@@ -1317,6 +1317,13 @@
       "when": 1797500000000,
       "tag": "0187_missing_starting_gear",
       "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "6",
+      "when": 1797600000000,
+      "tag": "0188_spell_rules",
+      "breakpoints": true
     }
   ]
 }

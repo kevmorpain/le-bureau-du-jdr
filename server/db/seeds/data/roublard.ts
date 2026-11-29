@@ -2,6 +2,7 @@ import { ceil, div, fixed, variable } from '~~/shared/utils/formula'
 import type { FeatureDef, SubclassDef } from '../lib/seedClass'
 import { expertiseProgression } from './expertise'
 import { asiFeatures } from './asi'
+import { arcaneTricksterSpellRules } from './spellRules'
 
 export const roublardName = 'Roublard'
 
@@ -258,6 +259,7 @@ export const roublardSubclasses: SubclassDef[] = [
     name: 'Escroc arcanique',
     description: `Certains roublards améliorent leurs talents en maîtrisant un peu de magie, combinant adresse et furtivité avec la capacité de lancer des sorts d'enchantement et d'illusion.`,
     spellcastingAbility: 'int',
+    spellRules: arcaneTricksterSpellRules,
     features: [
       {
         name: 'Incantation',

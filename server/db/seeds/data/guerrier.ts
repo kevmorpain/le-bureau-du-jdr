@@ -3,6 +3,7 @@ import type { AbilityScoreKey } from '../../schema/effects'
 import type { FeatureDef, SubclassDef } from '../lib/seedClass'
 import { fightingStyleProgression } from './fightingStyles'
 import { asiFeatures } from './asi'
+import { eldritchKnightSpellRules } from './spellRules'
 import { MANEUVERS_KNOWN, SUPERIORITY_DESCRIPTION, SUPERIORITY_DICE_COUNT, SUPERIORITY_DIE, maneuverFeatures } from './maneuvers'
 import { TOOL_CATEGORIES } from '~~/shared/rules/tools'
 
@@ -142,6 +143,7 @@ export const guerrierSubclasses: SubclassDef[] = [
     name: 'Chevalier occulte',
     description: `Le Chevalier mystique combine la maîtrise martiale avec un apprentissage minutieux de la magie, utilisant des techniques similaires à celles des magiciens.`,
     spellcastingAbility: 'int',
+    spellRules: eldritchKnightSpellRules,
     features: [
       {
         name: 'Incantation',

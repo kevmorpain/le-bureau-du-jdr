@@ -253,11 +253,11 @@ ABILITIES.every(ab => abilities[ab] !== null)
 
 **But** : Choisir les sorts de départ pour les classes incantateurs.
 
-**Affiché uniquement si** : la classe incante (`classes.spellcasting_type` du catalogue, lu par `classCastingOf`) ou sa sous-classe est lanceuse
+**Affiché uniquement si** : la classe incante (`classes.spellcasting_type` du catalogue, lu par `resolveClassSpellcasting`) ou sa sous-classe est lanceuse, ou leurs règles de sorts manquent ([D44](./decisions.md#d44)) : l'étape propose alors de recharger et reste bloquée
 
 **UI** :
 - Bandeau stats d'incantation : DD de sort, bonus d'attaque, carac. d'incantation, emplacements par niveau
-- Onglets : Sorts mineurs | Sorts connus (ou "Grimoire" pour Magicien, "Sorts préparés" pour Clerc/Druide/Paladin/Rôdeur)
+- Onglets : Sorts mineurs | Sorts connus (ou "Grimoire", "Sorts préparés" selon `spell_rules.learning`)
 - Cartes sorts : nom, école (colorée), portée, concentration/rituel, ▾ pour description
 - Sélection par clic (dot amber si sélectionné)
 

@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/libsql'
 import * as schema from '../../server/db/schema'
 import { learnedSpellsError, replacedSpellError, type LearnedSpellsInput } from '../../server/utils/spellLearning'
 import { replayMigrations } from '../fixtures/migrations'
+import { classSpellcasting, subclassSpellcasting } from '../fixtures/spellcasting'
 
 // Sorts appris (création et level-up) : bornes du PHB 2014 vérifiées par le serveur, sans lui faire
 // confiance sur la liste de classe, le niveau de sort ni le nombre.
@@ -20,10 +21,10 @@ const VALOR = 61
 const SPELL = { fireBolt: 10, light: 11, mageHand: 12, magicMissile: 20, shield: 21, sleep: 22, fireball: 30, disintegrate: 31, cureWounds: 40, bless: 41 }
 
 type Cls = LearnedSpellsInput['cls']
-const wizard: Cls = { id: WIZARD, name: 'Magicien', ruleset: '5', spellcastingType: 'full' }
-const cleric: Cls = { id: CLERIC, name: 'Clerc', ruleset: '5', spellcastingType: 'full' }
-const bard: Cls = { id: BARD, name: 'Barde', ruleset: '5', spellcastingType: 'full' }
-const fighter: Cls = { id: FIGHTER, name: 'Guerrier', ruleset: '5', spellcastingType: 'none' }
+const wizard: Cls = { id: WIZARD, name: 'Magicien', ruleset: '5', ...classSpellcasting('Magicien') }
+const cleric: Cls = { id: CLERIC, name: 'Clerc', ruleset: '5', ...classSpellcasting('Clerc') }
+const bard: Cls = { id: BARD, name: 'Barde', ruleset: '5', ...classSpellcasting('Barde') }
+const fighter: Cls = { id: FIGHTER, name: 'Guerrier', ruleset: '5', ...classSpellcasting('Guerrier') }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let db: any
@@ -39,14 +40,14 @@ beforeAll(async () => {
 
   await db.insert(schema.magicSchools).values({ id: 1, name: 'Évocation' })
   await db.insert(schema.classes).values([
-    { id: WIZARD, name: 'Magicien', hitDice: '1d6', spellcastingType: 'full' },
-    { id: CLERIC, name: 'Clerc', hitDice: '1d8', spellcastingType: 'full' },
+    { id: WIZARD, name: 'Magicien', hitDice: '1d6', spellcastingType: 'full', spellRules: classSpellcasting('Magicien').spellRules },
+    { id: CLERIC, name: 'Clerc', hitDice: '1d8', spellcastingType: 'full', spellRules: classSpellcasting('Clerc').spellRules },
     { id: FIGHTER, name: 'Guerrier', hitDice: '1d10', spellcastingType: 'none' },
     { id: WIZARD_5_5, name: 'Magicien', hitDice: '1d6', spellcastingType: 'full', ruleset: '5.5' },
-    { id: BARD, name: 'Barde', hitDice: '1d8', spellcastingType: 'full' },
+    { id: BARD, name: 'Barde', hitDice: '1d8', spellcastingType: 'full', spellRules: classSpellcasting('Barde').spellRules },
   ])
   await db.insert(schema.subclasses).values([
-    { id: LORE, classId: BARD, name: 'Collège du savoir' },
+    { id: LORE, classId: BARD, name: 'Collège du savoir', ...subclassSpellcasting('Collège du savoir') },
     { id: VALOR, classId: BARD, name: 'Collège de la vaillance' },
   ])
   const spell = (id: number, name: string, level: number) =>
@@ -137,18 +138,29 @@ describe('learnedSpellsError — classes hors champ', () => {
     expect(await check({ cls: fighter, spellIds: [SPELL.shield] })).toMatch(/Trop de sorts/)
   })
 
-  it('une classe 5.5 n\'est pas contrôlée : les tables sont celles de 2014', async () => {
-    expect(await check({ cls: { ...wizard, id: WIZARD_5_5, ruleset: '5.5' }, spellIds: [SPELL.fireball] })).toBeNull()
+  it('une classe lanceuse sans règles (édition sans contenu) ou aux règles invalides n\'apprend aucun sort', async () => {
+    const missing = /Les règles de sorts de la classe Magicien ou de sa sous-classe sont absentes ou invalides/
+    const wizard2024: Cls = { ...wizard, id: WIZARD_5_5, ruleset: '5.5', spellRules: null }
+    expect(await check({ cls: wizard2024, spellIds: [SPELL.magicMissile] })).toMatch(missing)
+    const invalid = { ...wizard, spellRules: { ...wizard.spellRules, cantripsKnown: [3] } } as unknown as Cls
+    expect(await check({ cls: invalid, spellIds: [SPELL.magicMissile] })).toMatch(missing)
+    expect(await check({ cls: wizard2024, spellIds: [] })).toBeNull()
+  })
+
+  it('des règles de sous-classe invalides bloquent aussi l\'apprentissage ; celles d\'une autre classe sont ignorées', async () => {
+    const [broken] = await db.insert(schema.subclasses).values({ classId: WIZARD, name: 'École factice', spellRules: { casting: null } }).returning()
+    expect(await check({ cls: wizard, subclassId: broken.id, spellIds: [SPELL.magicMissile] })).toMatch(/absentes ou invalides/)
+    expect(await check({ cls: bard, subclassId: broken.id, fromLevel: 1, toLevel: 2, spellIds: [SPELL.sleep] })).toBeNull()
   })
 })
 
 describe('replacedSpellError — remplacement d\'un sort connu', () => {
-  const sorcerer: Cls = { id: SORCERER, name: 'Ensorceleur', ruleset: '5', spellcastingType: 'full' }
+  const sorcerer: Cls = { id: SORCERER, name: 'Ensorceleur', ruleset: '5', ...classSpellcasting('Ensorceleur') }
   const replace = (over: Partial<Parameters<typeof replacedSpellError>[1]>) =>
     replacedSpellError(db, { cls: sorcerer, characterSheetId: 1, fromLevel: 4, replacedSpellId: SPELL.magicMissile, ...over })
 
   beforeAll(async () => {
-    await db.insert(schema.classes).values({ id: SORCERER, name: 'Ensorceleur', hitDice: '1d6', spellcastingType: 'full' })
+    await db.insert(schema.classes).values({ id: SORCERER, name: 'Ensorceleur', hitDice: '1d6', spellcastingType: 'full', spellRules: classSpellcasting('Ensorceleur').spellRules })
     await db.insert(schema.users).values({ id: 1, provider: 'discord', providerUserId: 'x', name: 'T' })
     await db.insert(schema.characterSpecies).values({ id: 1, name: 'Humain', size: 'medium', speed: 30 })
     await db.insert(schema.characterSheets).values({ id: 1, ownerId: 1, name: 'Fiche', speciesId: 1 })
@@ -166,6 +178,10 @@ describe('replacedSpellError — remplacement d\'un sort connu', () => {
 
   it('une classe qui prépare (Magicien) ne remplace pas ses sorts', async () => {
     expect(await replace({ cls: wizard })).toMatch(/ne remplace pas ses sorts connus/)
+  })
+
+  it('une classe lanceuse sans règles ne remplace aucun sort', async () => {
+    expect(await replace({ cls: { ...sorcerer, spellRules: null } })).toMatch(/absentes ou invalides/)
   })
 
   it('classe rejointe à ce niveau : rien à remplacer', async () => {

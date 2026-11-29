@@ -12,6 +12,7 @@ import { roublardFeatures } from '../../server/db/seeds/data/roublard'
 import { spells } from '../../server/db/seeds/data/spells'
 import { characterStorageKey } from '../../app/utils/storage'
 import { abilityScores, featureRow, named } from '../fixtures/classSheet'
+import { classSpellcasting } from '../fixtures/spellcasting'
 import { inventoryEntry } from './fixtures/mountSheet'
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
@@ -76,7 +77,7 @@ const buildSheet = (className: string, level: number, over: Record<string, unkno
   concentratingSpellId: null,
   concentratingOn: null,
   baseAbilityScores: abilityScores({ str: 16, dex: 14, wis: 16, cha: 16 }),
-  classes: [{ classId: CLASS_ID, level, isMain: true, class: { name: className, hitDice: '1d8', spellcastingAbility: 'cha' }, subclass: null }],
+  classes: [{ classId: CLASS_ID, level, isMain: true, class: { name: className, hitDice: '1d8', ...classSpellcasting(className), spellcastingAbility: 'cha' }, subclass: null }],
   features: [],
   spellSlots: [],
   proficiencyOverrides: [],
@@ -167,6 +168,14 @@ describe('sorts', () => {
     clearNuxtData()
     sheet = buildSheet('Magicien', 3)
     expect(cardNames(await mountView())).toEqual([])
+  })
+
+  it('une fiche en cache d\'avant les règles en base garde la carte d\'un sort non préparé', async () => {
+    const outdated = buildSheet('Magicien', 3)
+    const [owner] = outdated.classes
+    sheet = { ...outdated, classes: [{ ...owner!, class: { ...owner!.class, spellRules: undefined as never } }] }
+    ownedSpells = [characterSpell('Projectile magique', 701)]
+    expect(cardNames(await mountView())).toEqual(['Projectile magique'])
   })
 
   it('un sort du Livre des secrets anciens ne se lance qu\'en rituel', async () => {
@@ -407,8 +416,8 @@ describe('concentration', () => {
 describe('classe lanceuse active', () => {
   it('le choix du grimoire change la colonne, et survit à un rechargement', async () => {
     const classes = [
-      { classId: CLASS_ID, level: 5, isMain: true, class: { name: 'Clerc', hitDice: '1d8', spellcastingAbility: 'wis' }, subclass: null },
-      { classId: 12, level: 3, isMain: false, class: { name: 'Magicien', hitDice: '1d6', spellcastingAbility: 'int' }, subclass: null },
+      { classId: CLASS_ID, level: 5, isMain: true, class: { name: 'Clerc', hitDice: '1d8', ...classSpellcasting('Clerc') }, subclass: null },
+      { classId: 12, level: 3, isMain: false, class: { name: 'Magicien', hitDice: '1d6', ...classSpellcasting('Magicien') }, subclass: null },
     ]
     sheet = buildSheet('Clerc', 5, { classes })
     const wrapper = await mountView('grimoire')

@@ -78,14 +78,17 @@ beforeEach(async () => {
   await seedDb.insert(schema.abilityScores).values(['str', 'dex', 'con', 'int', 'wis', 'cha'].map(id => ({ id, name: id })))
   await seedDb.insert(schema.magicSchools).values({ id: 1, name: 'Evocation' })
   await seedDb.insert(schema.characterSpecies).values({ id: 1, name: 'Espèce', size: 'M', speed: 9 })
-  // A made-up class has no spell table: any number of spells may be chosen.
-  await seedDb.insert(schema.classes).values({ id: CLASS, name: 'Classe factice', hitDice: '1d8', spellcastingType: 'full' })
+  await seedDb.insert(schema.classes).values({
+    id: CLASS, name: 'Classe factice', hitDice: '1d8', spellcastingType: 'full',
+    spellRules: { learning: 'known', cantripsKnown: Array(20).fill(0), ritualCasting: 'none', spellsKnown: [MANY, ...Array(19).fill(2 * MANY)], anyListSpells: [] },
+  })
   await insertOneByOne(schema.features as never, range(MORE_THAN_THE_LIMIT, 1000).map(id => ({
     id, name: `Capacité ${id}`, featureType: 'class_feature', classId: CLASS, levelRequired: id < 1000 + MANY ? 1 : 2,
   })))
   await insertOneByOne(schema.spells as never, range(MANY).map(id => ({
     id, name: `Sort ${id}`, level: 1, castingTime: '1 action', range: 9, duration: 'Instantanée', schoolId: 1,
   })))
+  await insertOneByOne(schema.spellClasses as never, range(MANY).map(spellId => ({ spellId, classId: CLASS })))
   await insertOneByOne(schema.items as never, range(MORE_THAN_THE_LIMIT, 5000).map(id => ({
     id, name: `Objet ${id}`, itemType: 'equipment', properties: { category: 'Divers' },
   })))

@@ -1,8 +1,9 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { relations } from 'drizzle-orm'
+import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { relations, sql } from 'drizzle-orm'
 import type { SpellcastingType } from '~~/shared/rules/spellcasting'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
+import type { SpellRules } from '~~/shared/rules/spellRules'
 import type { MulticlassPrerequisites } from '~~/shared/rules/multiclass'
 import contentPacks from './content_packs'
 import spellClasses from './spell_classes'
@@ -20,6 +21,8 @@ const classes = sqliteTable('classes', {
   // Défaut 3 = le cas majoritaire en 2014 et la règle unique en 5.5.
   subclassLevel: integer('subclass_level').notNull().default(3),
   spellcastingType: text('spellcasting_type').$type<SpellcastingType>().notNull().default('none'),
+  // NULL = the class does not cast spells by itself. Only `resolveClassSpellcasting` reads it, and checks its shape.
+  spellRules: text('spell_rules', { mode: 'json' }).$type<SpellRules>(),
   // NULL = pas de maîtrise d'armes (toutes les classes 2014). Le `count` par niveau vit sur la progression.
   weaponMasteryCount: integer('weapon_mastery_count'),
   // Compétences gagnées en REJOIGNANT la classe par multiclassage ; la liste est celle de sa progression `skill`.
@@ -27,7 +30,7 @@ const classes = sqliteTable('classes', {
   multiclassPrerequisites: text('multiclass_prerequisites', { mode: 'json' }).$type<MulticlassPrerequisites>().notNull().default([]),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),
-})
+}, table => [check('classes_spell_rules_json', sql`json_valid(${table.spellRules})`)])
 
 export const classesRelations = relations(classes, ({ many }) => ({
   spellClasses: many(spellClasses),

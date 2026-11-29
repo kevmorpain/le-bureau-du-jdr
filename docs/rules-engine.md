@@ -67,7 +67,7 @@ sorts et stats d'arme gardent leur modèle propre (mécaniques actives) — voul
 | Catégorie | Nature | Modélisation |
 |---|---|---|
 | **Grants passifs** (maîtrises, JS, résistances) | toujours actif | **effects** sur features de classe |
-| **Faits d'identité** (dé de vie, niveau de sous-classe, type d'incantation, maîtrise d'armes) | statique | **colonnes** sur `classes` |
+| **Faits d'identité** (dé de vie, niveau de sous-classe, type d'incantation, règles de sorts, maîtrise d'armes) | statique | **colonnes** sur `classes` |
 | **Points de choix** (sous-classe, pacte, style, expertise…) | décision à un niveau | **`progression`** (§4) |
 
 Principe : **grant → effect ; identité → colonne ; décision → choix** ([D3](./decisions.md#d3)).
@@ -172,6 +172,32 @@ d'espèce ∩ d'historique, outils de chaque classe (départ de la 1re, sous-ens
 d'historique. Au level-up, rejoindre une classe peut en ouvrir de nouveaux : `levelUpReplacements` (serveur) compte avant et
 après, et demande `après − max(avant, remplacements déjà enregistrés)` — un doublon refusé à la création ne revient pas.
 Le front lit le résultat (`GET /api/character_sheets/:id/level-up-replacements?classId=`) ; le POST du level-up le revalide.
+
+### Règles de sorts d'une classe et de sa sous-classe
+
+`classes.spell_rules` et `subclasses.spell_rules` (`shared/rules/spellRules.ts`, [D44](./decisions.md#d44)) disent ce qu'on
+apprend, prépare et lance en rituel ; aucune règle ne dépend du nom de la classe. Champs d'une classe, selon `learning` :
+
+| Champ | `known` | `prepared` | `spellbook` |
+|---|---|---|---|
+| `cantripsKnown` : sorts mineurs, par niveau de classe | ✔ | ✔ | ✔ |
+| `spellsKnown` : sorts connus, ou inscrits au grimoire | ✔ | | ✔ |
+| `preparedLevelDivisor` : préparés = modificateur + niveau ÷ diviseur, arrondi à l'inférieur, au moins 1 | | ✔ | ✔ |
+| `ritualCasting` : `none`, `known` (sans préparer), `prepared` (s'il est préparé) | ✔ | ✔ | ✔ |
+| `anyListSpells` : sorts du décompte pris dans n'importe quelle liste, par palier | ✔ | | |
+
+Une sous-classe peut faire incanter une classe qui n'incante pas (`casting` : liste, écoles, paliers d'école libre et les
+mêmes règles qu'une classe) et donner des sorts en plus du décompte, de n'importe quelle liste (`extraSpells`).
+
+Avant le niveau qui la donne, une sous-classe n'agit pas sur les sorts (`getActiveSubclass`), et ses règles ne doivent rien
+faire gagner plus tôt (`hasGainBeforeSubclass`).
+
+`resolveClassSpellcasting(classe, sous-classe)` (`shared/rules/classSpellcasting.ts`) est le seul lecteur de ces colonnes.
+Il rend le type d'incantation effectif, la caractéristique, les règles, la liste, les écoles et un `status` : `none`,
+`ready`, ou `missing` quand une règle est absente ou invalide. Dans ce dernier cas, le serveur refuse tout sort appris et
+l'assistant bloque son étape de sorts. Les fonctions de `spellsKnown.ts`, `spellPreparation.ts` et `ritualCasting.ts`
+prennent ces règles en argument. Côté serveur, `loadSpellcasting` (`server/utils/classSpellcasting.ts`) relit les lignes.
+Les emplacements suivent toujours `spellcasting_type` (`spellSlots.ts`).
 
 ### Sorts toujours préparés (domaine, serment, cercle)
 
@@ -324,7 +350,7 @@ de matérialisation sauf état runtime (`currentUses`).
 | Table | Changement |
 |---|---|
 | `character_sheets`, `character_species`, `classes`, `backgrounds` | `ruleset` — **Phase 2** (enablement, après la clean) |
-| `classes` | colonnes d'identité : `subclass_level`, `spellcasting_type`, (+ 5.5 `weapon_mastery_count`) |
+| `classes` | colonnes d'identité : `subclass_level`, `spellcasting_type`, `spell_rules`, (+ 5.5 `weapon_mastery_count`) |
 | `backgrounds` | aligner sur l'espèce : `background_features` (join) + effects + `progression` pour la triade 5.5 |
 | `features` | `tag` (feature_group) ; `ruleset` (dons standalone sans parent) |
 | `spell_classes` | ⚠️ `ruleset` — les listes de sorts par classe changent en 5.5 |

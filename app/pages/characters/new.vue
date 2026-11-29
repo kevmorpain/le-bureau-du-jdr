@@ -49,7 +49,6 @@
 
 <script lang="ts" setup>
 import { useOnline } from '@vueuse/core'
-import { spellLearningOf } from '~~/shared/rules/spellsKnown'
 import { resolveLines } from '~~/shared/rules/startingEquipment'
 
 definePageMeta({ layout: 'blank' })
@@ -67,6 +66,7 @@ const {
   hpBase,
   resetBuilder,
   pactBoon,
+  spellRules,
   asiLevelsForCharacter,
   isVariantHuman,
   isCustomBackground,
@@ -150,7 +150,7 @@ async function handleSubmit() {
       ? resolveItemIds([state.value.pactWeaponItemName]).ids[0] ?? null
       : null
 
-    const isGrimoire = spellLearningOf(state.value.ruleset, state.value.classId ?? '') === 'spellbook'
+    const isGrimoire = spellRules.value?.learning === 'spellbook'
     const payload = {
       name: state.value.name,
       alignment: state.value.alignment ?? undefined,

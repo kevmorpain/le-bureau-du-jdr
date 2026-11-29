@@ -11,9 +11,9 @@ import {
   type AbilityKey,
 } from '~/data/character-builder'
 import { SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { magicalSecretsGained, spellLearningOf, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
-import { classNameFromSlug } from '~~/shared/rules/classSlugs'
-import { anySchoolSpellsGained, subclassCastingOf } from '~~/shared/rules/subclassCasting'
+import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
+import { spellsGained } from '~~/shared/rules/spellRules'
+import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
 import { maxSpellLevelForLevel } from '~~/shared/rules/spellSlots'
 import {
   meetsMulticlassPrerequisites,
@@ -34,7 +34,6 @@ import { sheetActiveEffectSources, type ActiveEffectsSheet } from '~~/shared/rul
 import { withProficiencyOverrides } from '~~/shared/rules/proficiencyOverrides'
 import { averageHitDieValue, hitPointGain, maxHitPoints } from '~~/shared/rules/hitPoints'
 import { hitDieValueOf } from '~~/shared/rules/hitDice'
-import { classCastingOf } from '~~/shared/rules/classCasting'
 import { useAbilityEffectInputs } from './useCharacterSheet'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -166,7 +165,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     multiclassPrerequisitesFor,
     classProficienciesFor,
     hitDieFor,
-    castingFor,
+    getClass,
   } = useBuilderEntities(ruleset)
   const buildFeatChoices = (s: LevelUpState): { ability?: AbilityKey, skills?: string[], tools?: string[], languages?: string[] } | null => {
     if (s.featureId == null) return null
@@ -177,12 +176,6 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   }
 
   // ── Derived character data ─────────────────────────────────────────────────
-
-  // Chevalier occulte, Escroc arcanique : le Guerrier et le Roublard n'incantent qu'à travers leur sous-classe.
-  const castingOfSubclass = (classSlug: string, subclassName: string | null | undefined) => {
-    const casting = subclassCastingOf(ruleset.value, classSlug, subclassName)
-    return casting ? { ability: casting.ability, type: casting.type, startsAtLevel: casting.startsAtLevel } : null
-  }
 
   const charClasses = computed(() => {
     return (charSheet.value?.classes ?? []).map((cc) => {
@@ -200,7 +193,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
         color: cls?.color ?? '#a1a1aa',
         emoji: cls?.emoji ?? '⚔️',
         data: cls ?? null,
-        spellcasting: (cc.class ? classCastingOf(cc.class) : null) ?? castingOfSubclass(cls?.id ?? '', cc.subclass?.name),
+        spellcasting: cc.class ? spellcastingInfoOf(resolveClassSpellcasting(cc.class, getActiveSubclass(cc.class, cc.subclass, cc.level))) : null,
       }
     })
   })
@@ -525,14 +518,22 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     return Math.min(multiclassSkills.value.count, multiclassSkills.value.options.filter(k => !owned.has(k)).length)
   })
 
-  const subclassNameAfter = computed(() =>
-    state.value.newSubclassName ?? charClasses.value.find(c => c.classId === state.value.pickedClassId)?.subclassName ?? null)
-  const subclassCasting = computed(() => subclassCastingOf(ruleset.value, state.value.pickedClassId ?? '', subclassNameAfter.value))
-  // Incantation de la classe montée, ou de sa sous-classe lanceuse (la sous-classe peut être choisie à ce niveau).
-  const levelUpSpellcasting = computed(() => castingFor(luClassDbId.value)
-    ?? castingOfSubclass(state.value.pickedClassId ?? '', subclassNameAfter.value))
-  // Clé des tables de sorts connus : celle de la sous-classe lanceuse, sinon celle de la classe.
-  const casterSlug = computed(() => subclassCasting.value?.slug ?? state.value.pickedClassId ?? '')
+  // Comme le dé de vie : la ligne de la fiche si elle porte déjà la classe, sinon celle du catalogue. Une sous-classe
+  // choisie à ce niveau n'est que dans le catalogue.
+  const classSpellcasting = computed(() => {
+    const catalogClass = getClass(luClassDbId.value)
+    const owned = charSheet.value?.classes?.find(cc => cc.classId === luClassDbId.value)
+    const cls = owned?.class ?? catalogClass
+    if (!cls) return null
+    const newSubclassId = state.value.newSubclassId
+    // A subclass that the catalog does not hold has unknown rules: they are missing, not absent.
+    const subclass = newSubclassId == null
+      ? owned?.subclass
+      : catalogClass?.subclasses.find(sub => sub.id === newSubclassId) ?? {}
+    return resolveClassSpellcasting(cls, getActiveSubclass(cls, subclass, state.value.toLevel))
+  })
+  const areSpellRulesMissing = computed(() => classSpellcasting.value?.status === 'missing')
+  const levelUpSpellcasting = computed(() => classSpellcasting.value ? spellcastingInfoOf(classSpellcasting.value) : null)
 
   const hasSpellcasting = computed(() => {
     if (!levelUpSpellcasting.value) return false
@@ -542,18 +543,18 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
   // ── Nouveaux sorts (étape Magie) ──────────────────────────────────────────
 
-  const spellLearning = computed(() => spellLearningOf(ruleset.value, casterSlug.value))
+  const spellRules = computed(() => classSpellcasting.value?.rules ?? null)
+  const spellLearning = computed(() => spellRules.value?.learning ?? null)
   const spellsLearned = computed(() => hasSpellcasting.value
-    ? spellsLearnedOnLevelUp(ruleset.value, casterSlug.value, state.value.fromLevel, state.value.toLevel)
+    ? spellsLearnedOnLevelUp(spellRules.value, state.value.fromLevel, state.value.toLevel)
     : { cantrips: 0, spells: 0 })
   const cantripsToLearn = computed(() => spellsLearned.value.cantrips)
   const spellsToLearn = computed(() => spellsLearned.value.spells)
 
-  // Secrets magiques du Barde : des sorts de n'importe quelle classe, dont deux de plus, hors décompte, au Collège du savoir.
-  const secrets = computed(() => hasSpellcasting.value
-    ? magicalSecretsGained(ruleset.value, state.value.pickedClassId ?? '', state.value.fromLevel, state.value.toLevel, subclassNameAfter.value)
+  const anyListSpells = computed(() => classSpellcasting.value && hasSpellcasting.value
+    ? anyListSpellsGained(classSpellcasting.value, state.value.fromLevel, state.value.toLevel)
     : { anyList: 0, extra: 0 })
-  const freeListPicks = computed(() => secrets.value.anyList + secrets.value.extra)
+  const freeListPicks = computed(() => anyListSpells.value.anyList + anyListSpells.value.extra)
 
   // Plafonné par le niveau DANS la classe montée, pas par les emplacements combinés du multiclassage.
   const maxLearnableSpellLevel = computed(() => {
@@ -564,7 +565,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const catalogQuery = useCatalogQuery(ruleset)
   const classSpellsQuery = computed(() => ({
     className: hasSpellcasting.value
-      ? subclassCasting.value ? classNameFromSlug(subclassCasting.value.listClass) ?? '' : pickedClass.value?.dbName ?? ''
+      ? classSpellcasting.value?.listClassName ?? pickedClass.value?.dbName ?? ''
       : '',
     ...catalogQuery.value,
   }))
@@ -588,12 +589,14 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const canPickOutsideClassList = computed(() => outsidePicks.value < freeListPicks.value)
 
   // Chevalier occulte, Escroc arcanique : la plupart des sorts viennent de deux écoles ; quelques-uns sont d'école libre.
-  const schoolRestriction = computed(() => subclassCasting.value
-    ? {
-        schools: subclassCasting.value.schools,
-        freePicks: anySchoolSpellsGained(state.value.fromLevel, state.value.toLevel) + (state.value.replacedSpellId != null ? 1 : 0),
-      }
-    : null)
+  const schoolRestriction = computed(() => {
+    const restriction = classSpellcasting.value?.schoolRestriction
+    if (!restriction) return null
+    return {
+      schools: restriction.schools,
+      freePicks: spellsGained(restriction.anySchoolSpells, state.value.fromLevel, state.value.toLevel) + (state.value.replacedSpellId != null ? 1 : 0),
+    }
+  })
   const isOutsideSchool = (spell: Spell) => !!schoolRestriction.value && !schoolRestriction.value.schools.includes(spell.school?.name ?? '')
   const outsideSchoolPicks = computed(() => state.value.newSpellIds
     .filter(id => classSpells.value.some(s => s.id === id && isOutsideSchool(s))).length)
@@ -624,7 +627,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
         ? [{ id: cs.spellId, name: cs.spell.name, level: cs.spell.level }]
         : [])
   })
-  const spellPicksDue = computed(() => spellsToLearn.value + secrets.value.extra + (state.value.replacedSpellId != null ? 1 : 0))
+  const spellPicksDue = computed(() => spellsToLearn.value + anyListSpells.value.extra + (state.value.replacedSpellId != null ? 1 : 0))
   const requiredSpellPicks = computed(() => requiredPicks(spellPicksDue.value, learnableSpells.value))
 
   // ── Active steps ───────────────────────────────────────────────────────────
@@ -632,7 +635,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const activeSteps = computed(() => ALL_LU_STEPS.filter((s) => {
     if (s.id === 'asi') return isAsiLevel.value
     if (s.id === 'skills') return needsMulticlassSkills.value || newPickChoices.value.length > 0 || replacementChoices.value.length > 0
-    if (s.id === 'spells') return hasSpellcasting.value
+    if (s.id === 'spells') return hasSpellcasting.value || areSpellRulesMissing.value
     return true
   }))
 
@@ -681,6 +684,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
           && newPickChoices.value.every(c => picksOf(c.progressionId).length === c.count)
 
       case 'spells':
+        if (areSpellRulesMissing.value) return false
         if (s.newCantripIds.length < requiredCantripPicks.value) return false
         if (s.newSpellIds.length < requiredSpellPicks.value) return false
         if (pickedPactBoon.value === 'tome' && s.pactBoonCantripIds.length < 3) return false
@@ -853,6 +857,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     multiclassGainsOf,
     hasSpellcasting,
     spellLearning,
+    areSpellRulesMissing,
     cantripsToLearn,
     spellsToLearn,
     maxLearnableSpellLevel,
