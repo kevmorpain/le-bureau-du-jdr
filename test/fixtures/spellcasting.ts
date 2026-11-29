@@ -3,8 +3,8 @@ import { classesData } from '../../server/db/seeds/data/classes'
 
 /** Colonnes de sorts d'une classe publique, telles que le seed les écrit. */
 export const classSpellcasting = (className: string) => {
-  const { spellcastingType, spellcastingAbility, spellRules } = classesData.find(c => c.name === className)!
-  return { spellcastingType, spellcastingAbility, spellRules }
+  const { spellcastingType, spellcastingAbility, spellRules, subclassLevel } = classesData.find(c => c.name === className)!
+  return { spellcastingType, spellcastingAbility, spellRules, subclassLevel }
 }
 
 const SUBCLASS_SPELL_RULES = {

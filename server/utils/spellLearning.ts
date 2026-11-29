@@ -30,7 +30,7 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
   const { cls, fromLevel, toLevel, spellIds } = input
   if (!spellIds.length) return input.replacing ? 'Un sort est remplacé sans sort pour le remplacer.' : null
 
-  const spellcasting = await loadSpellcasting(db, cls, input.subclassId)
+  const spellcasting = await loadSpellcasting(db, { cls, subclassId: input.subclassId, level: toLevel })
   const { rules, schoolRestriction, listClassId } = spellcasting
   if (spellcasting.status === 'missing') return getMissingRulesError(cls)
 
@@ -95,7 +95,7 @@ export async function replacedSpellError(
   input: { cls: LearnedSpellsInput['cls'], characterSheetId: number, fromLevel: number, replacedSpellId: number, subclassId?: number | null },
 ): Promise<string | null> {
   const { cls, characterSheetId, fromLevel, replacedSpellId } = input
-  const { status, rules } = await loadSpellcasting(db, cls, input.subclassId)
+  const { status, rules } = await loadSpellcasting(db, { cls, subclassId: input.subclassId, level: fromLevel + 1 })
   if (status === 'missing') return getMissingRulesError(cls)
   if (rules?.learning !== 'known') return `La classe ${cls.name} ne remplace pas ses sorts connus.`
   if (fromLevel < 1) return `Aucun sort de la classe ${cls.name} à remplacer : elle est rejointe à ce niveau.`

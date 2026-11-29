@@ -78,7 +78,7 @@ beforeEach(async () => {
 
   const caster = { hitDice: '1d8', spellcastingType: 'full', spellcastingAbility: 'int' }
   await db.insert(schema.classes).values([
-    { id: CLASS.private, name: 'Classe factice', ...caster, spellRules: privateRules, packId: PACK },
+    { id: CLASS.private, name: 'Classe factice', ...caster, subclassLevel: 1, spellRules: privateRules, packId: PACK },
     { id: CLASS.homonym, name: 'Barde', ...caster, spellRules: homonymRules, packId: PACK },
     { id: CLASS.wizard, name: 'Magicien', hitDice: '1d6', ...classSpellcasting('Magicien') },
     { id: CLASS.martial, name: 'Classe sans magie', hitDice: '1d10' },
@@ -126,6 +126,32 @@ describe('classe privée d\'un nom inconnu du code', () => {
     const { id } = await create({ ...input, subclassId: SUBCLASS.generous })
     expect(await countSpells(id)).toBe(9)
     await expect(create({ subclassId: SUBCLASS.generous, spellIds: [...spells(7), ...UNLISTED] })).rejects.toThrow(/n'est pas dans la liste/)
+  })
+
+  it('avant le niveau qui la donne, la sous-classe n\'ajoute aucun sort, à la création comme à la montée de niveau', async () => {
+    await db.update(schema.classes).set({ subclassLevel: 3 }).where(eq(schema.classes.id, CLASS.private))
+    const withSubclass = { subclassId: SUBCLASS.generous }
+    await expect(create({ ...withSubclass, spellIds: spells(8) })).rejects.toThrow(/Trop de sorts \(8 pour 7/)
+
+    await db.update(schema.subclasses).set({ spellRules: { casting: null, extraSpells: [{ level: 2, count: 1 }] } }).where(eq(schema.subclasses.id, SUBCLASS.generous))
+    const { id } = await create({ ...withSubclass, spellIds: spells(7) })
+    await expect(levelUp(id, { newSpellIds: spells(4, 7) })).rejects.toThrow(/Trop de sorts \(4 pour 3/)
+
+    await db.update(schema.subclasses).set({ spellRules: { casting: null } }).where(eq(schema.subclasses.id, SUBCLASS.generous))
+    expect(await levelUp(id, { replacedSpellId: FIRST_SPELL, newSpellIds: spells(4, 7) })).toMatchObject({ newLevel: 2 })
+    await expect(levelUp(id, { newSpellIds: spells(1) })).rejects.toThrow(/absentes ou invalides/)
+  })
+
+  it('aucun emplacement avant le niveau de la sous-classe lanceuse', async () => {
+    await db.update(schema.classes).set({ subclassLevel: 5 }).where(eq(schema.classes.id, CLASS.martial))
+    const slotsOf = async (sheetId: number) =>
+      (await db.select().from(schema.characterSpellSlots).where(eq(schema.characterSpellSlots.characterSheetId, sheetId))).length
+    const { id } = await create({ classId: CLASS.martial, level: 3, hpBase: 22, subclassId: SUBCLASS.publicCasting })
+    expect(await slotsOf(id)).toBe(0)
+    await levelUp(id, { classId: CLASS.martial })
+    expect(await slotsOf(id)).toBe(0)
+    await levelUp(id, { classId: CLASS.martial })
+    expect(await slotsOf(id)).toBe(1)
   })
 
   it('sans accès, la création, le multiclassage et la montée après un retrait sont refusés', async () => {

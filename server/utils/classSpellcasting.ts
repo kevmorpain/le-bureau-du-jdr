@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import type { Db } from '~~/server/utils/db'
-import { resolveClassSpellcasting, type ClassSpellcasting } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, resolveClassSpellcasting, type ClassSpellcasting } from '~~/shared/rules/classSpellcasting'
 
 export const spellcastingClassColumns = {
   id: schema.classes.id,
@@ -10,9 +10,17 @@ export const spellcastingClassColumns = {
   spellcastingType: schema.classes.spellcastingType,
   spellcastingAbility: schema.classes.spellcastingAbility,
   spellRules: schema.classes.spellRules,
+  subclassLevel: schema.classes.subclassLevel,
 }
 
 export type SpellcastingClass = Pick<typeof schema.classes.$inferSelect, keyof typeof spellcastingClassColumns>
+
+export interface SpellcastingOwner {
+  cls: SpellcastingClass
+  subclassId?: number | null
+  /** Level in the class. */
+  level: number
+}
 
 export interface LoadedSpellcasting extends ClassSpellcasting {
   /** Class whose list gives the spells; `null`: it was not found. */
@@ -31,10 +39,11 @@ const findListClassId = async (db: Db, name: string, ruleset: SpellcastingClass[
   return (rows.find(row => row.packId === packId) ?? rows[0])?.id ?? null
 }
 
-const loadSubclassRows = async (db: Db, ids: Array<number | null | undefined>) => {
-  const wanted = [...new Set(ids.filter((id): id is number => id != null))]
-  if (!wanted.length) return []
-  return await db
+// In the same order. A subclass of another class is ignored, and so is one whose level is not reached.
+const loadActiveSubclasses = async (db: Db, owners: SpellcastingOwner[]) => {
+  const wanted = [...new Set(owners.flatMap(owner => owner.subclassId ?? []))]
+  if (!wanted.length) return owners.map(() => null)
+  const rows = await db
     .select({
       id: schema.subclasses.id,
       classId: schema.subclasses.classId,
@@ -44,20 +53,19 @@ const loadSubclassRows = async (db: Db, ids: Array<number | null | undefined>) =
     })
     .from(schema.subclasses)
     .where(inArray(schema.subclasses.id, wanted))
+  return owners.map(({ cls, subclassId, level }) =>
+    getActiveSubclass(cls, rows.find(row => row.id === subclassId && row.classId === cls.id), level))
 }
 
-/** Spellcasting of each class with its subclass, in the same order. A subclass of another class is ignored. */
-export async function loadSpellcastings(
-  db: Db,
-  owners: Array<{ cls: SpellcastingClass, subclassId?: number | null }>,
-): Promise<ClassSpellcasting[]> {
-  const subclasses = await loadSubclassRows(db, owners.map(owner => owner.subclassId))
-  return owners.map(({ cls, subclassId }) =>
-    resolveClassSpellcasting(cls, subclasses.find(sub => sub.id === subclassId && sub.classId === cls.id)))
+/** Spellcasting of each class with its subclass, in the same order. */
+export async function loadSpellcastings(db: Db, owners: SpellcastingOwner[]): Promise<ClassSpellcasting[]> {
+  const subclasses = await loadActiveSubclasses(db, owners)
+  return owners.map(({ cls }, i) => resolveClassSpellcasting(cls, subclasses[i]))
 }
 
-export async function loadSpellcasting(db: Db, cls: SpellcastingClass, subclassId?: number | null): Promise<LoadedSpellcasting> {
-  const subclass = (await loadSubclassRows(db, [subclassId])).find(sub => sub.classId === cls.id)
+export async function loadSpellcasting(db: Db, owner: SpellcastingOwner): Promise<LoadedSpellcasting> {
+  const { cls } = owner
+  const [subclass] = await loadActiveSubclasses(db, [owner])
   const spellcasting = resolveClassSpellcasting(cls, subclass)
   return {
     ...spellcasting,

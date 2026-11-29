@@ -11,7 +11,7 @@ import {
   type AbilityKey,
 } from '~/data/character-builder'
 import { SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
 import { spellsGained } from '~~/shared/rules/spellRules'
 import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
 import { maxSpellLevelForLevel } from '~~/shared/rules/spellSlots'
@@ -193,7 +193,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
         color: cls?.color ?? '#a1a1aa',
         emoji: cls?.emoji ?? '⚔️',
         data: cls ?? null,
-        spellcasting: cc.class ? spellcastingInfoOf(resolveClassSpellcasting(cc.class, cc.subclass)) : null,
+        spellcasting: cc.class ? spellcastingInfoOf(resolveClassSpellcasting(cc.class, getActiveSubclass(cc.class, cc.subclass, cc.level))) : null,
       }
     })
   })
@@ -526,9 +526,11 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     const cls = owned?.class ?? catalogClass
     if (!cls) return null
     const newSubclassId = state.value.newSubclassId
-    if (newSubclassId == null) return resolveClassSpellcasting(cls, owned?.subclass)
     // A subclass that the catalog does not hold has unknown rules: they are missing, not absent.
-    return resolveClassSpellcasting(cls, catalogClass?.subclasses.find(sub => sub.id === newSubclassId) ?? {})
+    const subclass = newSubclassId == null
+      ? owned?.subclass
+      : catalogClass?.subclasses.find(sub => sub.id === newSubclassId) ?? {}
+    return resolveClassSpellcasting(cls, getActiveSubclass(cls, subclass, state.value.toLevel))
   })
   const areSpellRulesMissing = computed(() => classSpellcasting.value?.status === 'missing')
   const levelUpSpellcasting = computed(() => classSpellcasting.value ? spellcastingInfoOf(classSpellcasting.value) : null)

@@ -52,8 +52,8 @@ export type SpellRules = z.infer<typeof spellRulesSchema>
 
 /** `subclasses.spell_rules`: what a subclass adds to its class. */
 export const subclassSpellRulesSchema = z.object({
-  // Spellcasting of a subclass whose class does not cast by itself. Its tables follow the class level and must be 0
-  // before the level that gives the subclass; its ability is `subclasses.spellcasting_ability`.
+  // Spellcasting of a subclass whose class does not cast by itself. Its tables follow the class level; its ability is
+  // `subclasses.spellcasting_ability`.
   casting: z.object({
     type: z.literal('third'),
     // Class name: the one of the subclass's pack, otherwise the public one.
@@ -68,6 +68,19 @@ export const subclassSpellRulesSchema = z.object({
 }).strict()
 
 export type SubclassSpellRules = z.infer<typeof subclassSpellRulesSchema>
+
+/**
+ * Creation counts every gain up to the level, a level-up only the gains of its level: one that comes before the
+ * subclass would be lost by leveling up. The schema cannot refuse it, the level belongs to the class.
+ */
+export function hasGainBeforeSubclass({ casting, extraSpells }: SubclassSpellRules, subclassLevel: number): boolean {
+  const gains = [...extraSpells, ...casting?.anySchoolSpells ?? [], ...casting?.rules.learning === 'known' ? casting.rules.anyListSpells : []]
+  const tables = !casting
+    ? []
+    : casting.rules.learning === 'prepared' ? [casting.rules.cantripsKnown] : [casting.rules.cantripsKnown, casting.rules.spellsKnown]
+  return gains.some(gain => gain.level < subclassLevel)
+    || tables.some(table => table.slice(0, subclassLevel - 1).some(value => value > 0))
+}
 
 export function spellsGained(gains: readonly SpellGain[], fromLevel: number, toLevel: number): number {
   return gains

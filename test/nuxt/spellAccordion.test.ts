@@ -30,7 +30,7 @@ const confusion = { name, die, entries }
 
 const slots = ref({ spellcasting: { 1: { max: 2, current: 2 }, 3: { max: 2, current: 2 } }, pact_magic: {} })
 
-const mountFor = async (sheetId: number, className: string, classId: number, isPrepared: boolean) => {
+const mountFor = async (sheetId: number, className: string, classId: number, isPrepared: boolean, isOutdated = false) => {
   registerEndpoint(`/api/character_sheets/${sheetId}/spells`, () => [
     characterSpell('Boule de feu', 501, true, classId),
     characterSpell('Détection de la magie', 502, isPrepared, classId),
@@ -42,7 +42,13 @@ const mountFor = async (sheetId: number, className: string, classId: number, isP
   registerEndpoint(`/api/character_sheets/${sheetId}/backgrounds`, () => [])
   const sheet = classSheet(sheetId, className, classId, 5, [], {
     baseAbilityScores: abilityScores({ int: 16, wis: 16 }),
-    classes: [{ classId, level: 5, isMain: true, class: { name: className, ...classSpellcasting(className) }, subclass: null }],
+    classes: [{
+      classId,
+      level: 5,
+      isMain: true,
+      class: { name: className, ...classSpellcasting(className), ...(isOutdated ? { spellRules: undefined } : {}) },
+      subclass: null,
+    }],
   })
   const wrapper = await mountSuspended(MagicSection, { props: { characterSheet: sheet }, global: { provide: { spellSlots: slots }, stubs: { UTooltip: { template: '<div><slot /></div>' } } } })
   await flushPromises()
@@ -100,6 +106,17 @@ describe('MagicSection — accordéon de sort', () => {
     await rowOf(prepared, 'Détection de la magie').trigger('click')
     await nextTick()
     expect(prepared.findAll('button').filter(b => b.text().includes('Lancer en rituel'))).toHaveLength(1)
+  })
+
+  it('une fiche en cache d\'avant les règles en base n\'a ni limite de préparation ni rituel de classe', async () => {
+    const limit = /\d+ ?\/ ?8/
+    expect((await mountFor(9307, 'Magicien', 1, true)).text()).toMatch(limit)
+
+    const outdated = await mountFor(9308, 'Magicien', 1, false, true)
+    expect(outdated.text()).not.toMatch(limit)
+    await rowOf(outdated, 'Détection de la magie').trigger('click')
+    await nextTick()
+    expect(outdated.findAll('button').filter(b => b.text().includes('Lancer en rituel'))).toHaveLength(0)
   })
 
   it('un sort à table affiche ses cas en tableau et jette le dé sur la table', async () => {

@@ -15,7 +15,7 @@ import {
   type SubraceData,
 } from '~/data/character-builder'
 import { ALL_TOOLS, SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
 import { spellsGained } from '~~/shared/rules/spellRules'
 import { anyListSpellsGained, cantripsKnownAt, preparedSpellsLimit, spellsKnownAt } from '~~/shared/rules/spellsKnown'
 import type { ChoiceKind } from '~~/shared/rules/choices'
@@ -602,12 +602,11 @@ export function useCharacterBuilder() {
     return 10 + (dex != null ? abilityMod(dex) : 0)
   })
 
-  // Le niveau peut être redescendu sous celui de la sous-classe après l'avoir choisie.
   const classSpellcasting = computed(() => {
     const cls = getClass(classDbId.value)
     if (!cls) return null
-    const subclass = level.value >= cls.subclassLevel ? cls.subclasses.find(s => s.id === subclassDbId.value) : null
-    return resolveClassSpellcasting(cls, subclass)
+    const subclass = cls.subclasses.find(s => s.id === subclassDbId.value)
+    return resolveClassSpellcasting(cls, getActiveSubclass(cls, subclass, level.value))
   })
   const spellRules = computed(() => classSpellcasting.value?.rules ?? null)
   const areSpellRulesMissing = computed(() => classSpellcasting.value?.status === 'missing')

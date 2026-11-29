@@ -1,5 +1,5 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { relations } from 'drizzle-orm'
+import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { relations, sql } from 'drizzle-orm'
 import type { SpellcastingType } from '~~/shared/rules/spellcasting'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
@@ -30,7 +30,7 @@ const classes = sqliteTable('classes', {
   multiclassPrerequisites: text('multiclass_prerequisites', { mode: 'json' }).$type<MulticlassPrerequisites>().notNull().default([]),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),
-})
+}, table => [check('classes_spell_rules_json', sql`json_valid(${table.spellRules})`)])
 
 export const classesRelations = relations(classes, ({ many }) => ({
   spellClasses: many(spellClasses),

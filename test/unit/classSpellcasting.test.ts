@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { firstCastingLevel, resolveClassSpellcasting, spellcastingInfoOf } from '../../shared/rules/classSpellcasting'
+import { firstCastingLevel, getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf } from '../../shared/rules/classSpellcasting'
 import { canCastAsRitual } from '../../shared/rules/ritualCasting'
-import { spellRulesSchema, spellsGained, subclassSpellRulesSchema, type SpellRules } from '../../shared/rules/spellRules'
+import { hasGainBeforeSubclass, spellRulesSchema, spellsGained, subclassSpellRulesSchema, type SpellRules, type SubclassSpellRules } from '../../shared/rules/spellRules'
 import { anyListSpellsGained, cantripsKnownAt, preparedSpellsLimit, spellsKnownAt, spellsLearnedOnLevelUp } from '../../shared/rules/spellsKnown'
 import { classesData } from '../../server/db/seeds/data/classes'
 import { FROZEN_SPELL_RULES } from '../fixtures/frozenSpellRules'
@@ -105,6 +105,40 @@ describe('resolveClassSpellcasting', () => {
   it('un nom de classe ne donne aucune règle', () => {
     const named = { name: 'Magicien', spellcastingType: 'full' as const, spellcastingAbility: 'int', spellRules: classSpellcasting('Clerc').spellRules }
     expect(resolveClassSpellcasting(named).rules?.learning).toBe('prepared')
+  })
+})
+
+describe('getActiveSubclass', () => {
+  it('une sous-classe n\'agit qu\'à partir du niveau qui la donne', () => {
+    const subclass = { name: 'Sous-classe' }
+    expect([1, 2, 3, 20].map(level => getActiveSubclass({ subclassLevel: 3 }, subclass, level))).toEqual([null, null, subclass, subclass])
+    expect(getActiveSubclass({ subclassLevel: 1 }, subclass, 1)).toBe(subclass)
+    expect(getActiveSubclass({}, subclass, 1)).toBe(subclass)
+    expect(getActiveSubclass({ subclassLevel: 1 }, undefined, 5)).toBeNull()
+  })
+})
+
+describe('hasGainBeforeSubclass', () => {
+  const lore = subclassSpellcasting('Collège du savoir').spellRules!
+  const knight = subclassSpellcasting('Chevalier occulte').spellRules!
+  const withCasting = (casting: Partial<NonNullable<SubclassSpellRules['casting']>>) => ({ ...knight, casting: { ...knight.casting!, ...casting } })
+
+  it('aucune sous-classe publique ne donne de sort avant son niveau', () => {
+    for (const [className, subclassName] of FROZEN_SPELL_RULES.flatMap(f => f.subclassName ? [[f.className, f.subclassName] as const] : [])) {
+      expect(hasGainBeforeSubclass(subclassSpellcasting(subclassName).spellRules!, classSpellcasting(className).subclassLevel), subclassName).toBe(false)
+    }
+  })
+
+  it('repère chaque sorte de gain qui vient avant la sous-classe', () => {
+    const { rules } = knight.casting!
+    const early = [{ level: 2, count: 1 }]
+    expect(hasGainBeforeSubclass({ ...lore, extraSpells: early }, 3)).toBe(true)
+    expect(hasGainBeforeSubclass({ ...lore, extraSpells: early }, 2)).toBe(false)
+    expect(hasGainBeforeSubclass(withCasting({ anySchoolSpells: early }), 3)).toBe(true)
+    expect(hasGainBeforeSubclass(withCasting({ rules: { ...rules, anyListSpells: early } as SpellRules }), 3)).toBe(true)
+    expect(hasGainBeforeSubclass(withCasting({ rules: { ...rules, spellsKnown: Array(20).fill(1) } as SpellRules }), 3)).toBe(true)
+    expect(hasGainBeforeSubclass(withCasting({ rules: { ...rules, cantripsKnown: Array(20).fill(1) } }), 3)).toBe(true)
+    expect(hasGainBeforeSubclass(withCasting({ rules: classSpellcasting('Clerc').spellRules! }), 3)).toBe(true)
   })
 })
 

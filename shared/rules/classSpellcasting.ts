@@ -27,12 +27,19 @@ export interface ClassSpellcasting {
   extraSpells: readonly SpellGain[]
 }
 
+/** A sheet may hold a subclass before the level that gives it: until then, it adds nothing. */
+export const getActiveSubclass = <T>(cls: { subclassLevel?: number }, subclass: T | null | undefined, level: number): T | null =>
+  subclass && level >= (cls.subclassLevel ?? 1) ? subclass : null
+
 const abilityOf = (value: string | null | undefined): AbilityKey | null => {
   const ability = abilityEnum.safeParse(value)
   return ability.success ? ability.data : null
 }
 
-/** Spellcasting of a class and of its subclass, the only place that reads their `spell_rules`. */
+/**
+ * Spellcasting of a class and of its subclass, the only place that reads their `spell_rules`.
+ * The subclass comes from `getActiveSubclass`.
+ */
 export function resolveClassSpellcasting(cls: SpellcastingClassRow, subclass?: SpellcastingSubclassRow | null): ClassSpellcasting {
   const type = cls.spellcastingType ?? 'none'
   const subclassRules = subclassSpellRulesSchema.nullable().safeParse(subclass ? subclass.spellRules : null)

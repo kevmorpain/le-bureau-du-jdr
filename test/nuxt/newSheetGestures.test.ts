@@ -170,6 +170,14 @@ describe('sorts', () => {
     expect(cardNames(await mountView())).toEqual([])
   })
 
+  it('une fiche en cache d\'avant les règles en base garde la carte d\'un sort non préparé', async () => {
+    const outdated = buildSheet('Magicien', 3)
+    const [owner] = outdated.classes
+    sheet = { ...outdated, classes: [{ ...owner!, class: { ...owner!.class, spellRules: undefined as never } }] }
+    ownedSpells = [characterSpell('Projectile magique', 701)]
+    expect(cardNames(await mountView())).toEqual(['Projectile magique'])
+  })
+
   it('un sort du Livre des secrets anciens ne se lance qu\'en rituel', async () => {
     sheet = buildSheet('Occultiste', 3)
     ownedSpells = [characterSpell('Détection de la magie', 702, { source: 'book_of_ancient_secrets' })]

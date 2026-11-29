@@ -1,7 +1,8 @@
 -- Same values as server/db/seeds/data/spellRules.ts (checked by test/unit/spellRulesMigration.test.ts).
-ALTER TABLE `classes` ADD `spell_rules` text;
+-- Drizzle parses the column on every read: one malformed text would break the whole catalog.
+ALTER TABLE `classes` ADD `spell_rules` text CONSTRAINT `classes_spell_rules_json` CHECK (json_valid(`spell_rules`));
 --> statement-breakpoint
-ALTER TABLE `subclasses` ADD `spell_rules` text;
+ALTER TABLE `subclasses` ADD `spell_rules` text CONSTRAINT `subclasses_spell_rules_json` CHECK (json_valid(`spell_rules`));
 --> statement-breakpoint
 UPDATE classes SET spell_rules = '{"learning":"known","cantripsKnown":[2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4],"ritualCasting":"known","spellsKnown":[4,5,6,7,8,9,10,11,12,14,15,15,16,18,19,19,20,22,22,22],"anyListSpells":[{"level":10,"count":2},{"level":14,"count":2},{"level":18,"count":2}]}'
 WHERE name = 'Barde' AND ruleset = '5' AND pack_id IS NULL;

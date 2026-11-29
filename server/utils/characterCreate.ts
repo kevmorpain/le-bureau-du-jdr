@@ -707,7 +707,7 @@ async function writeCharacter(db: Db, d: CreateCharacterInput, ownerId: number, 
   stmts.push(...chunkRows(schema.characterProficiencyOverrides, variantHumanRows)
     .map(rows => db.insert(schema.characterProficiencyOverrides).values(rows)))
 
-  const { type: casterType } = await loadSpellcasting(db, cls, subclassId)
+  const { type: casterType } = await loadSpellcasting(db, { cls, subclassId, level: d.level })
   if (casterType !== 'none') {
     const slots = slotsForLevel(casterType, d.level)
     const slotType = casterType === 'pact' ? 'pact_magic' : 'spellcasting'

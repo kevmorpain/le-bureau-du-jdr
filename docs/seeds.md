@@ -94,6 +94,9 @@ Retourne `{ featuresInserted, subclassesInserted }`.
 2. Créer `server/db/seeds/[classe].ts` (3 lignes, voir pattern ci-dessus)
 3. Exporter depuis `server/db/seeds/index.ts`
 4. Ajouter l'appel dans l'étape 2 de `server/db/seeds/run.ts`
+5. Si la classe incante, lui donner `spellcastingType`, `spellcastingAbility` et `spellRules` dans `data/classes.ts` (règles dans
+   `data/spellRules.ts`) ; si c'est une de ses sous-classes, `spellcastingAbility` et `spellRules` sur la sous-classe. Sans
+   règles valides, le serveur refuse tous ses sorts ([D44](./decisions.md#d44))
 
 ---
 

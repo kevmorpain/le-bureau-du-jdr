@@ -189,6 +189,9 @@ apprend, prépare et lance en rituel ; aucune règle ne dépend du nom de la cla
 Une sous-classe peut faire incanter une classe qui n'incante pas (`casting` : liste, écoles, paliers d'école libre et les
 mêmes règles qu'une classe) et donner des sorts en plus du décompte, de n'importe quelle liste (`extraSpells`).
 
+Avant le niveau qui la donne, une sous-classe n'agit pas sur les sorts (`getActiveSubclass`), et ses règles ne doivent rien
+faire gagner plus tôt (`hasGainBeforeSubclass`).
+
 `resolveClassSpellcasting(classe, sous-classe)` (`shared/rules/classSpellcasting.ts`) est le seul lecteur de ces colonnes.
 Il rend le type d'incantation effectif, la caractéristique, les règles, la liste, les écoles et un `status` : `none`,
 `ready`, ou `missing` quand une règle est absente ou invalide. Dans ce dernier cas, le serveur refuse tout sort appris et

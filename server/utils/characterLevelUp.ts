@@ -386,11 +386,13 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     .where(inArray(schema.classes.id, newClassesList.map(c => c.classId)))
   const subclassOfClass = new Map<number, number | null>(currentClasses.map(c => [c.classId, c.subclassId]))
   subclassOfClass.set(cls.id, subclassAfter ?? null)
-  const spellcastings = await loadSpellcastings(db, classRows.map(row => ({ cls: row, subclassId: subclassOfClass.get(row.id) })))
-  const classesForSlots = classRows.map((row, i) => ({
-    casterType: spellcastings[i]!.type,
+  const owners = classRows.map(row => ({
+    cls: row,
+    subclassId: subclassOfClass.get(row.id),
     level: newClassesList.find(c => c.classId === row.id)?.level ?? 0,
   }))
+  const spellcastings = await loadSpellcastings(db, owners)
+  const classesForSlots = owners.map(({ level }, i) => ({ casterType: spellcastings[i]!.type, level }))
   const { regular: regSlots, pact: pactSlots } = combinedSpellSlots(classesForSlots)
 
   const existingSlots = await db

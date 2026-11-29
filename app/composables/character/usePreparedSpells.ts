@@ -1,4 +1,4 @@
-import { resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
 import { countPreparedSpells, preparedSpellsLimit } from '~~/shared/rules/spellsKnown'
 
 type PreparedSpellsDeps = Pick<ReturnType<typeof useCharacterSheet>, 'spellcasterClasses' | 'activeCasterClass' | 'statsForCasterClass' | 'characterSpells'>
@@ -9,7 +9,7 @@ export const usePreparedSpells = (characterSheet: Ref<CharacterSheet>, { spellca
     const caster = spellcasterClasses.value.find(cls => cls.classId === classId)
     const owner = characterSheet.value.classes?.find(cls => cls.classId === caster?.classId)
     if (!caster || !owner?.class) return null
-    const { rules } = resolveClassSpellcasting(owner.class, owner.subclass)
+    const { rules } = resolveClassSpellcasting(owner.class, getActiveSubclass(owner.class, owner.subclass, owner.level))
     return preparedSpellsLimit(rules, owner.level, statsForCasterClass(caster.classId)?.modifier ?? 0)
   }
 

@@ -1,4 +1,4 @@
-import { resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
 import { canCastAsRitual } from '~~/shared/rules/ritualCasting'
 import { isRitualOnly, needsPreparation } from '~~/shared/rules/spellPreparation'
 import {
@@ -46,7 +46,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
   const isArcanumSpell = (cs: CharacterSpellWithSpell): boolean => getArcanumLevel(cs.source) !== null
   const ownerClasses = computed(() => (characterSheet.value.classes ?? []).map(owner => ({
     classId: owner.classId,
-    rules: owner.class ? resolveClassSpellcasting(owner.class, owner.subclass).rules : null,
+    rules: owner.class ? resolveClassSpellcasting(owner.class, getActiveSubclass(owner.class, owner.subclass, owner.level)).rules : null,
   })))
   const isPreparationNeeded = (cs: CharacterSpellWithSpell): boolean => needsPreparation(cs, ownerClasses.value)
   const isCastable = (cs: CharacterSpellWithSpell): boolean => cs.spell.level === 0 || cs.isPrepared || !isPreparationNeeded(cs)

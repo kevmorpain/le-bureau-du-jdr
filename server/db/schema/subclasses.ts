@@ -1,5 +1,5 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { relations } from 'drizzle-orm'
+import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { relations, sql } from 'drizzle-orm'
 import type { Source } from '~~/shared/rules/source'
 import type { SubclassSpellRules } from '~~/shared/rules/spellRules'
 import classes from './classes'
@@ -18,7 +18,7 @@ const subclasses = sqliteTable('subclasses', {
   spellRules: text('spell_rules', { mode: 'json' }).$type<SubclassSpellRules>(),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),
-})
+}, table => [check('subclasses_spell_rules_json', sql`json_valid(${table.spellRules})`)])
 
 export const subclassesRelations = relations(subclasses, ({ one }) => ({
   class: one(classes, {

@@ -120,6 +120,18 @@ describe('règles de sorts — migration 0188 sur une base déjà remplie', () =
   })
 })
 
+describe('règles de sorts — texte mal formé', () => {
+  it.each(['classes', 'subclasses'])('est refusé par la base : %s', async (table) => {
+    await openDb()
+    await insertSubclass(await insertClass('Classe factice'), 'Sous-classe factice')
+    const write = (value: string | null) => client.execute({ sql: `UPDATE ${table} SET spell_rules = ?`, args: [value] })
+    await expect(write('{not json')).rejects.toThrow(/CHECK constraint failed/)
+    await expect(write('')).rejects.toThrow(/CHECK constraint failed/)
+    expect((await write('{"learning":"known"}')).rowsAffected).toBe(1)
+    expect((await write(null)).rowsAffected).toBe(1)
+  })
+})
+
 describe('règles de sorts — base vierge seedée après les migrations', () => {
   it('pose les mêmes valeurs, même si un homonyme privé existe déjà', async () => {
     await openDb()
