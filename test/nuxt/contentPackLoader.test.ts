@@ -513,7 +513,7 @@ describe('paquet refusé : rien n\'est écrit', () => {
     ['un pack_id glissé dans un sort', (pack) => {
       Object.assign(pack.content.spells[0]!, { packId: null })
     }],
-    ['une autre version du format', pack => ({ ...pack, formatVersion: 2 })],
+    ['une autre version du format', pack => ({ ...pack, formatVersion: 1 })],
     ['un nombre d\'éléments différent', (pack) => {
       pack.counts.spells++
     }],

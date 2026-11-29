@@ -293,7 +293,9 @@
         <template v-else>
           En tant que {{ classData!.name }}, vous préparez vos sorts chaque matin. Vous pouvez préparer
           <strong class="text-(--ui-text)">{{ spellsNeeded }}</strong> {{ $t('sort', spellsNeeded) }}
-          (mod {{ ABILITY_SHORT[spellcastingInfo.ability] }} + niveau{{ preparedLevelDivisor > 1 ? `/${preparedLevelDivisor}` : '' }}).
+          <template v-if="preparedLevelDivisor !== null">
+            (mod {{ ABILITY_SHORT[spellcastingInfo.ability] }} + niveau{{ preparedLevelDivisor > 1 ? `/${preparedLevelDivisor}` : '' }})
+          </template>.
           Vous avez accès à toute la liste jusqu'au niveau {{ maxSpellLevel }}.
         </template>
       </div>
@@ -597,7 +599,8 @@ const schoolOptions = computed(() => {
   return options
 })
 
-const preparedLevelDivisor = computed(() => (spellRules.value && 'preparedLevelDivisor' in spellRules.value ? spellRules.value.preparedLevelDivisor : 1))
+// null: the class has a table instead of a formula.
+const preparedLevelDivisor = computed(() => (spellRules.value && 'preparedLevelDivisor' in spellRules.value ? spellRules.value.preparedLevelDivisor ?? null : null))
 const isPrepared = computed(() => spellRules.value?.learning === 'prepared' || isGrimoire.value)
 const isGrimoire = computed(() => spellRules.value?.learning === 'spellbook')
 

@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, not, or, type Column, type SQL } from 'drizzl
 import * as schema from '~~/server/db/schema'
 import { loadAlwaysPreparedSpells } from '~~/server/utils/alwaysPreparedSpells'
 import type { Db } from '~~/server/utils/db'
+import { loadFreeCastSpells } from '~~/server/utils/freeCastSpells'
 
 export type PackIds = readonly number[]
 
@@ -93,7 +94,9 @@ async function isOnSheet(db: Db, characterSheetId: number, { kind, id }: Content
       .from(schema.characterSpells)
       .where(and(eq(schema.characterSpells.characterSheetId, characterSheetId), eq(schema.characterSpells.spellId, id)))
       .limit(1)
-    return !!stored || (await loadAlwaysPreparedSpells(db, characterSheetId)).some(s => s.spellId === id)
+    return !!stored
+      || (await loadAlwaysPreparedSpells(db, characterSheetId)).some(s => s.spellId === id)
+      || (await loadFreeCastSpells(db, characterSheetId)).some(s => s.spellId === id)
   }
 
   if (kind === 'feature') {

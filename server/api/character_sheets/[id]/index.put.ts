@@ -1,5 +1,6 @@
 import { db, schema } from '~~/server/utils/db'
 import { getSheetUpdateError } from '~~/server/utils/contentPacks'
+import { getMulticlassError } from '~~/server/utils/multiclass'
 import { sql, eq, and, notInArray } from 'drizzle-orm'
 import { updateCharacterSheetSchema } from '~~/shared/utils/character_sheet'
 
@@ -15,6 +16,9 @@ export default defineEventHandler(async (event) => {
 
   const accessError = await getSheetUpdateError(db, characterSheetId, result.data)
   if (accessError) throw createError({ statusCode: 404, statusMessage: accessError })
+
+  const multiclassError = await getMulticlassError(db, characterSheetId, [...new Set((result.data.classes ?? []).map(cls => cls.classId))])
+  if (multiclassError) throw createError({ statusCode: 422, statusMessage: multiclassError })
 
   const { classes, ...fields } = result.data
   const updates = Object.fromEntries(

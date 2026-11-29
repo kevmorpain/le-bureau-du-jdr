@@ -1,5 +1,6 @@
-import { getActiveSubclass, resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, getMaxSpellLevel, resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
 import { canCastAsRitual } from '~~/shared/rules/ritualCasting'
+import { reduceDice } from '~~/shared/rules/spellPoints'
 import { isRitualOnly, needsPreparation } from '~~/shared/rules/spellPreparation'
 import {
   baseSlotLevel,
@@ -44,24 +45,32 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
 
   const isAttackSpell = (cs: CharacterSpellWithSpell): boolean => cs.spell.attackType != null
   const isArcanumSpell = (cs: CharacterSpellWithSpell): boolean => getArcanumLevel(cs.source) !== null
-  const ownerClasses = computed(() => (characterSheet.value.classes ?? []).map(owner => ({
-    classId: owner.classId,
-    rules: owner.class ? resolveClassSpellcasting(owner.class, getActiveSubclass(owner.class, owner.subclass, owner.level)).rules : null,
-  })))
-  const isPreparationNeeded = (cs: CharacterSpellWithSpell): boolean => needsPreparation(cs, ownerClasses.value)
+  const ownerClasses = computed(() => (characterSheet.value.classes ?? []).map((owner) => {
+    const spellcasting = owner.class ? resolveClassSpellcasting(owner.class, getActiveSubclass(owner.class, owner.subclass, owner.level)) : null
+    return { classId: owner.classId, rules: spellcasting?.rules ?? null, maxSpellLevel: spellcasting ? getMaxSpellLevel(spellcasting, owner.level) : 0 }
+  }))
+  // A spell that only a free cast can use is chosen when cast.
+  const isPreparationNeeded = (cs: CharacterSpellWithSpell): boolean => !cs.freeCast && needsPreparation(cs, ownerClasses.value)
   const isCastable = (cs: CharacterSpellWithSpell): boolean => cs.spell.level === 0 || cs.isPrepared || !isPreparationNeeded(cs)
 
   const canRitual = (cs: CharacterSpellWithSpell): boolean => {
+    const anyListClass = ownerClasses.value.find(({ rules }) => rules?.ritualCasting === 'any')
+    // A spell added without a class, or from another list, is still a ritual for a class that takes them all.
+    const owner = ownerClasses.value.find(({ classId }) => classId === cs.classId) ?? (cs.source ? undefined : anyListClass)
     return canCastAsRitual(cs.spell, {
-      rules: ownerClasses.value.find(owner => owner.classId === cs.classId)?.rules ?? null,
+      rules: owner?.rules ?? null,
       isPrepared: cs.isPrepared,
       source: cs.source,
+      maxSpellLevel: owner?.maxSpellLevel ?? 0,
     })
   }
 
   // Slot level of the LAST cast, per spell: an attack spell rolls its damage as a second gesture, which must
   // reuse the slot just spent rather than the base level. Session state, deliberately not persisted.
   const lastCastLevel = ref<Record<number, number>>({})
+
+  // Same for the smaller dice of a reduced cast.
+  const castsWithReducedDice = ref<Record<number, boolean>>({})
 
   const getCastLevel = (cs: CharacterSpellWithSpell): number =>
     lastCastLevel.value[cs.spellId] ?? baseSlotLevel(cs.spell)
@@ -128,6 +137,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     const spell = cs.spell
     const spellcastingModifier = statsForSpell(cs)?.modifier ?? null
     const levels: CastLevels = { characterLevel: characterLevel.value, slotLevel: castAtLevel }
+    const applyReduction = (die: string) => (castsWithReducedDice.value[cs.spellId] ? reduceDice(die) : die)
     // Only attack spells double their dice on a critical hit; saving-throw spells don't.
     const attackDamage = isAttackSpell(cs) ? { damage: {} } : undefined
 
@@ -136,7 +146,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
       for (const damage of damages) {
         const die = resolveDamageDie(damage, levels)
         if (!die) continue
-        const parsed = parseDiceNotation(die)
+        const parsed = parseDiceNotation(applyReduction(die))
         if (!parsed || parsed.count === 0) continue
 
         // Multi-attack spells: the seeded dice are the TOTAL for all attacks; modifiers apply per attack.
@@ -161,7 +171,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
 
     if (spell.heal) {
       const die = resolveHealDie(spell.heal, levels)
-      const parsed = die ? parseDiceNotation(die) : null
+      const parsed = die ? parseDiceNotation(applyReduction(die)) : null
       if (!parsed || parsed.count === 0) return
       let bonus = parsed.flat
       if (spell.heal.isSpellcastingModifierAdded && spellcastingModifier !== null) bonus += spellcastingModifier
@@ -182,8 +192,9 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     }
   }
 
-  const resolveCast = (cs: CharacterSpellWithSpell, slotLevel: number) => {
+  const resolveCast = (cs: CharacterSpellWithSpell, slotLevel: number, { reducesDice = false } = {}) => {
     activateSpell(cs.spell)
+    castsWithReducedDice.value = { ...castsWithReducedDice.value, [cs.spellId]: reducesDice }
     rememberCastLevel(cs.spellId, slotLevel)
     if (isAttackSpell(cs)) rollSpellAttack(cs)
     else rollSpellEffect(cs, slotLevel)
@@ -263,6 +274,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     spendSlot,
     rollSpellEffect,
     rollSpellAttack,
+    resolveCast,
     castWithSlot,
     castCantrip,
     castAsRitual,

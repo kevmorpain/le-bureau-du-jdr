@@ -16,6 +16,7 @@ export const createFeature = (over: Partial<PackFeature> & Pick<PackFeature, 'ke
   owner: { type: 'class', key: 'fake-class' },
   levelRequired: 1,
   tag: null,
+  optionKey: null,
   actionType: null,
   maxUsesFormula: null,
   rechargeType: null,
@@ -31,6 +32,7 @@ export const createSpell = (over: Partial<PackSpell> & Pick<PackSpell, 'key'>): 
   level: 1,
   castingTime: '1 action',
   range: 18,
+  isTouch: false,
   components: ['V', 'S'],
   material: null,
   materialCost: null,
@@ -87,6 +89,7 @@ const createContent = (): PackContent => ({
       spellsKnown: Array.from({ length: 20 }, (_, i) => i + 2),
       anyListSpells: [],
     },
+    allowsMulticlass: true,
     multiclassSkillCount: 1,
     multiclassPrerequisites: [{ wis: 13 }],
     publicSpells: ['Sort public'],
@@ -196,7 +199,7 @@ export function createPack(edit: (content: PackContent) => void = () => {}, over
   const content = createContent()
   edit(content)
   const counts = Object.fromEntries(CONTENT_SECTIONS.map(section => [section, content[section].length])) as ContentPackInput['counts']
-  return { formatVersion: 1, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
+  return { formatVersion: 2, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
 }
 
 export const removeByKey = <T extends { key: string }>(list: T[], ...keys: string[]) => {

@@ -29,7 +29,7 @@ section. Une section absente compte 0 élément :
 
 ```json
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "pack": { "key": "fake-pack", "name": "Paquet factice" },
   "files": ["classes.json", "spells.json"],
   "counts": {
@@ -50,11 +50,18 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
 - **Listes de sorts** : un sort du paquet cite ses classes et ses sous-classes. Les sorts publics d'une classe ou d'une
   sous-classe du paquet vont dans son champ `publicSpells`.
 - **Classe** : elle a besoin d'une capacité `proficiency_grant` et, si elle a des sous-classes, d'une capacité qui
-  donne ce choix au niveau `subclassLevel`.
+  donne ce choix au niveau `subclassLevel`. `allowsMulticlass: false` interdit de la combiner avec une autre.
+- **Sort** : `isTouch` dit s'il se lance au contact (`range` vaut alors 1,5). À `false`, une portée de 1,5 est une vraie
+  portée de 1,5 m.
+- **Classe à points** ([D46](decisions.md#d46)) : `spellcastingType: "points"`, `spellRules.points`, multiclassage interdit
+  et une seule réserve `meta: { "resource": "spell_points", "pool": true }`, donnée au niveau 1 et rendue au repos
+  long. `test/fixtures/pointPack.ts` en est un exemple complet, avec des valeurs inventées.
+- **Options propres à une classe** : elles ont le tag `class_option`, un `optionKey` et un propriétaire. Le choix qui
+  les propose a la même clé dans son `optionSource`.
 
 ### Commandes
 
-L'instance visée doit déjà avoir le chargeur et la migration 0190. Donner le secret par l'environnement, jamais dans
+L'instance visée doit déjà avoir le chargeur et la migration 0191. Donner le secret par l'environnement, jamais dans
 l'URL, et éviter qu'il reste dans l'historique du terminal :
 
 ```bash

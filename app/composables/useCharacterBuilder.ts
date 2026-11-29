@@ -10,12 +10,11 @@ import {
   formatMod,
   profBonusAtLevel,
   spellSlotsAtLevel,
-  maxSpellLevelAtLevel,
   type AbilityKey,
   type SubraceData,
 } from '~/data/character-builder'
 import { ALL_TOOLS, SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { getActiveSubclass, resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
+import { getActiveSubclass, getMaxSpellLevel, resolveClassSpellcasting, spellcastingInfoOf } from '~~/shared/rules/classSpellcasting'
 import { spellsGained } from '~~/shared/rules/spellRules'
 import { anyListSpellsGained, cantripsKnownAt, preparedSpellsLimit, spellsKnownAt } from '~~/shared/rules/spellsKnown'
 import type { ChoiceKind } from '~~/shared/rules/choices'
@@ -620,12 +619,12 @@ export function useCharacterBuilder() {
     return restriction ? { schools: restriction.schools, freePicks: spellsGained(restriction.anySchoolSpells, 0, level.value) } : null
   })
   const spellSlots = computed(() => {
-    if (!spellcastingInfo.value) return null
+    if (!spellcastingInfo.value || spellcastingInfo.value.type === 'points') return null
     return spellSlotsAtLevel(spellcastingInfo.value.type, level.value)
   })
   const maxSpellLevel = computed(() => {
-    if (!spellcastingInfo.value) return 0
-    return maxSpellLevelAtLevel(spellcastingInfo.value.type, level.value)
+    if (!spellcastingInfo.value || !classSpellcasting.value) return 0
+    return getMaxSpellLevel(classSpellcasting.value, level.value)
   })
   // Langues au choix de l'Humain variant : l'espèce n'étant pas liée, son point de choix ne s'applique pas.
   const variantHumanLanguageCount = computed(() => {

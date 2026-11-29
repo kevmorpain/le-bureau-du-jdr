@@ -1,4 +1,5 @@
 import type { Effect } from '~~/server/db/schema/effects'
+import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
 import { abilityMod } from '~~/shared/rules/math'
 import { computeAbilityScores } from '~~/shared/rules/abilityScores'
 import {
@@ -75,6 +76,7 @@ export interface SheetHitPoints {
   conMod: number
   // Sans les objets ni les effets temporaires : celui du minimum de 1 PV par niveau au gain.
   naturalConMod: number
+  abilityModifiers: Record<AbilityKey, number>
   totalLevel: number
   perLevelBonus: number
 }
@@ -103,6 +105,7 @@ export const sheetHitPoints = (sheet: HitPointsSheet): SheetHitPoints => {
     maxHp: maxHitPoints({ hpBase: sheet.hpBase, adjustment: sheet.hpAdjustment, totalLevel, conMod, perLevelBonus, exhaustionLevel: sheet.exhaustionLevel }),
     conMod,
     naturalConMod: abilityMod(scores.con.total - scores.con.items),
+    abilityModifiers: Object.fromEntries(ABILITY_KEYS.map(key => [key, abilityMod(scores[key].total)])) as Record<AbilityKey, number>,
     totalLevel,
     perLevelBonus,
   }

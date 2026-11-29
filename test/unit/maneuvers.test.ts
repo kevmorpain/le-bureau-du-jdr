@@ -66,7 +66,7 @@ describe('Maître de guerre — réserve de dés sur la fiche', () => {
   it('un groupe de dés qui grandit avec le niveau, avec la manœuvre pour coût', () => {
     const [group] = resourceGroups(features, base(7), classes(7))
     expect(group).toMatchObject({ key: 'superiority_dice', max: 5, spent: 1, saveDcAbility: ['str', 'dex'] })
-    expect(group!.costs).toEqual([{ featureId: 2, name: 'Parade', amount: 1 }])
+    expect(group!.costs).toEqual([{ featureId: 2, name: 'Parade', amount: 1, upgrades: [] }])
     expect(resourceGroups(features, base(3), classes(3))[0]!.max).toBe(4)
     expect(resourceGroups(features, base(15), classes(15))[0]!.max).toBe(6)
   })

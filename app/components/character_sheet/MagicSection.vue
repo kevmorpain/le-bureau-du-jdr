@@ -9,6 +9,14 @@
     />
 
     <UAlert
+      v-if="hasPointCaster"
+      :title="$t('sheet.resources.points_new_sheet_only')"
+      color="warning"
+      variant="soft"
+      icon="i-heroicons:exclamation-triangle"
+    />
+
+    <UAlert
       v-if="spellcastingBlockedWarning"
       :title="spellcastingBlockedWarning"
       color="warning"
@@ -479,6 +487,7 @@ const abilityShortLabels: Record<string, string> = {
 
 const casterStatsOf = (cs: CharacterSpellWithSpell) => statsForSpell(cs)
 
+const hasPointCaster = computed(() => (characterSheetRef.value.classes ?? []).some(owner => owner.class?.spellcastingType === 'points'))
 const { preparedLimit, preparedCount } = usePreparedSpells(characterSheetRef, characterSheetApi)
 
 const casterClassItems = computed(() =>

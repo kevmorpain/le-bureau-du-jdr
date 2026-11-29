@@ -953,10 +953,18 @@
         "ammunition": "Munitions"
       },
       "cast_at_level": "Lancer au niveau",
+      "reduced": {
+        "label": "{name} : jusqu'à {points} de moins",
+        "keep_dice": "Ignorer la réduction des dés",
+        "dice_applied": "Les dés plus petits sont appliqués. Les autres effets sont à appliquer à la table.",
+        "other_effects": "Les dés gardent leur taille. Les autres effets sont à appliquer à la table."
+      },
       "slot_dc": "DD {dc} · {ability}",
       "arcanum_recharge": "Arcanum · repos long",
       "slot": {
         "pact": "Pacte · niv. {level}",
+        "points": "Niveau {level} · {points}",
+        "free": "{name} · niveau {level}",
         "level": "Niveau {level}"
       },
       "actions": {
@@ -1339,6 +1347,7 @@
       "no_source": "Ajouté à la main",
       "statuses": {
         "always": "Toujours préparé",
+        "free": "Sans préparation",
         "prepared": "Préparé",
         "unprepared": "Non préparé",
         "known": "Connu"
@@ -1354,7 +1363,8 @@
         "confirm": "Retirer",
         "body": "{name} quitte le grimoire. Il pourra y revenir par « Ajouter un sort »."
       },
-      "active_hint": "La classe active règle la colonne Magie et le nombre de sorts préparés affiché."
+      "active_hint": "La classe active règle la colonne Magie et le nombre de sorts préparés affiché.",
+      "free_casts": "Sans points"
     },
     "add_spell": {
       "title": "Ajouter un sort",
@@ -1753,6 +1763,10 @@
       "hit_dice_title": "Dés de vie · d{die} {modifier} (Con)",
       "hit_dice_summary": "{chosen} à dépenser · {left} restants",
       "no_hit_dice": "Aucun dé de vie.",
+      "exchange": {
+        "summary": "{chosen} à échanger · {limit} au plus (d{die})",
+        "gain": "Jets : {rolls}, ou {modifier} (Con) si c'est plus : {points}"
+      },
       "hit_die_roll": "Dé de vie d{die}",
       "die_n": "Dé {n}",
       "die_result": "Résultat du dé {n}",
@@ -1942,9 +1956,18 @@
         "channel_divinity": "{n} utilisation | {n} utilisations",
         "wild_shape": "{n} utilisation | {n} utilisations",
         "lay_on_hands": "{n} point | {n} points",
-        "superiority_dice": "{n} dé | {n} dés"
+        "superiority_dice": "{n} dé | {n} dés",
+        "spell_points": "{n} point | {n} points"
       },
-      "spell_level_cost": "Le niveau du sort (1 pour un sort mineur)"
+      "spell_level_cost": "Le niveau du sort (1 pour un sort mineur)",
+      "store": {
+        "held": "{held} sur {max} en réserve",
+        "put": "Stocker",
+        "take": "Reprendre",
+        "empty": "Vider",
+        "note": "Son contenu est gardé pendant les repos. Les deux maximums limitent les transferts."
+      },
+      "points_new_sheet_only": "Cette classe lance ses sorts avec des points : seule la nouvelle fiche permet de les lancer."
     },
     "proficiencies": {
       "help": "Ce que les règles donnent reste calculé. Tes changements s'y ajoutent.",
@@ -2120,5 +2143,8 @@
       "missing_duration_text": "Durée : le texte est requis pour une durée spéciale.",
       "concentration_instant": "Concentration : un sort instantané ne demande pas de concentration."
     }
+  },
+  "level_up": {
+    "multiclass_not_allowed": "Cette classe ne permet pas le multiclassage."
   }
 }

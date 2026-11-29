@@ -70,7 +70,7 @@ Toutes les étapes sont dans `ALL_LU_STEPS` mais certaines sont filtrées selon 
 **UI :**
 - Bandeau "État actuel" avec badge coloré par classe existante
 - **Section A — Continuer une classe** : cartes par classe existante, affiche le niveau actuel → suivant, les features débloquées au prochain niveau (depuis `CLASSES.levelMilestones`), et les badges : ⚡ Sous-classe / ✦ ASI / ⚔ Style de combat / ★ Expertise
-- **Section B — Nouvelle classe** : grille de toutes les classes non encore prises, avec les badges de prérequis (vert = OK, rouge = insuffisant) lus dans le catalogue (colonne `classes.multiclass_prerequisites`, migration 0106). Règle (AideDD, multiclassage) : il faut ceux de la nouvelle classe **et** de chaque classe détenue — ces derniers sont rappelés dans l'encart d'aide, avec un bandeau unique s'ils ne sont pas remplis ; chaque carte affiche « Prérequis non remplis » si sa propre classe ne l'est pas. **Non bloquants** (choix produit : le MJ a le dernier mot), donc pas de validation serveur. Chaque carte liste aussi « Maîtrises : … », ce que rejoindre la classe accorde (porteur de multiclassage + nombre de compétences, `proficiencies.multiclass` et `multiclassSkillCount` du catalogue) ; le récapitulatif les reprend dans « Acquis ce niveau ».
+- **Section B — Nouvelle classe** : grille de toutes les classes non encore prises, avec les badges de prérequis (vert = OK, rouge = insuffisant) lus dans le catalogue (colonne `classes.multiclass_prerequisites`, migration 0106). Règle (AideDD, multiclassage) : il faut ceux de la nouvelle classe **et** de chaque classe détenue — ces derniers sont rappelés dans l'encart d'aide, avec un bandeau unique s'ils ne sont pas remplis ; chaque carte affiche « Prérequis non remplis » si sa propre classe ne l'est pas. **Non bloquants** (choix produit : le MJ a le dernier mot), donc pas de validation serveur. Chaque carte liste aussi « Maîtrises : … », ce que rejoindre la classe accorde (porteur de multiclassage + nombre de compétences, `proficiencies.multiclass` et `multiclassSkillCount` du catalogue) ; le récapitulatif les reprend dans « Acquis ce niveau ». La section B est masquée si une classe détenue interdit le multiclassage (`classes.allows_multiclass`, [D46](./decisions.md#d46)), cette fois contrôlé par le serveur.
 
 **Validation :** `pickedClassId !== null`
 
@@ -249,7 +249,7 @@ Corps :
 **Opérations dans l'ordre :**
 1. Charger la classe par `classId` (table `classes`) ; la sous-classe éventuelle doit lui appartenir
 2. Charger les `character_classes` actuelles : le niveau atteint est **dérivé de la DB** (niveau actuel de la classe + 1, soit 1 pour une nouvelle classe), jamais du client
-3. Rejeter (422) un `isMulticlass` qui contredit la fiche — `true` sur une classe déjà possédée, `false` sur une classe absente : le reste du payload a été composé pour un autre état (onglet périmé, multiclassage rejoué)
+3. Rejeter (422) un `isMulticlass` qui contredit la fiche — `true` sur une classe déjà possédée, `false` sur une classe absente : le reste du payload a été composé pour un autre état (onglet périmé, multiclassage rejoué) ; rejeter aussi une classe ajoutée si elle ou une classe détenue interdit le multiclassage (`getMulticlassError`)
 4. Upsert `character_classes` avec le nouveau niveau + subclassId + pactBoon (projection du pacte pris, lu dans `featurePicks`)
 5. Insérer les features de classe au nouveau niveau + features de sous-classe ≤ nouveau niveau
 6. Mettre à jour `character_sheets.hpBase` (+ gain tiré de `hpDie`) et `currentHitDie` (+1 dé de vie)
@@ -268,7 +268,7 @@ Corps :
 11b. **Options de feature** : `featureReplacements` retire d'abord l'option échangée (`character_choices` et `character_features`),
     puis `featurePicks` s'enregistre en `character_choices.selected_feature_id` et se matérialise en `character_features` ; validé
     avant toute écriture (`featurePicksError`, `replacedPickError`) contre les points de choix que ce niveau rend dus, y compris
-    celui des manifestations détenu sans surplus quand il ne sert qu'à un remplacement.
+    celui des manifestations ou des `class_options` détenu sans surplus quand il ne sert qu'à un remplacement.
     Cf. [rules-engine.md](./rules-engine.md#chemin-générique-des-picks-doptions-de-feature).
 12. Consigner les compétences en expertise (choix sur le point d'expertise, lus en `skill_expertise`). Validées **avant** toute écriture (`validateLevelUpExpertise`) : au plus le delta du `count` cumulatif de la progression `expertise` entre `newLevel − 1` et `newLevel` (`expertiseGainedAtLevel`, même projection que le front), et aucune compétence déjà en expertise (choix d'expertise ou ajout manuel). La maîtrise préalable de la compétence reste **front-autoritaire** : la fiche permet déjà de poser `expert` à la main sur n'importe quelle compétence (ajout manuel), et le set maîtrisé complet n'est composé que côté front.
 13. Recalculer les emplacements de sort (full=niveau, half=⌊niveau/2⌋ si ≥2, pact=séparé) — **particularité Pact Magic** : tous les emplacements occultistes sont du même niveau, et ce niveau change avec le niveau d'occultiste (niv. 3 → slots niv. 2, niv. 5 → niv. 3, etc.). Le handler DELETE explicitement les anciens `pact_magic` slots aux autres niveaux avant l'upsert, avec préservation du compteur `used` du précédent niveau.

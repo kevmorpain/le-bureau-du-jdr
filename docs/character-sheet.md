@@ -29,7 +29,9 @@ Arcanum, rituel, jets ; partagé avec `MagicSection`), `useWeaponAttacks` (parta
 plus, Châtiment, coût de l'attaque) sont dans `SheetWeaponOptions`. En combat, l'action utilisée se coche et les attaques de
 l'action Attaquer se comptent (`useCombatTracker`) ; un état qui empêche d'agir grise les cartes et bloque leurs actions
 ([D41](decisions.md#d41)). Les emplacements sont ceux que la page fournit (`provide('spellSlots')`), comme
-sur l'ancienne fiche.
+sur l'ancienne fiche. Un lanceur à points choisit le niveau de lancement et son paiement (points ou utilisation gratuite,
+`usePointCasting`) et peut lancer moins cher (`SheetReducedCasting`) ; le paiement passe **avant** le sort, qui ne part pas
+s'il est refusé ([D46](decisions.md#d46)). L'ancienne fiche ne gère pas les points et l'affiche.
 
 Rail de la nouvelle fiche (`SheetRail`) : identité, PV, CA et vitesse (détail au toucher), concentration, magie, **ressources**
 (une ligne par réserve : cases jusqu'à 20, nombre et barre au-delà, ∞ si illimitée ; le nom ouvre sa fenêtre) et effets. Un effet
@@ -38,8 +40,8 @@ montre ses conséquences (trois lignes, puis « Tout voir ») et se désactive s
 Fenêtres de jeu de la nouvelle fiche (`app/components/sheet/Sheet*Window.vue`, montées une fois par `SheetWindows` et
 ouvertes depuis le rail ou l'en-tête du téléphone par `useSheetWindows`, qui n'en laisse qu'une ouverte) : points de
 vie (dégâts par source et par type, soins, PV temporaires, maximum), jets contre la mort, jet de concentration, concentration
-(rompre, commencer), réserve (`SheetReserveWindow` : quantité, dépenses nommées, métamagie, emplacements), maîtrises, repos (court,
-long, aube, avec le récapitulatif de `useRestRecap`), états et effets ; plus la fenêtre de dégâts d'un sort (depuis le
+(rompre, commencer), réserve (`SheetReserveWindow` : quantité, dépenses nommées et leurs versions plus chères, métamagie, emplacements, transferts avec la réserve secondaire par `SheetPointStore`), maîtrises, repos (court,
+long, aube, avec le récapitulatif de `useRestRecap` ; au repos court, les dés de vie se partagent entre les soins et leur échange contre des points), états et effets ; plus la fenêtre de dégâts d'un sort (depuis le
 tiroir) et le panneau de jets (`SheetRollPanel` : mode, situations, critique, historique, notifications). Leur logique
 est partagée avec l'ancienne fiche : `useHitPointActions` et `useConcentrationCheck` (`HitPointsSection`),
 `useDeathSaves`, `useTemporaryEffectDraft`, `useRollPanel` (`DiceRollerSection`), `useRest`, `damageRollLevels`
@@ -66,7 +68,7 @@ Vues de gestion de la nouvelle fiche, en deux colonnes (contenu, côté) :
 - **Grimoire** (`SheetGrimoireView`) : classes lanceuses (DD, attaque), emplacements, sorts préparés
   (`usePreparedSpells`, partagé avec `MagicSection`), onglets par niveau, classe active au choix en multiclassé, filtres Concentration, Rituel, Préparés et composantes absentes, liste par
   niveau. Le tiroir est celui de la vue En jeu, sans le choix du niveau de lancement : source
-  (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. `SheetAddSpellWindow`
+  (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. Les sorts lancés sans points ont leur section : dérivés, ils ne se préparent pas et ne se retirent pas. `SheetAddSpellWindow`
   filtre le catalogue par classe, école et niveau (`useSpellCatalogSearch`, partagé avec `AddSpellSlideover`) ; un
   sort ajouté pendant la visite se reprend au même endroit.
 - **Réglages** (`SheetSettingsView`) : préférences de jeu de la fiche (Compte / Oui / Non), accès à l'ancienne fiche, thème de fond
@@ -236,7 +238,7 @@ Section unifiée : stats d'incantation + liste des sorts.
 - Caractéristique d'incantation (celle de la sous-classe, sinon de la classe ; en multiclasse lanceur, une liste « Lance comme » choisit la classe affichée)
 - DD de sauvegarde : 8 + bonus de maîtrise + modificateur
 - Bonus d'attaque avec un sort : bonus de maîtrise + modificateur
-- Sorts préparés : « n / limite » pour un lanceur qui prépare (modificateur + niveau ÷ `preparedLevelDivisor`, [D44](decisions.md#d44)). Non bloquant :
+- Sorts préparés : « n / limite » pour un lanceur qui prépare (modificateur + niveau ÷ `preparedLevelDivisor`, ou table `preparedSpells`, [D44](decisions.md#d44) et [D46](decisions.md#d46)). Non bloquant :
   un dépassement est signalé. Les sorts mineurs, les sorts toujours préparés et ceux d'une autre source n'y comptent pas.
 
 #### Liste des sorts
@@ -248,7 +250,7 @@ Chaque sort est calculé avec la caractéristique de SA classe (`character_spell
 Les sorts de domaine (Clerc), de serment (Paladin) et de cercle (Druide, selon le terrain choisi) s'ajoutent à la liste, marqués
 « Toujours préparé » : ils sont dérivés de la sous-classe et du niveau, jamais stockés, et n'ont ni case « Préparé » ni bouton de retrait.
 
-**API :** `GET /api/character_sheets/{id}/spells` (fetch séparé — **non inclus** dans le GET principal) : sorts stockés + sorts toujours préparés (`alwaysPrepared`).
+**API :** `GET /api/character_sheets/{id}/spells` (fetch séparé — **non inclus** dans le GET principal) : sorts stockés + sorts toujours préparés (`alwaysPrepared`) + sorts lancés sans points (`freeCast`).
 
 **Filtres :** "Préparés seulement" / "Disponibles seulement" (état local, non persisté).
 

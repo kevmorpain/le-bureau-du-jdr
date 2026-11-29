@@ -133,12 +133,23 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
       // Restreint aussi à la classe propriétaire : les styles de combat sont dupliqués par classe (sous-ensembles différents).
       const conds = [eq(schema.features.tag, source.group), eq(schema.features.ruleset, owner.ruleset), isAccessible(schema.features.packId, owner.packIds)]
       if (!owner.extended) conds.push(eq(schema.features.source, CORE_SOURCE))
-      if (owner.ownerClassId != null) {
+      if (source.group === 'class_option') {
+        if (owner.ownerClassId == null || !source.key) return []
+        const ownSubclasses = db
+          .select({ id: schema.subclasses.id })
+          .from(schema.subclasses)
+          .where(eq(schema.subclasses.classId, owner.ownerClassId))
+        conds.push(
+          eq(schema.features.optionKey, source.key),
+          or(eq(schema.features.classId, owner.ownerClassId), inArray(schema.features.subclassId, ownSubclasses))!,
+        )
+      } else if (owner.ownerClassId != null) {
         conds.push(or(eq(schema.features.classId, owner.ownerClassId), isNull(schema.features.classId))!)
       }
       const feats = await db
         .select({
           id: schema.features.id,
+          subclassId: schema.features.subclassId,
           levelRequired: schema.features.levelRequired,
           prerequisites: schema.features.prerequisites,
         })
@@ -146,6 +157,7 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
         .where(and(...conds))
       return feats.map(f => ({
         featureId: f.id,
+        ...(source.group === 'class_option' && f.subclassId != null ? { requiredSubclassId: f.subclassId } : {}),
         ...(f.levelRequired != null ? { levelRequired: f.levelRequired } : {}),
         ...(f.prerequisites ? { prerequisites: f.prerequisites as FeaturePrerequisite } : {}),
       }))

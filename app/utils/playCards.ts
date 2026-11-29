@@ -1,6 +1,6 @@
 import type { ActionType, RechargeType } from '~~/server/db/schema/features'
 import type { SpellComponent } from '~~/server/db/schema/spells'
-import type { ResourceKey } from '~~/shared/rules/classResources'
+import type { CostUpgrade, ResourceKey } from '~~/shared/rules/classResources'
 import { ACTION_COSTS, featureCostOf, spellCostOf, type ActionCost } from '~~/shared/rules/actionCost'
 import { matchesSearch } from '~~/shared/utils/search'
 import { isCastableWithout, type SpellComponentKey } from './spellComponents'
@@ -29,6 +29,8 @@ export interface PlayCardPayment {
   amount: number
   // null: the reserve never runs out.
   remaining: number | null
+  // Stronger versions; their amount comes on top of `amount`.
+  upgrades: readonly CostUpgrade[]
 }
 
 export interface PlayCardPoints extends PlayCardUses {

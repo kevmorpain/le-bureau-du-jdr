@@ -121,93 +121,102 @@
       </button>
     </div>
 
-    <div class="text-xs font-bold tracking-[0.12em] uppercase text-amber-400 mb-2">
-      ② Nouvelle classe (multi-classage)
-    </div>
-
-    <div class="text-xs text-muted mb-3 px-3 py-2 rounded-lg border border-(--ui-border) bg-(--ui-bg-elevated)">
-      Le multi-classage exige les valeurs minimales de vos classes actuelles <strong>et</strong> de la nouvelle classe. Les prérequis sont affichés mais non bloquants.
-      <div
-        v-for="cc in currentClassesPrerequisites"
-        :key="cc.className"
-        class="flex flex-wrap items-center gap-1.5 mt-2"
-      >
-        <span class="font-semibold text-(--ui-text)">{{ cc.className }} :</span>
-        <LevelUpPrerequisiteBadges
-          :prerequisites="cc.prerequisites"
-          :scores="finalAbilities"
-        />
+    <template v-if="isMulticlassAllowed">
+      <div class="text-xs font-bold tracking-[0.12em] uppercase text-amber-400 mb-2">
+        ② Nouvelle classe (multi-classage)
       </div>
-      <div
-        v-if="!meetsCurrentClassesPrerequisites"
-        class="mt-2 text-red-400"
-      >
-        ⚠️ Vos classes actuelles ne remplissent pas leurs propres prérequis : les règles ne permettent aucun multi-classage.
-      </div>
-    </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-      <button
-        v-for="cls in otherClasses"
-        :key="cls.id"
-        class="text-left rounded-xl p-3 transition-all border"
-        :style="isPickedMulticlass(cls.id)
-          ? { borderColor: cls.color, background: `${cls.color}18`, boxShadow: `0 0 10px ${cls.color}28` }
-          : {}"
-        :class="!isPickedMulticlass(cls.id) ? 'border-(--ui-border) bg-(--ui-bg-elevated) hover:border-(--ui-border-strong)' : ''"
-        @click="pickMulticlass(cls)"
-      >
-        <div class="flex items-center gap-2 mb-1.5">
-          <span class="text-xl">{{ cls.emoji }}</span>
-          <div class="flex-1 min-w-0">
-            <div class="font-bold text-sm text-(--ui-text)">
-              {{ cls.name }}
-            </div>
-            <div
-              v-if="hitDieOfClass(cls.id)"
-              class="text-xs font-mono"
-              :style="{ color: cls.color }"
-            >
-              d{{ hitDieOfClass(cls.id) }}
+      <div class="text-xs text-muted mb-3 px-3 py-2 rounded-lg border border-(--ui-border) bg-(--ui-bg-elevated)">
+        Le multi-classage exige les valeurs minimales de vos classes actuelles <strong>et</strong> de la nouvelle classe. Les prérequis sont affichés mais non bloquants.
+        <div
+          v-for="cc in currentClassesPrerequisites"
+          :key="cc.className"
+          class="flex flex-wrap items-center gap-1.5 mt-2"
+        >
+          <span class="font-semibold text-(--ui-text)">{{ cc.className }} :</span>
+          <LevelUpPrerequisiteBadges
+            :prerequisites="cc.prerequisites"
+            :scores="finalAbilities"
+          />
+        </div>
+        <div
+          v-if="!meetsCurrentClassesPrerequisites"
+          class="mt-2 text-red-400"
+        >
+          ⚠️ Vos classes actuelles ne remplissent pas leurs propres prérequis : les règles ne permettent aucun multi-classage.
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <button
+          v-for="cls in otherClasses"
+          :key="cls.id"
+          class="text-left rounded-xl p-3 transition-all border"
+          :style="isPickedMulticlass(cls.id)
+            ? { borderColor: cls.color, background: `${cls.color}18`, boxShadow: `0 0 10px ${cls.color}28` }
+            : {}"
+          :class="!isPickedMulticlass(cls.id) ? 'border-(--ui-border) bg-(--ui-bg-elevated) hover:border-(--ui-border-strong)' : ''"
+          @click="pickMulticlass(cls)"
+        >
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="text-xl">{{ cls.emoji }}</span>
+            <div class="flex-1 min-w-0">
+              <div class="font-bold text-sm text-(--ui-text)">
+                {{ cls.name }}
+              </div>
+              <div
+                v-if="hitDieOfClass(cls.id)"
+                class="text-xs font-mono"
+                :style="{ color: cls.color }"
+              >
+                d{{ hitDieOfClass(cls.id) }}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div
-          v-if="subclassLevelFor(cls.id) === 1"
-          class="mb-1.5"
-        >
-          <UBadge
-            color="warning"
-            variant="subtle"
-            size="md"
+          <div
+            v-if="subclassLevelFor(cls.id) === 1"
+            class="mb-1.5"
           >
-            ⚡ Sous-classe dès le niv.1
-          </UBadge>
-        </div>
+            <UBadge
+              color="warning"
+              variant="subtle"
+              size="md"
+            >
+              ⚡ Sous-classe dès le niv.1
+            </UBadge>
+          </div>
 
-        <LevelUpPrerequisiteBadges
-          :prerequisites="multiclassPrerequisitesOf(cls.id)"
-          :scores="finalAbilities"
-        />
-        <div
-          v-if="!meetsTargetPrerequisites(cls.id)"
-          class="text-xs text-red-400 mt-1.5"
-        >
-          ⚠️ Prérequis non remplis
-        </div>
-        <p class="text-xs text-muted leading-snug mt-1.5">
-          <span class="font-semibold text-(--ui-text)">Maîtrises :</span>
-          {{ multiclassGainsText(cls.id) }}
-        </p>
-      </button>
-    </div>
+          <LevelUpPrerequisiteBadges
+            :prerequisites="multiclassPrerequisitesOf(cls.id)"
+            :scores="finalAbilities"
+          />
+          <div
+            v-if="!meetsTargetPrerequisites(cls.id)"
+            class="text-xs text-red-400 mt-1.5"
+          >
+            ⚠️ Prérequis non remplis
+          </div>
+          <p class="text-xs text-muted leading-snug mt-1.5">
+            <span class="font-semibold text-(--ui-text)">Maîtrises :</span>
+            {{ multiclassGainsText(cls.id) }}
+          </p>
+        </button>
+      </div>
+    </template>
+    <p
+      v-else
+      class="text-sm text-muted"
+    >
+      {{ $t('level_up.multiclass_not_allowed') }}
+    </p>
   </div>
 </template>
 
 <script lang="ts" setup>
 const {
   state,
+  isMulticlassAllowed,
   charClasses,
   totalLevel,
   finalAbilities,
