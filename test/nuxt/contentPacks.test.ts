@@ -179,6 +179,17 @@ describe('lecture du catalogue', () => {
     expect(idsOf(await loadSpells(db, { className: 'Occultiste', extended: true }))).toEqual([SPELL.publicSpell])
   })
 
+  it('the spells a private subclass adds to a list are not served, even the public ones', async () => {
+    const list = async (subclassId: number, packIds?: number[]) =>
+      idsOf(await loadSpells(db, { className: 'Occultiste', subclassId, extended: true, packIds }))
+    await db.insert(schema.spellSubclasses).values([PUBLIC_SUBCLASS, PRIVATE_SUBCLASS, PRIVATE_SUBCLASS_OF_PUBLIC_CLASS].map(subclassId => ({ spellId: SPELL.publicHomonym, subclassId })))
+    for (const subclassId of [PRIVATE_SUBCLASS, PRIVATE_SUBCLASS_OF_PUBLIC_CLASS]) {
+      expect(await list(subclassId)).toEqual([SPELL.publicSpell])
+      expect(await list(subclassId, [PACK])).toContain(SPELL.publicHomonym)
+    }
+    expect(await list(PUBLIC_SUBCLASS)).toEqual([SPELL.publicSpell, SPELL.publicHomonym])
+  })
+
   it('une table à lancer privée est introuvable sans le paquet', async () => {
     const [table] = await db.insert(schema.rollTables)
       .values({ key: 'wild_magic_surge', name: 'Table factice', die: 4, entries: [], packId: PACK }).returning()

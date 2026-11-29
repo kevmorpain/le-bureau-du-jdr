@@ -31,7 +31,7 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
   if (!spellIds.length) return input.replacing ? 'Un sort est remplacé sans sort pour le remplacer.' : null
 
   const spellcasting = await loadSpellcasting(db, { cls, subclassId: input.subclassId, level: toLevel })
-  const { rules, schoolRestriction, listClassId } = spellcasting
+  const { rules, schoolRestriction, listClassId, listSubclassId } = spellcasting
   if (spellcasting.status === 'missing') return getMissingRulesError(cls)
 
   if (new Set(spellIds).size !== spellIds.length) return 'Un sort est choisi plusieurs fois.'
@@ -47,14 +47,21 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
   if (duplicate) return `Le sort « ${duplicate.name} » est déjà sur la fiche.`
 
   if (listClassId == null) return `La liste de sorts de la sous-classe est introuvable.`
-  const listed = new Set((await db
+  const classSpells = await db
     .select({ spellId: schema.spellClasses.spellId })
     .from(schema.spellClasses)
     .where(and(
       eq(schema.spellClasses.classId, listClassId),
       eq(schema.spellClasses.ruleset, cls.ruleset),
       inArray(schema.spellClasses.spellId, spellIds),
-    ))).map(r => r.spellId))
+    ))
+  const subclassSpells = listSubclassId == null
+    ? []
+    : await db
+        .select({ spellId: schema.spellSubclasses.spellId })
+        .from(schema.spellSubclasses)
+        .where(and(eq(schema.spellSubclasses.subclassId, listSubclassId), inArray(schema.spellSubclasses.spellId, spellIds)))
+  const listed = new Set([...classSpells, ...subclassSpells].map(r => r.spellId))
   const fromAnyList = anyListSpellsGained(spellcasting, fromLevel, toLevel)
   const unlisted = rows.filter(r => !listed.has(r.id))
   const outsideList = unlisted.find(r => r.level === 0) ?? unlisted[fromAnyList.anyList + fromAnyList.extra]

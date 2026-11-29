@@ -25,6 +25,8 @@ export interface SpellcastingOwner {
 export interface LoadedSpellcasting extends ClassSpellcasting {
   /** Class whose list gives the spells; `null`: it was not found. */
   listClassId: number | null
+  /** Active subclass, which may add spells to that list. */
+  listSubclassId: number | null
 }
 
 const findListClassId = async (db: Db, name: string, ruleset: SpellcastingClass['ruleset'], packId: number | null): Promise<number | null> => {
@@ -72,5 +74,6 @@ export async function loadSpellcasting(db: Db, owner: SpellcastingOwner): Promis
     listClassId: spellcasting.listClassName == null
       ? cls.id
       : await findListClassId(db, spellcasting.listClassName, cls.ruleset, subclass?.packId ?? null),
+    listSubclassId: subclass?.id ?? null,
   }
 }

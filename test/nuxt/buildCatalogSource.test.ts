@@ -46,10 +46,12 @@ beforeAll(async () => {
   await orm.insert(schema.spells).values([
     { id: 100, name: 'Sort socle', level: 6, castingTime: '1 action', range: 0, duration: 'Instantané', schoolId: 1 },
     { id: 101, name: 'Sort gaté', level: 6, castingTime: '1 action', range: 0, duration: 'Instantané', schoolId: 1, source: 'tasha' },
+    { id: 102, name: 'Sort socle ajouté par Tasha', level: 6, castingTime: '1 action', range: 0, duration: 'Instantané', schoolId: 1 },
   ])
   await orm.insert(schema.spellClasses).values([
     { spellId: 100, classId: WARLOCK },
     { spellId: 101, classId: WARLOCK },
+    { spellId: 102, classId: WARLOCK, source: 'tasha' },
   ])
 
   catalogDefault = await buildCatalog(orm, { classIds: [WARLOCK] })
@@ -71,10 +73,10 @@ describe('buildCatalog — gating source des options (étape 1b)', () => {
     expect(ext.options!.map(o => o.featureId).sort()).toEqual([40, 41])
   })
 
-  it('spells : défaut = sort socle seul ; extended ajoute le sort gaté (même liste de classe)', () => {
+  it('spells : défaut = sort socle seul ; extended ajoute le sort gaté et le sort socle au lien gaté', () => {
     const def = catalogDefault.progressions.find(p => p.kind === 'spell')!
     expect(def.options!.map(o => o.spellId)).toEqual([100])
     const ext = catalogExtended.progressions.find(p => p.kind === 'spell')!
-    expect(ext.options!.map(o => o.spellId).sort()).toEqual([100, 101])
+    expect(ext.options!.map(o => o.spellId).sort()).toEqual([100, 101, 102])
   })
 })

@@ -34,6 +34,7 @@ export function proficiencyEffects(set: ProficiencySet): Effect[] {
 const SUBCLASSES: Record<string, { id: number, name: string }[]> = {
   Barde: [{ id: 1001, name: 'Collège du savoir' }, { id: 1002, name: 'Collège de la vaillance' }],
   Guerrier: [{ id: 1003, name: 'Champion' }, { id: 1004, name: 'Chevalier occulte' }],
+  Occultiste: [{ id: 1006, name: 'Le Fiélon' }, { id: 1007, name: 'L\'Archifée' }],
   Roublard: [{ id: 1005, name: 'Escroc arcanique' }],
 }
 

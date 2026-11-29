@@ -163,6 +163,7 @@
 
 <script lang="ts" setup>
 import { spellCostTagOf } from '~~/shared/rules/actionCost'
+import { getActiveSubclass } from '~~/shared/rules/classSpellcasting'
 
 type CatalogSpell = Spell & { school?: { name: string } | null }
 
@@ -172,7 +173,11 @@ const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
 const sheetRef = toRef(() => characterSheet)
 const { characterSpells, activeCasterClass, addSpell, removeSpell } = useCharacterSheet(sheetRef)
-const { query, levels, schools, classNames, filteredSpells, pending, isClassListLoading, reset } = useSpellCatalogSearch(() => characterSheet.ruleset)
+const subclassIdByClass = computed(() => Object.fromEntries((characterSheet.classes ?? []).flatMap((owner) => {
+  const subclass = owner.class && getActiveSubclass(owner.class, owner.subclass, owner.level)
+  return subclass ? [[owner.class.name, subclass.id]] : []
+})))
+const { query, levels, schools, classNames, filteredSpells, pending, isClassListLoading, reset } = useSpellCatalogSearch(() => characterSheet.ruleset, subclassIdByClass)
 
 const CASTER_CLASSES = ['Barde', 'Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Occultiste', 'Paladin', 'Rôdeur']
 const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation']

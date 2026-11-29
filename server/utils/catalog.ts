@@ -192,7 +192,7 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
         eq(schema.spells.ruleset, owner.ruleset),
         isAccessible(schema.spells.packId, owner.packIds),
       ]
-      if (!owner.extended) conds.push(eq(schema.spells.source, CORE_SOURCE))
+      if (!owner.extended) conds.push(eq(schema.spells.source, CORE_SOURCE), eq(schema.spellClasses.source, CORE_SOURCE))
       if (source.cantripsOnly) conds.push(eq(schema.spells.level, 0))
       else if (source.maxLevel != null) conds.push(lte(schema.spells.level, source.maxLevel))
       const spellRows = await db

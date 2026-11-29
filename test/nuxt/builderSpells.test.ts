@@ -14,6 +14,9 @@ const spell = (id: number, name: string, level: number, className: string) =>
   ({ id, name, level, className, school: { name: 'Evocation' } })
 
 const SPELLS = [
+  spell(80, 'Maléfice', 1, 'Occultiste'),
+  spell(81, 'Mains brûlantes', 1, 'subclass 1006'),
+  spell(82, 'Lueurs féeriques', 1, 'subclass 1007'),
   spell(30, 'Marque du chasseur', 1, 'Rôdeur'),
   spell(31, 'Soins', 1, 'Rôdeur'),
   spell(33, 'Grande foulée', 1, 'Rôdeur'),
@@ -32,8 +35,8 @@ const classesQueries: Record<string, unknown>[] = []
 
 beforeAll(() => {
   registerEndpoint('/api/spells', (event) => {
-    const { className } = getQuery(event) as { className?: string }
-    return className ? SPELLS.filter(s => s.className === className) : SPELLS
+    const { className, subclassId } = getQuery(event) as { className?: string, subclassId?: string }
+    return className ? SPELLS.filter(s => s.className === className || (subclassId && s.className === `subclass ${subclassId}`)) : SPELLS
   })
   registerEndpoint('/api/catalog/invocations', () => [])
   registerEndpoint('/api/catalog/classes', (event) => {
@@ -190,6 +193,20 @@ describe('Builder, étape Sorts — Rôdeur 2014 (sorts connus)', () => {
     expect(text()).toContain('Sorts préparés')
     expect(text()).toContain('niveau/2')
     expect(builder.isStepComplete.value('spells')).toBe(true)
+  })
+})
+
+describe('Builder, étape Sorts — spells a subclass adds to the class list', () => {
+  it('offers the spells of the chosen patron, and follows a change of patron', async () => {
+    const { builder, text, openTab } = await mountBuilderSpells('warlock', 1, 'Sorts connus', { subclass: 'Le Fiélon' })
+    await openTab('Sorts connus')
+    await waitFor(() => text().includes('Mains brûlantes'))
+    expect(text()).toContain('Maléfice')
+    expect(text()).not.toContain('Lueurs féeriques')
+
+    builder.state.value.subclass = 'L\'Archifée'
+    await waitFor(() => text().includes('Lueurs féeriques'))
+    expect(text()).not.toContain('Mains brûlantes')
   })
 })
 

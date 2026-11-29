@@ -353,7 +353,8 @@ de matérialisation sauf état runtime (`currentUses`).
 | `classes` | colonnes d'identité : `subclass_level`, `spellcasting_type`, `spell_rules`, (+ 5.5 `weapon_mastery_count`) |
 | `backgrounds` | aligner sur l'espèce : `background_features` (join) + effects + `progression` pour la triade 5.5 |
 | `features` | `tag` (feature_group) ; `ruleset` (dons standalone sans parent) |
-| `spell_classes` | ⚠️ `ruleset` — les listes de sorts par classe changent en 5.5 |
+| `spell_classes` | ⚠️ `ruleset` — les listes de sorts par classe changent en 5.5 ; `source` (migration `0189`) — celle du lien, pas du sort |
+| `spell_subclasses` | nouvelle (migration `0189`) — sorts qu'une sous-classe ajoute à la liste de sa classe ([D35](./decisions.md#d35)) |
 | `spells` | ⚠️ `ruleset` (migration `0089`, Lot A) — description/effets divergents → **lignes séparées par édition** |
 | `items` | `mastery_property` (maîtrise d'armes 5.5) |
 | `effects` (union) | + `saving_throw_proficiency` ; `skill_proficiency_choice {count,from}` |

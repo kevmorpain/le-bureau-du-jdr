@@ -602,15 +602,18 @@ export function useCharacterBuilder() {
     return 10 + (dex != null ? abilityMod(dex) : 0)
   })
 
+  const activeSubclass = computed(() => {
+    const cls = getClass(classDbId.value)
+    return cls ? getActiveSubclass(cls, cls.subclasses.find(s => s.id === subclassDbId.value), level.value) : null
+  })
   const classSpellcasting = computed(() => {
     const cls = getClass(classDbId.value)
-    if (!cls) return null
-    const subclass = cls.subclasses.find(s => s.id === subclassDbId.value)
-    return resolveClassSpellcasting(cls, getActiveSubclass(cls, subclass, level.value))
+    return cls ? resolveClassSpellcasting(cls, activeSubclass.value) : null
   })
   const spellRules = computed(() => classSpellcasting.value?.rules ?? null)
   const areSpellRulesMissing = computed(() => classSpellcasting.value?.status === 'missing')
   const spellListClassName = computed(() => classSpellcasting.value?.listClassName ?? classData.value?.dbName ?? '')
+  const spellListSubclassId = computed(() => activeSubclass.value?.id)
   const spellcastingInfo = computed(() => classSpellcasting.value ? spellcastingInfoOf(classSpellcasting.value) : null)
   const schoolRestriction = computed(() => {
     const restriction = classSpellcasting.value?.schoolRestriction
@@ -915,6 +918,7 @@ export function useCharacterBuilder() {
     spellRules,
     areSpellRulesMissing,
     spellListClassName,
+    spellListSubclassId,
     schoolRestriction,
     spellSlots,
     maxSpellLevel,

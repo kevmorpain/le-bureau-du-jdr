@@ -285,7 +285,7 @@
                 :class="state.subclass === sub.name
                   ? 'border-amber-500 bg-amber-500/10 text-amber-400'
                   : 'border-(--ui-border) bg-(--ui-bg) text-muted hover:border-amber-500/40'"
-                @click="state.subclass = sub.name"
+                @click="selectSubclass(sub.name)"
               >
                 {{ sub.name }}
               </button>
@@ -519,7 +519,21 @@ function rollAllHp() {
   )
 }
 
+// Another class or subclass has another spell list: a hidden spell would stay chosen, and the server would refuse it.
+function resetSpells() {
+  state.value.selectedCantrips = []
+  state.value.selectedSpells = []
+  state.value.preparedSpells = []
+}
+
+function selectSubclass(name: string) {
+  if (state.value.subclass === name) return
+  if (state.value.subclass) resetSpells()
+  state.value.subclass = name
+}
+
 function selectClass(id: string) {
+  if (state.value.classId !== id) resetSpells()
   state.value.classId = id
   state.value.subclass = null
   state.value.skills = []

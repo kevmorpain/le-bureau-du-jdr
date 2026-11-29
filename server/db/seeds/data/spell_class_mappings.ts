@@ -18,16 +18,18 @@ import { spellClassMappingsLevelHorsSocle6 } from './spells_hors_socle_niveau_6'
 import { spellClassMappingsLevelHorsSocle7 } from './spells_hors_socle_niveau_7'
 import { spellClassMappingsLevelHorsSocle8 } from './spells_hors_socle_niveau_8'
 import { spellClassMappingsLevelHorsSocle9 } from './spells_hors_socle_niveau_9'
+import { tashaSpellClassMappings } from './spell_class_mappings_tasha'
 
 import type { Ruleset } from '~~/shared/rules/ruleset'
+import type { Source } from '~~/shared/rules/source'
 
 // `classNames` doit correspondre exactement aux noms de data/classes.ts ; sort et classes partagent l'édition.
-export type SpellClassMapping = { spellName: string, classNames: string[], ruleset?: Ruleset }
+export type SpellClassMapping = { spellName: string, classNames: string[], ruleset?: Ruleset, source?: Source }
 
 const baseMappings: { spellName: string, classNames: string[] }[] = [
-  { spellName: 'Assistance', classNames: ['Clerc', 'Druide', 'Magicien'] },
+  { spellName: 'Assistance', classNames: ['Clerc', 'Druide'] },
   { spellName: 'Flamme sacrée', classNames: ['Clerc'] },
-  { spellName: 'Glas', classNames: ['Clerc', 'Occultiste'] },
+  { spellName: 'Glas', classNames: ['Clerc', 'Magicien', 'Occultiste'] },
   { spellName: 'Lumière', classNames: ['Barde', 'Clerc', 'Ensorceleur', 'Magicien'] },
   { spellName: 'Trait de feu', classNames: ['Ensorceleur', 'Magicien'] },
   { spellName: 'Rayon affaiblissant', classNames: ['Magicien', 'Occultiste'] },
@@ -36,51 +38,51 @@ const baseMappings: { spellName: string, classNames: string[] }[] = [
 
   { spellName: 'Aide', classNames: ['Clerc', 'Paladin'] },
   { spellName: 'Identification', classNames: ['Barde', 'Magicien'] },
-  { spellName: 'Injonction', classNames: ['Clerc'] },
+  { spellName: 'Injonction', classNames: ['Clerc', 'Paladin'] },
   { spellName: 'Soins', classNames: ['Barde', 'Clerc', 'Druide', 'Paladin', 'Rôdeur'] },
   { spellName: 'Mot de guérison', classNames: ['Barde', 'Clerc', 'Druide'] },
   { spellName: 'Bouclier de la foi', classNames: ['Clerc', 'Paladin'] },
   { spellName: 'Détection de la magie', classNames: ['Barde', 'Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Paladin', 'Rôdeur'] },
   { spellName: 'Détection du mal et du bien', classNames: ['Clerc', 'Paladin'] },
-  { spellName: 'Protection contre le mal et le bien', classNames: ['Barde', 'Clerc', 'Magicien', 'Paladin'] },
+  { spellName: 'Protection contre le mal et le bien', classNames: ['Clerc', 'Magicien', 'Occultiste', 'Paladin'] },
   { spellName: 'Éclair traçant', classNames: ['Clerc'] },
   { spellName: 'Bénédiction', classNames: ['Clerc', 'Paladin'] },
   { spellName: 'Blessure', classNames: ['Clerc'] },
   { spellName: 'Maléfice', classNames: ['Occultiste'] },
   { spellName: 'Compréhension des langues', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Armure d\'Agathys', classNames: ['Occultiste'] },
-  { spellName: 'Alarme', classNames: ['Magicien', 'Occultiste', 'Rôdeur'] },
-  { spellName: 'Détection du poison et des maladies', classNames: ['Clerc', 'Druide', 'Occultiste', 'Paladin', 'Rôdeur'] },
+  { spellName: 'Alarme', classNames: ['Magicien', 'Rôdeur'] },
+  { spellName: 'Détection du poison et des maladies', classNames: ['Clerc', 'Druide', 'Paladin', 'Rôdeur'] },
 
   { spellName: 'Augure', classNames: ['Clerc'] },
   { spellName: 'Suggestion', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Arme spirituelle', classNames: ['Clerc'] },
-  { spellName: 'Cécité/Surdité', classNames: ['Barde', 'Clerc', 'Ensorceleur', 'Magicien', 'Occultiste'] },
-  { spellName: 'Immobilisation de personne', classNames: ['Barde', 'Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Occultiste', 'Paladin'] },
+  { spellName: 'Cécité/Surdité', classNames: ['Barde', 'Clerc', 'Ensorceleur', 'Magicien'] },
+  { spellName: 'Immobilisation de personne', classNames: ['Barde', 'Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Lien de protection', classNames: ['Clerc'] },
-  { spellName: 'Localisation d\'objet', classNames: ['Barde', 'Clerc', 'Druide', 'Paladin'] },
+  { spellName: 'Localisation d\'objet', classNames: ['Barde', 'Clerc', 'Druide', 'Magicien', 'Paladin', 'Rôdeur'] },
   { spellName: 'Prière de guérison', classNames: ['Clerc'] },
   { spellName: 'Protection contre le poison', classNames: ['Clerc', 'Druide', 'Paladin', 'Rôdeur'] },
   { spellName: 'Restauration partielle', classNames: ['Barde', 'Clerc', 'Druide', 'Paladin', 'Rôdeur'] },
   { spellName: 'Sens des pièges', classNames: ['Clerc', 'Druide', 'Rôdeur'] },
-  { spellName: 'Zone de vérité', classNames: ['Clerc', 'Paladin'] },
-  { spellName: 'Pattes d\'araignée', classNames: ['Druide', 'Ensorceleur', 'Magicien', 'Occultiste', 'Rôdeur'] },
+  { spellName: 'Zone de vérité', classNames: ['Barde', 'Clerc', 'Paladin'] },
+  { spellName: 'Pattes d\'araignée', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
 
   { spellName: 'Peur', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Vol', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
 
-  { spellName: 'Tentacules noirs d\'Evard', classNames: ['Magicien', 'Occultiste'] },
+  { spellName: 'Tentacules noirs d\'Evard', classNames: ['Magicien'] },
   { spellName: 'Charme-monstre', classNames: ['Barde', 'Druide', 'Ensorceleur', 'Magicien', 'Occultiste'] },
-  { spellName: 'Flétrissement', classNames: ['Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Occultiste'] },
+  { spellName: 'Flétrissement', classNames: ['Druide', 'Ensorceleur', 'Magicien', 'Occultiste'] },
 
-  { spellName: 'Contact avec un autre plan', classNames: ['Clerc', 'Magicien', 'Occultiste'] },
+  { spellName: 'Contact avec un autre plan', classNames: ['Magicien', 'Occultiste'] },
   { spellName: 'Perturbations synaptiques', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
 
-  { spellName: 'Prison mentale', classNames: ['Magicien', 'Occultiste'] },
+  { spellName: 'Prison mentale', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Cercle de mort', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Invocation de fée', classNames: ['Druide', 'Occultiste'] },
   { spellName: 'Création de mort-vivant', classNames: ['Clerc', 'Magicien', 'Occultiste'] },
-  { spellName: 'Désintégration', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
+  { spellName: 'Désintégration', classNames: ['Ensorceleur', 'Magicien'] },
   { spellName: 'Mauvais oeil', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Vision suprême', classNames: ['Barde', 'Clerc', 'Ensorceleur', 'Magicien', 'Occultiste'] },
 
@@ -91,25 +93,25 @@ const baseMappings: { spellName: string, classNames: string[] }[] = [
 
   // Sorts mineurs
   { spellName: 'Décharge occulte', classNames: ['Occultiste'] },
-  { spellName: 'Lame aux flammes vertes', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
+  { spellName: 'Lame aux flammes vertes', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Piqûre mentale', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Bouffée de poison', classNames: ['Druide', 'Ensorceleur', 'Magicien', 'Occultiste'] },
-  { spellName: 'Contrôle des flammes', classNames: ['Druide', 'Ensorceleur', 'Magicien', 'Occultiste'] },
-  { spellName: 'Lame retentissante', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
+  { spellName: 'Contrôle des flammes', classNames: ['Druide', 'Ensorceleur', 'Magicien'] },
+  { spellName: 'Lame retentissante', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
 
   // Niveau 1
   { spellName: 'Tentacules de Hadar', classNames: ['Occultiste'] },
-  { spellName: 'Armure de mage', classNames: ['Barde', 'Ensorceleur', 'Magicien'] },
+  { spellName: 'Armure de mage', classNames: ['Ensorceleur', 'Magicien'] },
 
   // Niveau 2
   { spellName: 'Foulée brumeuse', classNames: ['Ensorceleur', 'Magicien', 'Occultiste'] },
-  { spellName: 'Force fantasmagorique', classNames: ['Barde', 'Magicien', 'Occultiste'] },
+  { spellName: 'Force fantasmagorique', classNames: ['Barde', 'Ensorceleur', 'Magicien'] },
 
   // Niveau 1 (Pacte de la Chaîne — apprendre via aptitude, pas liste Occultiste)
   { spellName: 'Appel de familier', classNames: ['Magicien'] },
 
   // Niveau 4 — Compulsion (référencé par manifestation Murmures ensorcelants)
-  { spellName: 'Compulsion', classNames: ['Barde', 'Occultiste'] },
+  { spellName: 'Compulsion', classNames: ['Barde'] },
 
   // Niveau 3
   { spellName: 'Voracité de Hadar', classNames: ['Occultiste'] },
@@ -120,7 +122,7 @@ const baseMappings: { spellName: string, classNames: string[] }[] = [
   { spellName: 'Antidétection', classNames: ['Barde', 'Magicien', 'Rôdeur'] },
   { spellName: 'Cercle magique', classNames: ['Clerc', 'Magicien', 'Occultiste', 'Paladin'] },
   { spellName: 'Clairvoyance', classNames: ['Barde', 'Clerc', 'Ensorceleur', 'Magicien'] },
-  { spellName: 'Communication avec les morts', classNames: ['Barde', 'Clerc', 'Magicien'] },
+  { spellName: 'Communication avec les morts', classNames: ['Barde', 'Clerc'] },
   { spellName: 'Communication à distance', classNames: ['Barde', 'Clerc', 'Magicien'] },
   { spellName: 'Dissipation de la magie', classNames: ['Barde', 'Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Occultiste', 'Paladin'] },
   { spellName: 'Don des langues', classNames: ['Barde', 'Clerc', 'Ensorceleur', 'Magicien', 'Occultiste'] },
@@ -131,7 +133,7 @@ const baseMappings: { spellName: string, classNames: string[] }[] = [
   { spellName: 'Lumière du jour', classNames: ['Clerc', 'Druide', 'Ensorceleur', 'Paladin', 'Rôdeur'] },
   { spellName: 'Malédiction', classNames: ['Barde', 'Clerc', 'Magicien'] },
   { spellName: 'Mort simulée', classNames: ['Barde', 'Clerc', 'Druide', 'Magicien'] },
-  { spellName: 'Mot de guérison de groupe', classNames: ['Barde', 'Clerc'] },
+  { spellName: 'Mot de guérison de groupe', classNames: ['Clerc'] },
   { spellName: 'Protection contre une énergie', classNames: ['Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Rôdeur'] },
   { spellName: 'Retour à la vie', classNames: ['Clerc', 'Paladin'] },
   { spellName: 'Transfert de vie', classNames: ['Clerc', 'Magicien'] },
@@ -153,16 +155,19 @@ const baseMappings: { spellName: string, classNames: string[] }[] = [
   { spellName: 'Immobilisation de monstre', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Invocation d\'élémentaire', classNames: ['Druide', 'Magicien'] },
   { spellName: 'Rayon de givre', classNames: ['Ensorceleur', 'Magicien'] },
-  { spellName: 'Illusion mineure', classNames: ['Barde', 'Ensorceleur', 'Magicien'] },
+  { spellName: 'Illusion mineure', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Charme-personne', classNames: ['Barde', 'Druide', 'Ensorceleur', 'Occultiste', 'Magicien'] },
   { spellName: 'Voir l\'invisible', classNames: ['Barde', 'Ensorceleur', 'Magicien'] },
   { spellName: 'Boule de feu', classNames: ['Ensorceleur', 'Magicien'] },
   { spellName: 'Éclair de chaos', classNames: ['Ensorceleur'] },
-  { spellName: 'Espièglerie de nathair', classNames: ['Ensorceleur', 'Magicien'] },
+  { spellName: 'Espièglerie de nathair', classNames: ['Barde', 'Ensorceleur', 'Magicien'] },
   { spellName: 'Murmures dissonants', classNames: ['Barde'] },
   { spellName: 'Détection des pensées', classNames: ['Barde', 'Ensorceleur', 'Magicien'] },
   { spellName: 'Invisibilité', classNames: ['Barde', 'Ensorceleur', 'Magicien', 'Occultiste'] },
   { spellName: 'Barbes argentées', classNames: ['Barde', 'Ensorceleur', 'Magicien'] },
+  { spellName: 'Druidisme', classNames: ['Druide'] },
+  { spellName: 'Lueurs féeriques', classNames: ['Barde', 'Druide'] },
+  { spellName: 'Agrandissement/rapetissement', classNames: ['Ensorceleur', 'Magicien'] },
 ]
 
-export const spellClassMappings: SpellClassMapping[] = [...baseMappings, ...spellClassMappingsLevel4, ...spellClassMappingsLevel5, ...spellClassMappingsLevel6, ...spellClassMappingsLevel7, ...spellClassMappingsLevel8, ...spellClassMappingsLevel9, ...spellClassMappingsLevel3, ...spellClassMappingsLevel2, ...spellClassMappingsLevel1, ...spellClassMappingsLevel0, ...spellClassMappingsLevelHorsSocle0, ...spellClassMappingsLevelHorsSocle1, ...spellClassMappingsLevelHorsSocle2, ...spellClassMappingsLevelHorsSocle3, ...spellClassMappingsLevelHorsSocle4, ...spellClassMappingsLevelHorsSocle5, ...spellClassMappingsLevelHorsSocle6, ...spellClassMappingsLevelHorsSocle7, ...spellClassMappingsLevelHorsSocle8, ...spellClassMappingsLevelHorsSocle9]
+export const spellClassMappings: SpellClassMapping[] = [...baseMappings, ...spellClassMappingsLevel4, ...spellClassMappingsLevel5, ...spellClassMappingsLevel6, ...spellClassMappingsLevel7, ...spellClassMappingsLevel8, ...spellClassMappingsLevel9, ...spellClassMappingsLevel3, ...spellClassMappingsLevel2, ...spellClassMappingsLevel1, ...spellClassMappingsLevel0, ...spellClassMappingsLevelHorsSocle0, ...spellClassMappingsLevelHorsSocle1, ...spellClassMappingsLevelHorsSocle2, ...spellClassMappingsLevelHorsSocle3, ...spellClassMappingsLevelHorsSocle4, ...spellClassMappingsLevelHorsSocle5, ...spellClassMappingsLevelHorsSocle6, ...spellClassMappingsLevelHorsSocle7, ...spellClassMappingsLevelHorsSocle8, ...spellClassMappingsLevelHorsSocle9, ...tashaSpellClassMappings]
