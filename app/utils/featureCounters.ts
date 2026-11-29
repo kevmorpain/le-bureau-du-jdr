@@ -4,6 +4,4 @@ type CounterMeta = { slotLevelFormula?: unknown, hideCounter?: boolean, resource
 export const hasInformativeCounter = (meta: CounterMeta): boolean =>
   Boolean(meta?.slotLevelFormula) || Boolean(meta?.hideCounter)
 
-export const hasPoolCounter = (meta: CounterMeta): boolean => Boolean(meta?.resource)
-
 export const isSpellSlotFeature = (meta: CounterMeta): boolean => Boolean(meta?.slotLevelFormula)

@@ -73,5 +73,5 @@ export const useWeaponAttacks = ({ equippedWeaponStats, spendAmmunition, roll }:
     if (weapon) roll?.(t('weapon_attack.roll.extra', { name: dice.name, weapon: weapon.name }), 0, dice.sides, dice.count, { damage: {} })
   }
 
-  return { weaponStatsByEntry, rollAttack, rollDamage, rollOffhandDamage, rollExtraDice }
+  return { rollAttack, rollDamage, rollOffhandDamage, rollExtraDice }
 }

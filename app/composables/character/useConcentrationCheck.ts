@@ -62,5 +62,5 @@ export const useConcentrationCheck = (characterSheet: Ref<CharacterSheet>) => {
     return result
   }
 
-  return { current, saveModifier, enqueue, dismiss, succeed, fail, rollSave, breakConcentration }
+  return { current, saveModifier, enqueue, succeed, fail, rollSave, breakConcentration }
 }

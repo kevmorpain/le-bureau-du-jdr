@@ -1581,9 +1581,6 @@
     },
     "settings": {
       "appearance": "Apparence",
-      "legacy": "Ancienne fiche",
-      "open_legacy": "Ouvrir l'ancienne fiche",
-      "legacy_help": "Elle reste disponible quelque temps, avec un bouton pour revenir ici.",
       "theme": "Thème de fond",
       "theme_help": "Change le fond, les panneaux, les filets et les textes ; l'or, les coûts et les couleurs de catégorie restent les mêmes.",
       "theme_inherit_help": "« Compte » suit le thème choisi dans les défauts du compte.",
@@ -1626,7 +1623,6 @@
         "failed": "La suppression a échoué : vérifie la connexion, puis réessaie."
       }
     },
-    "open_new": "Nouvelle fiche",
     "hit_points": {
       "title": "Points de vie",
       "mode": "Dégâts, soins ou PV temporaires",
@@ -1833,6 +1829,7 @@
         "weapons": "Armes",
         "meters": "Mètres",
         "score": "Valeur",
+        "max": "Maximum",
         "amount": "Bonus",
         "name": "Nom",
         "dice": "Nombre de dés",
@@ -2036,8 +2033,6 @@
       "normal": "Normal"
     },
     "crit_short": "Critique",
-    "copied": "Jet copié",
-    "copy_failed": "Copie impossible",
     "next": "Prochain jet",
     "situations": "Contre quoi ? (pour les avantages conditionnels)",
     "crit": "Dégâts critiques (dés doublés)",

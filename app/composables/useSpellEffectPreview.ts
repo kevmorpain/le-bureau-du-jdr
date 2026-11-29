@@ -2,9 +2,8 @@ import { slotScalingEntries, type ScalableSpell } from '~~/shared/rules/spellSca
 
 /**
  * Libellé de ce qu'un sort donne à un niveau d'emplacement donné (« 5d4+5 force », « 3d8 points de
- * vie récupérés », « 3 × Rayon »). Partagé par les deux modales qui font choisir un niveau —
- * `CastSpellModal` (l'emplacement qu'on dépense) et `RollDamageModal` (le niveau auquel on jette
- * les dégâts) — pour que le même choix se lise de la même façon aux deux endroits.
+ * vie récupérés », « 3 × Rayon »). Partagé par les deux endroits qui font choisir un niveau (l'emplacement
+ * qu'on dépense, le niveau auquel on jette les dégâts), pour que le même choix s'y lise de la même façon.
  *
  * Le modificateur d'incantation n'est PAS ajouté : il est déjà rendu sur la fiche (« + mod »), et
  * l'afficher ici ferait croire à un second bonus.

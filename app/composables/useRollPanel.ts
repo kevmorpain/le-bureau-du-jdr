@@ -12,11 +12,6 @@ export const useRollPanel = () => {
 
   const modeLabel = (mode: RollOverride) => t(`rolls.modes.${mode}`)
 
-  const toggleSituation = (situation: string) => {
-    const selected = pending.value.situations
-    pending.value.situations = selected.includes(situation) ? selected.filter(s => s !== situation) : [...selected, situation]
-  }
-
   const hasPending = computed(() => pending.value.override !== 'auto' || pending.value.situations.length > 0 || pending.value.crit)
 
   // The next roll stays visible on the button, panel closed.
@@ -37,14 +32,5 @@ export const useRollPanel = () => {
     roll(label, modifier, sides, count, options)
   }
 
-  const copy = async (entry: DiceRoll) => {
-    try {
-      await navigator.clipboard.writeText(rollText(entry))
-      useToast().add({ title: t('rolls.copied'), color: 'success' })
-    } catch {
-      useToast().add({ title: t('rolls.copy_failed'), color: 'error' })
-    }
-  }
-
-  return { toasts, roll, history, rollsEnabled, pending, situations, modeLabel, toggleSituation, hasPending, pendingLabel, timeOf, replay, copy }
+  return { toasts, roll, history, rollsEnabled, pending, situations, modeLabel, hasPending, pendingLabel, timeOf, replay }
 }

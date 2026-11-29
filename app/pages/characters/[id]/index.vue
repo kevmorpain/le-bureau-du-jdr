@@ -58,7 +58,6 @@
         v-else-if="view === 'settings'"
         v-model:character-sheet="characterSheet"
         :delete-character="deleteCharacter"
-        @open-legacy-sheet="openSheetPage(getLegacySheetPath(charId))"
       />
       <DsBlock
         v-else
@@ -101,7 +100,7 @@ const route = useRoute()
 const charId = computed(() => Number(route.params.id))
 const view = computed(() => getSheetView(route.query.view))
 
-const { characterSheet, refreshSheet, retrySave, openSheetPage, deleteCharacter } = await useSheetPersistence(charId)
+const { characterSheet, refreshSheet, retrySave, deleteCharacter } = await useSheetPersistence(charId)
 
 const { refreshInventory, refreshSpells, preferences, spellSlots, rollEngine } = useCharacterSheet(characterSheet)
 

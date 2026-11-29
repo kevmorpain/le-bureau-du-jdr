@@ -61,7 +61,7 @@ describe('désactiver un état', () => {
     expect(s.isConcentrating.value).toBe(false)
   })
 
-  it('ancienne fiche : cocher un état désactivé le réactive au lieu de le retirer', async () => {
+  it('basculer un état désactivé le réactive au lieu de le retirer', async () => {
     const s = await mountCharacter()
     s.toggleCondition('prone')
     s.setConditionDisabled('prone', true)

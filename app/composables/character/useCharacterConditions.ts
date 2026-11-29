@@ -89,7 +89,7 @@ export const useCharacterConditions = (
     })
   }
 
-  // 'concentrating' a sa propre UI (ConcentrationSection) et reste hors des états stockés.
+  // 'concentrating' a sa propre UI (SheetConcentrationManageWindow) et reste hors des états stockés.
   // Every consequence reads `activeConditions`: a disabled condition is still present, but has none.
   const presentConditions = computed<ConditionKey[]>(() => storedActiveConditions.value)
   const disabledConditions = computed<ConditionKey[]>(() =>

@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { readBody } from 'h3'
 import { clearNuxtData, useState } from '#app'
+import { idlePending, rollEngineKey, type RollEngine } from '../../app/composables/character/useCharacterRolls'
 import SheetHitPointsWindow from '../../app/components/sheet/SheetHitPointsWindow.vue'
+import SheetConcentrationManageWindow from '../../app/components/sheet/SheetConcentrationManageWindow.vue'
 import SheetConcentrationWindow from '../../app/components/sheet/SheetConcentrationWindow.vue'
 import SheetDeathSavesWindow from '../../app/components/sheet/SheetDeathSavesWindow.vue'
 import SheetRestWindow from '../../app/components/sheet/SheetRestWindow.vue'
@@ -67,6 +69,12 @@ const click = async (label: string) => {
   await nextTick()
 }
 
+const tickBox = async (label: string) => {
+  const box = Array.from(body().querySelectorAll('label.checkbox')).find(l => l.textContent!.includes(label))!
+  box.querySelector('input')!.click()
+  await nextTick()
+}
+
 const mounted: { unmount: () => void }[] = []
 afterEach(() => {
   mounted.splice(0).forEach(w => w.unmount())
@@ -74,11 +82,20 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const mount = async (component: unknown, props: Record<string, unknown>, slots: Record<string, unknown> = { spellcasting: {}, pact_magic: {} }) => {
+const rollsOff: RollEngine = {
+  characterId: undefined,
+  policy: () => ({ sources: [], rerollOn: null, minimum: null, critFrom: 20, autoFail: [] }),
+  situations: computed(() => []),
+  criticalExtraDice: computed(() => 0),
+  pending: ref(idlePending()),
+  rollsEnabled: computed(() => false),
+}
+
+const mount = async (component: unknown, props: Record<string, unknown>, slots: Record<string, unknown> = { spellcasting: {}, pact_magic: {} }, engine?: RollEngine) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const wrapper = await mountSuspended(component as any, {
     props,
-    global: { provide: { spellSlots: ref(slots) } },
+    global: { provide: { spellSlots: ref(slots), ...(engine ? { [rollEngineKey as symbol]: engine } : {}) } },
   })
   mounted.push(wrapper)
   await vi.waitFor(() => expect(body().querySelector('[role="dialog"]')).not.toBeNull())
@@ -137,6 +154,47 @@ describe('fenêtre des points de vie', () => {
     expect(dialogText()).toContain('Les 24 dégâts reçus')
   })
 
+  it.each([
+    { label: 'les PV temporaires partent d\'abord', over: { temporaryHp: 5 }, amount: 8, after: { temporaryHp: 0, currentHp: 17 } },
+    { label: 'à 0 PV, des dégâts valent un échec', over: { currentHp: 0 }, amount: 3, after: { deathSaveFailures: 1 } },
+    { label: 'mort instantanée quand le reste atteint le maximum', over: { currentHp: 6 }, amount: 26, after: { currentHp: 0, deathSaveFailures: 3 } },
+    { label: 'tomber à 0 PV met fin à la concentration', over: { currentHp: 5, concentratingOn: 'Ténèbres' }, amount: 9, after: { currentHp: 0, concentratingOn: null } },
+    { label: 'au-dessus de 0 PV, la concentration attend son jet', over: { concentratingOn: 'Ténèbres' }, amount: 4, after: { currentHp: 16, concentratingOn: 'Ténèbres' } },
+  ])('$label', async ({ over, amount, after }) => {
+    const s = sheet(over)
+    await mount(SheetHitPointsWindow, { characterSheet: s, open: true })
+    type(inputOf('Dégâts'), String(amount))
+    await nextTick()
+    await click('Appliquer')
+    expect(s).toMatchObject(after)
+  })
+
+  it('à 0 PV, un coup critique vaut deux échecs', async () => {
+    const s = sheet({ currentHp: 0 })
+    await mount(SheetHitPointsWindow, { characterSheet: s, open: true })
+    type(inputOf('Dégâts'), '3')
+    await tickBox('Coup critique')
+    await click('Appliquer')
+    expect(s.deathSaveFailures).toBe(2)
+  })
+
+  it('Esquive instinctive divise les dégâts du coup par deux, et n\'est proposée qu\'à qui l\'a', async () => {
+    const dodge = {
+      featureId: 1, currentUses: 0, active: false,
+      feature: { id: 1, name: 'Esquive instinctive', featureType: 'class_feature', classId: 1, subclassId: null, levelRequired: 3, maxUsesFormula: null, rechargeType: null, meta: null, featureEffects: [{ effect: { type: 'halve_damage_reaction', value: {} } }] },
+    }
+    await mount(SheetHitPointsWindow, { characterSheet: sheet(), open: true })
+    expect(dialogText()).not.toContain('Esquive instinctive')
+    mounted.splice(0).forEach(w => w.unmount())
+
+    const s = sheet({ features: [dodge] })
+    await mount(SheetHitPointsWindow, { characterSheet: s, open: true })
+    type(inputOf('Dégâts'), '9')
+    await tickBox('Esquive instinctive')
+    await click('Appliquer')
+    expect(s.currentHp).toBe(16)
+  })
+
   it('soins : remettent les jets contre la mort à zéro', async () => {
     const s = sheet({ currentHp: 0, deathSaveFailures: 2 })
     await mount(SheetHitPointsWindow, { characterSheet: s, open: true, initialMode: 'heal' })
@@ -188,7 +246,79 @@ describe('fenêtre des jets contre la mort', () => {
   })
 })
 
+describe('jets désactivés : les résultats se saisissent', () => {
+  it.each([
+    { natural: '14', after: { deathSaveSuccesses: 1, deathSaveFailures: 0 } },
+    { natural: '6', after: { deathSaveSuccesses: 0, deathSaveFailures: 1 } },
+    { natural: '1', after: { deathSaveSuccesses: 0, deathSaveFailures: 2 } },
+  ])('jet contre la mort, $natural', async ({ natural, after }) => {
+    const s = sheet({ currentHp: 0 })
+    await mount(SheetDeathSavesWindow, { characterSheet: s, open: true }, undefined, rollsOff)
+    expect(buttonOf('Lancer le jet')).toBeUndefined()
+    type(inputOf('d20 obtenu'), natural)
+    await nextTick()
+    await click('Valider')
+    expect(s).toMatchObject(after)
+  })
+
+  it('une valeur qui n\'est pas celle d\'un d20 ne se valide pas', async () => {
+    await mount(SheetDeathSavesWindow, { characterSheet: sheet({ currentHp: 0 }), open: true }, undefined, rollsOff)
+    for (const value of ['0', '21', '']) {
+      type(inputOf('d20 obtenu'), value)
+      await nextTick()
+      expect(buttonOf('Valider')!.disabled).toBe(true)
+    }
+  })
+
+  it('concentration : « Réussi » et « Raté » restent, le jet disparaît', async () => {
+    useState(`concentration-checks-${SHEET_ID}`).value = [4]
+    const wrapper = await mount(SheetConcentrationWindow, { characterSheet: sheet({ concentratingOn: 'Ténèbres' }) }, undefined, rollsOff)
+    expect(buttonOf('Réussi')).toBeDefined()
+    expect(buttonOf('Raté')).toBeDefined()
+    expect(wrapper.findAllComponents({ name: 'DsButton' })).toHaveLength(2)
+  })
+})
+
+describe('concentration libre', () => {
+  it('se commence sous un nom libre, puis se rompt', async () => {
+    const s = sheet()
+    await mount(SheetConcentrationManageWindow, { characterSheet: s, open: true })
+    const input = body().querySelector<HTMLInputElement>('form.other input')!
+    type(input, 'Aura du monstre')
+    await nextTick()
+    body().querySelector('form.other')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await nextTick()
+    expect(s).toMatchObject({ concentratingOn: 'Aura du monstre', concentratingSpellId: null })
+    mounted.splice(0).forEach(w => w.unmount())
+
+    await mount(SheetConcentrationManageWindow, { characterSheet: s, open: true })
+    await click('Rompre')
+    expect(s.concentratingOn).toBeNull()
+  })
+})
+
 describe('fenêtre de repos', () => {
+  it('rien ne part avant la confirmation, et sans épuisement la case « mangé et bu » n\'existe pas', async () => {
+    restBodies.length = 0
+    await mount(SheetRestWindow, { characterSheet: sheet(), open: true })
+    await click('Repos long')
+    await vi.waitFor(() => expect(dialogText()).toContain('Ce que le repos long rétablit'))
+    expect(dialogText()).not.toContain('mangé et bu')
+    await click('Annuler')
+    expect(restBodies).toEqual([])
+  })
+
+  it('épuisé : la case est cochée, et la décocher se transmet', async () => {
+    restBodies.length = 0
+    await mount(SheetRestWindow, { characterSheet: sheet({ exhaustionLevel: 3 }), open: true })
+    await click('Repos long')
+    await vi.waitFor(() => expect(dialogText()).toContain('du niveau 3 au niveau 2'))
+    await tickBox('mangé et bu')
+    await click('Terminer le repos long')
+    await vi.waitFor(() => expect(restBodies).toHaveLength(1))
+    expect(restBodies[0]).toMatchObject({ type: 'long', fedAndWatered: false })
+  })
+
   it('repos court : les dés de vie saisis soignent et quittent les dés restants', async () => {
     restBodies.length = 0
     const s = sheet({ currentHp: 6 })

@@ -480,7 +480,6 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     featuresEndingWhenUnconscious,
     featuresLapsingWithoutCombat,
     spellcastingBlockedWarning,
-    wearsHeavyArmor: computed(() => heavyArmorRef.value?.value ?? false),
     allEffects,
     // Caractéristiques
     abilityScores: abilities.abilityScores,
@@ -557,7 +556,6 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     spellAttackModifier: spellcasting.spellAttackModifier,
     spellSaveDC: spellcasting.spellSaveDC,
     spellcastingStats: spellcasting.spellcastingStats,
-    pactMagicStats: spellcasting.pactMagicStats,
     pactMagicAbility: spellcasting.pactMagicAbility,
     statsForCasterClass: spellcasting.statsForCasterClass,
     statsForSpell: spellcasting.statsForSpell,
@@ -570,7 +568,6 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     // ─── Sorts du personnage ──────────────────────────────────────────────────
     characterSpells: spells.characterSpells,
     spellsByLevel: spells.spellsByLevel,
-    showPreparedOnly: spells.showPreparedOnly,
     showAvailableOnly: spells.showAvailableOnly,
     isSpellAvailable: spells.isSpellAvailable,
     togglePrepared: spells.togglePrepared,
@@ -588,7 +585,6 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     armorProficiencies: inventoryLayer.armorProficiencies,
     languageProficiencies,
     toolProficiencies,
-    isWeaponProficient: inventoryLayer.isWeaponProficient,
     isArmorProficient: inventoryLayer.isArmorProficient,
     equippedArmorProficiencyWarning: inventoryLayer.equippedArmorProficiencyWarning,
     armorNonProficiencyDisadvantage: inventoryLayer.armorNonProficiencyDisadvantage,
@@ -615,8 +611,6 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     // Historique & description
     backgrounds: background.backgrounds,
     selectedBackground: background.selectedBackground,
-    setBackground: background.setBackground,
-    createCustomBackground: background.createCustomBackground,
     personalityTraits: background.personalityTraits,
     ideals: background.ideals,
     bonds: background.bonds,

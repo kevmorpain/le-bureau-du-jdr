@@ -19,7 +19,3 @@ export const getSheetView = (query: unknown): SheetView =>
   SHEET_VIEWS.find(view => view.key === query)?.key ?? 'play'
 
 export const getSheetViewQuery = (view: SheetView) => (view === 'play' ? {} : { view })
-
-export const getSheetPath = (characterId: number) => `/characters/${characterId}`
-
-export const getLegacySheetPath = (characterId: number) => `${getSheetPath(characterId)}/legacy`

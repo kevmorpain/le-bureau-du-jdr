@@ -4,7 +4,6 @@ import {
   listQueuedCharacterIds,
   readQueue,
   removeMutation,
-  clearQueue,
   totalPending,
   writeQueue,
   type QueuedMutation,
@@ -110,22 +109,6 @@ export function useOfflineSync() {
     }
   }
 
-  async function resolveConflict(characterId: number, choice: 'local' | 'server'): Promise<void> {
-    if (choice === 'local') {
-      isSyncing.value = true
-      try {
-        await flushCharacter(characterId, true) // écrase le serveur
-      } finally {
-        isSyncing.value = false
-        refreshPendingCount()
-      }
-    } else {
-      clearQueue(characterId) // abandonne les modifs locales en attente
-      refreshPendingCount()
-    }
-    conflicts.value = conflicts.value.filter(id => id !== characterId)
-  }
-
   // The queue is rewritten from the player's choices (merged sheet, dropped resources), then replayed over the server.
   async function resolveConflictWith(characterId: number, choices: Parameters<typeof keepQueuedOps>[1]): Promise<void> {
     writeQueue(characterId, keepQueuedOps(readQueue(characterId), choices))
@@ -149,7 +132,6 @@ export function useOfflineSync() {
     lastSynced,
     enqueue,
     flushAll,
-    resolveConflict,
     resolveConflictWith,
     refreshPendingCount,
   }
