@@ -27,7 +27,9 @@ export interface PlayCardPayment {
   resource: ResourceKey
   name: string
   amount: number
-  // null: the reserve never runs out.
+  // Every reserve that can pay, in the order they do.
+  resources: readonly ResourceKey[]
+  // Of all of them together. null: one never runs out.
   remaining: number | null
   // Stronger versions; their amount comes on top of `amount`.
   upgrades: readonly CostUpgrade[]

@@ -21,6 +21,8 @@ export interface BuildCatalogOptions {
   speciesIds?: number[]
   lineageIds?: number[]
   backgroundIds?: number[]
+  /** The choices of a feat are only read for a character who has or takes it. */
+  featIds?: number[]
   extended?: boolean
   packIds?: PackIds
 }
@@ -48,6 +50,7 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
       // Édition du propriétaire de la progression : filtre les options cachables (feats /
       // feature_group / spells) sur la même édition → aucune fuite 5.5 dans un parcours 2014.
       ownerRuleset: schema.features.ruleset,
+      ownerPackId: schema.features.packId,
     })
     .from(schema.progression)
     .innerJoin(schema.features, eq(schema.progression.featureId, schema.features.id))
@@ -88,19 +91,21 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
     const ownerClassId = r.ownerClassId
       ?? (r.ownerSubclassId != null ? classIdBySubclass.get(r.ownerSubclassId) : undefined)
     const ownerLineageId = ownerClassId == null ? r.ownerLineageId ?? undefined : undefined
-    const isOrphan = ownerClassId == null && ownerLineageId == null
+    const ownerFeatId = r.ownerFeatureType === 'feat' ? r.featureId : undefined
+    if (ownerFeatId != null && !opts.featIds?.includes(ownerFeatId)) continue
+    const isOrphan = ownerClassId == null && ownerLineageId == null && ownerFeatId == null
     const ownerSpeciesId = isOrphan ? speciesIdByFeature.get(r.featureId) : undefined
     const ownerBackgroundId = isOrphan && ownerSpeciesId == null ? backgroundIdByFeature.get(r.featureId) : undefined
     // Porteur sans propriétaire : règle générale, due à tout personnage (remplacement d'une maîtrise en double).
     const global = isOrphan && ownerSpeciesId == null && ownerBackgroundId == null && r.ownerFeatureType === 'choice_carrier'
-    if (ownerClassId == null && ownerLineageId == null && ownerSpeciesId == null && ownerBackgroundId == null && !global) continue
+    if (ownerClassId == null && ownerLineageId == null && ownerSpeciesId == null && ownerBackgroundId == null && ownerFeatId == null && !global) continue
     if (ownerClassId != null && opts.classIds && !opts.classIds.includes(ownerClassId)) continue
     if (ownerSpeciesId != null && opts.speciesIds && !opts.speciesIds.includes(ownerSpeciesId)) continue
     if (ownerLineageId != null && opts.lineageIds && !opts.lineageIds.includes(ownerLineageId)) continue
     if (ownerBackgroundId != null && opts.backgroundIds && !opts.backgroundIds.includes(ownerBackgroundId)) continue
 
     const optionSource = r.optionSource as OptionSource
-    const options = await resolveOptions(db, optionSource, { ownerClassId, ownerSpeciesId, ruleset: r.ownerRuleset, extended: opts.extended ?? false, packIds })
+    const options = await resolveOptions(db, optionSource, { ownerClassId, ownerSpeciesId, ownerBackgroundId, ownerFeatId, ownerPackId: r.ownerPackId, ruleset: r.ownerRuleset, extended: opts.extended ?? false, packIds })
     const classGrant = ownerClassId != null ? CLASS_GRANT_BY_FEATURE_TYPE[r.ownerFeatureType] : undefined
 
     progressions.push({
@@ -110,6 +115,7 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
       ...(ownerSpeciesId != null ? { ownerSpeciesId } : {}),
       ...(ownerLineageId != null ? { ownerLineageId } : {}),
       ...(ownerBackgroundId != null ? { ownerBackgroundId } : {}),
+      ...(ownerFeatId != null ? { ownerFeatId } : {}),
       ...(classGrant ? { classGrant } : {}),
       ...(global ? { global } : {}),
       ownerSubclassId: r.ownerSubclassId ?? undefined,
@@ -125,23 +131,45 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
   return { progressions }
 }
 
+interface OptionOwner {
+  ownerClassId?: number
+  ownerSpeciesId?: number
+  ownerBackgroundId?: number
+  ownerFeatId?: number
+  ownerPackId: number | null
+  ruleset: Ruleset
+  extended: boolean
+  packIds: PackIds
+}
+
 // Les sources globales (feats / feature_group / spells) sont filtrées sur le `ruleset` de l'owner :
 // un choix 2014 ne propose jamais une entité 5.5.
-async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassId?: number, ownerSpeciesId?: number, ruleset: Ruleset, extended: boolean, packIds: PackIds }): Promise<ResolvedOption[] | undefined> {
+async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner): Promise<ResolvedOption[] | undefined> {
   switch (source.type) {
     case 'feature_group': {
       // Restreint aussi à la classe propriétaire : les styles de combat sont dupliqués par classe (sous-ensembles différents).
       const conds = [eq(schema.features.tag, source.group), eq(schema.features.ruleset, owner.ruleset), isAccessible(schema.features.packId, owner.packIds)]
       if (!owner.extended) conds.push(eq(schema.features.source, CORE_SOURCE))
       if (source.group === 'class_option') {
-        if (owner.ownerClassId == null || !source.key) return []
+        if (!source.key || (owner.ownerClassId == null && (owner.ownerFeatId == null || owner.ownerPackId == null))) return []
+        conds.push(eq(schema.features.optionKey, source.key))
+        // A feat offers the options of a class of its pack, which the character may not have.
+        if (owner.ownerFeatId != null) conds.push(eq(schema.features.packId, owner.ownerPackId!))
+      }
+      if (source.group === 'class_option' && owner.ownerClassId != null) {
         const ownSubclasses = db
           .select({ id: schema.subclasses.id })
           .from(schema.subclasses)
           .where(eq(schema.subclasses.classId, owner.ownerClassId))
+        conds.push(or(eq(schema.features.classId, owner.ownerClassId), inArray(schema.features.subclassId, ownSubclasses))!)
+      } else if (source.group === 'origin_option') {
+        if (owner.ownerBackgroundId == null || !source.key) return []
         conds.push(
           eq(schema.features.optionKey, source.key),
-          or(eq(schema.features.classId, owner.ownerClassId), inArray(schema.features.subclassId, ownSubclasses))!,
+          inArray(schema.features.id, db
+            .select({ id: schema.backgroundFeatures.featureId })
+            .from(schema.backgroundFeatures)
+            .where(eq(schema.backgroundFeatures.backgroundId, owner.ownerBackgroundId))),
         )
       } else if (owner.ownerClassId != null) {
         conds.push(or(eq(schema.features.classId, owner.ownerClassId), isNull(schema.features.classId))!)
@@ -213,6 +241,32 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
         .innerJoin(schema.spells, eq(schema.spellClasses.spellId, schema.spells.id))
         .where(and(...conds))
       return spellRows.map(s => ({ spellId: s.id }))
+    }
+
+    case 'listed_spells': {
+      const optionKeys = Object.keys(source.schoolsByOption)
+      const options = owner.ownerPackId == null
+        ? []
+        : await db
+            .select({ id: schema.features.id, contentKey: schema.features.contentKey })
+            .from(schema.features)
+            .where(and(eq(schema.features.packId, owner.ownerPackId), inArray(schema.features.contentKey, optionKeys)))
+      const spells = await db
+        .select({ id: schema.spells.id, school: schema.magicSchools.name })
+        .from(schema.spells)
+        .innerJoin(schema.magicSchools, eq(schema.magicSchools.id, schema.spells.schoolId))
+        .where(and(
+          eq(schema.spells.level, source.level),
+          eq(schema.spells.ruleset, owner.ruleset),
+          isAccessible(schema.spells.packId, owner.packIds),
+          inArray(schema.spells.id, db.select({ id: schema.spellClasses.spellId }).from(schema.spellClasses)),
+        ))
+      return spells.flatMap(({ id, school }) => {
+        const requiredFeatureIds = options
+          .filter(({ contentKey }) => source.schoolsByOption[contentKey!]?.includes(school))
+          .map(option => option.id)
+        return requiredFeatureIds.length ? [{ spellId: id, requiredFeatureIds }] : []
+      })
     }
 
     case 'feats': {

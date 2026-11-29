@@ -1,8 +1,8 @@
 import { and, eq, inArray, isNull, not, or, type Column, type SQL } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
-import { loadAlwaysPreparedSpells } from '~~/server/utils/alwaysPreparedSpells'
 import type { Db } from '~~/server/utils/db'
-import { loadFreeCastSpells } from '~~/server/utils/freeCastSpells'
+import { loadBackgroundFeatureIds } from '~~/server/utils/sheetFeatures'
+import { loadSheetSpells } from '~~/server/utils/sheetSpells'
 
 export type PackIds = readonly number[]
 
@@ -89,14 +89,7 @@ async function isOnSheet(db: Db, characterSheetId: number, { kind, id }: Content
 
   if (kind === 'spell') {
     if (sheet.concentratingSpellId === id) return true
-    const [stored] = await db
-      .select({ spellId: schema.characterSpells.spellId })
-      .from(schema.characterSpells)
-      .where(and(eq(schema.characterSpells.characterSheetId, characterSheetId), eq(schema.characterSpells.spellId, id)))
-      .limit(1)
-    return !!stored
-      || (await loadAlwaysPreparedSpells(db, characterSheetId)).some(s => s.spellId === id)
-      || (await loadFreeCastSpells(db, characterSheetId)).some(s => s.spellId === id)
+    return (await loadSheetSpells(db, characterSheetId)).some(spell => spell.spellId === id)
   }
 
   if (kind === 'feature') {
@@ -106,7 +99,8 @@ async function isOnSheet(db: Db, characterSheetId: number, { kind, id }: Content
       .where(and(eq(schema.characterFeatures.characterSheetId, characterSheetId), eq(schema.characterFeatures.featureId, id)))
       .limit(1)
     if (stored) return true
-    // Species and lineage traits are derived: their uses are only stored once spent.
+    if ((await loadBackgroundFeatureIds(db, sheet.backgroundId)).includes(id)) return true
+    // What the species, the lineage and the background give is derived: its uses are only stored once spent.
     const [trait] = await db
       .select({ featureId: schema.speciesFeatures.featureId })
       .from(schema.speciesFeatures)

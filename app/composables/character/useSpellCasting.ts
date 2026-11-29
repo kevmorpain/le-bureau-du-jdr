@@ -1,5 +1,6 @@
 import { getActiveSubclass, getMaxSpellLevel, resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
 import { canCastAsRitual } from '~~/shared/rules/ritualCasting'
+import type { SpellGrant } from '~~/shared/rules/spellGrants'
 import { reduceDice } from '~~/shared/rules/spellPoints'
 import { isRitualOnly, needsPreparation } from '~~/shared/rules/spellPreparation'
 import {
@@ -17,7 +18,7 @@ import type { SlotsByType } from './useCharacterSpellcasting'
 type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
 
 type SpellCastingDeps = Pick<CharacterSheetApi,
-  'characterLevel' | 'statsForSpell' | 'spellDamageBonus' | 'abilityModifiers' | 'activateSpell'
+  'characterLevel' | 'statsForSpell' | 'statsForGrant' | 'spellDamageBonus' | 'abilityModifiers' | 'activateSpell'
   | 'setSelectedCaster' | 'characterSpells'
 > & { spellSlots: Ref<SlotsByType> }
 
@@ -41,7 +42,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
   const { t } = useI18n()
   const toast = useToast()
   const { roll } = useDiceRoller()
-  const { characterLevel, statsForSpell, spellDamageBonus, abilityModifiers, activateSpell, setSelectedCaster, characterSpells, spellSlots } = deps
+  const { characterLevel, statsForSpell, statsForGrant, spellDamageBonus, abilityModifiers, activateSpell, setSelectedCaster, characterSpells, spellSlots } = deps
 
   const isAttackSpell = (cs: CharacterSpellWithSpell): boolean => cs.spell.attackType != null
   const isArcanumSpell = (cs: CharacterSpellWithSpell): boolean => getArcanumLevel(cs.source) !== null
@@ -71,6 +72,13 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
 
   // Same for the smaller dice of a reduced cast.
   const castsWithReducedDice = ref<Record<number, boolean>>({})
+
+  // Same for the ability of a grant, which may not be the one of the class that also has the spell.
+  const lastCastGrant = ref<Record<number, SpellGrant | null>>({})
+  const getCastStats = (cs: CharacterSpellWithSpell) => {
+    const grant = lastCastGrant.value[cs.spellId]
+    return grant?.abilities.length ? statsForGrant(grant) : statsForSpell(cs)
+  }
 
   const getCastLevel = (cs: CharacterSpellWithSpell): number =>
     lastCastLevel.value[cs.spellId] ?? baseSlotLevel(cs.spell)
@@ -125,7 +133,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
   // Added once to a plain damage roll, and once per attack to a multi-attack spell.
   const getDamageModifier = (cs: CharacterSpellWithSpell, damage: { isSpellcastingModifierAdded?: boolean }): number =>
     spellDamageBonus.value
-    + (damage.isSpellcastingModifierAdded ? statsForSpell(cs)?.modifier ?? 0 : 0)
+    + (damage.isSpellcastingModifierAdded ? getCastStats(cs)?.modifier ?? 0 : 0)
     + (isEldritchBlast(cs) && eldritchBlastMods.value.agonizing ? charismaModifier.value : 0)
 
   const spendSlot = (slotLevel: number, slotType: SlotType) => {
@@ -135,7 +143,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
 
   const rollSpellEffect = (cs: CharacterSpellWithSpell, castAtLevel: number) => {
     const spell = cs.spell
-    const spellcastingModifier = statsForSpell(cs)?.modifier ?? null
+    const spellcastingModifier = getCastStats(cs)?.modifier ?? null
     const levels: CastLevels = { characterLevel: characterLevel.value, slotLevel: castAtLevel }
     const applyReduction = (die: string) => (castsWithReducedDice.value[cs.spellId] ? reduceDice(die) : die)
     // Only attack spells double their dice on a critical hit; saving-throw spells don't.
@@ -181,7 +189,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
 
   // To-hit roll: one d20 per attack (one per beam for multi-attack spells).
   const rollSpellAttack = (cs: CharacterSpellWithSpell) => {
-    const attackBonus = statsForSpell(cs)?.attackBonus
+    const attackBonus = getCastStats(cs)?.attackBonus
     if (attackBonus == null) return
     const count = resolveAttackCount(cs.spell.multiAttack, { characterLevel: characterLevel.value, slotLevel: getCastLevel(cs) })?.count ?? 1
     for (let index = 1; index <= count; index++) {
@@ -192,8 +200,9 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     }
   }
 
-  const resolveCast = (cs: CharacterSpellWithSpell, slotLevel: number, { reducesDice = false } = {}) => {
+  const resolveCast = (cs: CharacterSpellWithSpell, slotLevel: number, { reducesDice = false, grant = null }: { reducesDice?: boolean, grant?: SpellGrant | null } = {}) => {
     activateSpell(cs.spell)
+    lastCastGrant.value = { ...lastCastGrant.value, [cs.spellId]: grant }
     castsWithReducedDice.value = { ...castsWithReducedDice.value, [cs.spellId]: reducesDice }
     rememberCastLevel(cs.spellId, slotLevel)
     if (isAttackSpell(cs)) rollSpellAttack(cs)

@@ -160,6 +160,7 @@
 
     <SheetPlayDrawer
       v-if="selectedEntry && selectedCard && selectedDetail"
+      :character-sheet-id="characterSheet.id"
       :card="selectedCard"
       :detail="selectedDetail"
       :actions="[]"

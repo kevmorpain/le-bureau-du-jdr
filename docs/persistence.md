@@ -12,6 +12,7 @@
 | `spellSlots` | DB (`character_spell_slots`) | Persistance cross-session |
 | `currentHitDie` (dés de vie restants) | DB (`character_sheets`, JSON) | Persistance cross-session ; rendus par le repos long (`shared/rules/hitDice.ts`) |
 | Points de sort, lancements gratuits et options à coût d'une classe à points | DB (`character_features.currentUses`, dépensé) | Réserves de classe ordinaires ; **exception** : pour une réserve secondaire (`meta.pointStore`), c'est ce qu'elle contient ([D46](decisions.md#d46)) |
+| Capacités et sorts donnés par l'espèce, l'historique ou un don | computed (serveur) | Suivent le niveau, les choix et l'historique ; `character_features` ne garde que les utilisations ([D47](decisions.md#d47)) |
 | `notes` (notes de session) | DB (`character_sheets`) | Persistance cross-device, cross-session |
 | `temporaryEffects` (bénédictions, malédictions…) | DB (`character_sheets`, JSON) | Peut durer plusieurs séances : cross-device, contrairement aux états d'encounter |
 | Identité & description (`age`, `height`, `weight`, `eyes`, `hair`, `skin`, `deity`, `backstory`, `allies`, `portraitUrl`) | DB (`character_sheets`) | Description du personnage, saisie à la création ou sur la fiche |

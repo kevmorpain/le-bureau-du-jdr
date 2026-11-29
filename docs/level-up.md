@@ -265,6 +265,8 @@ Corps :
     puis les `choicePicks` en `character_choices`, validés contre les points de choix que ce niveau de classe rend dus
     (`validateLevelUpChoicePicks`, porteur de multiclassage d'une classe rejointe compris). Un point de choix dont le nombre
     grandit (ennemi juré) ne rend dû que son surplus, et une valeur déjà choisie est refusée (`alreadyPickedError`).
+11a. **Don** : `getFeatError` contrôle son niveau, son espèce, son historique et le don précédent. Ses choix, et ceux dont
+    l'option peut changer à un niveau d'amélioration, s'ajoutent aux choix du niveau (`getFeatChoices`).
 11b. **Options de feature** : `featureReplacements` retire d'abord l'option échangée (`character_choices` et `character_features`),
     puis `featurePicks` s'enregistre en `character_choices.selected_feature_id` et se matérialise en `character_features` ; validé
     avant toute écriture (`featurePicksError`, `replacedPickError`) contre les points de choix que ce niveau rend dus, y compris

@@ -17,6 +17,7 @@ export { default as speciesFeatures, speciesFeaturesRelations } from './species_
 export { default as backgroundFeatures } from './background_features'
 export { default as spells, spellsRelations } from './spells'
 export { default as spellClasses, spellClassesRelations } from './spell_classes'
+export { default as spellBackgrounds } from './spell_backgrounds'
 export { default as spellSubclasses } from './spell_subclasses'
 export { default as subclasses, subclassesRelations } from './subclasses'
 export { default as speciesLineages } from './species_lineages'

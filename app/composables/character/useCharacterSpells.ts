@@ -1,7 +1,15 @@
+import type { SpellGrant } from '~~/shared/rules/spellGrants'
 import { useSheetResource } from './useSheetResource'
 
-// `alwaysPrepared` and `freeCast` spells are derived by the server: they may not be stored on the sheet.
-export type CharacterSpellWithSpell = CharacterSpell & { spell: Spell, alwaysPrepared?: boolean, freeCast?: boolean }
+// The server derives these: the spell may not be stored on the sheet.
+export type CharacterSpellWithSpell = Omit<CharacterSpell, 'source'> & {
+  source: CharacterSpell['source'] | 'background'
+  spell: Spell
+  alwaysPrepared?: boolean
+  freeCast?: boolean
+  grants?: SpellGrant[]
+  isGrantOnly?: boolean
+}
 
 type SlotState = { max: number, current: number }
 type SlotsByType = {

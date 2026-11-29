@@ -5,6 +5,7 @@ import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
 import type { SpellRules } from '~~/shared/rules/spellRules'
 import type { MulticlassPrerequisites } from '~~/shared/rules/multiclass'
+import type { EquipmentGroup } from '~~/shared/rules/startingEquipment'
 import contentPacks from './content_packs'
 import spellClasses from './spell_classes'
 
@@ -30,6 +31,8 @@ const classes = sqliteTable('classes', {
   // Compétences gagnées en REJOIGNANT la classe par multiclassage ; la liste est celle de sa progression `skill`.
   multiclassSkillCount: integer('multiclass_skill_count').notNull().default(0),
   allowsMulticlass: integer('allows_multiclass', { mode: 'boolean' }).notNull().default(true),
+  // NULL for public classes, whose equipment is in `app/data/character-builder.ts`.
+  startingEquipment: text('starting_equipment', { mode: 'json' }).$type<EquipmentGroup[]>(),
   multiclassPrerequisites: text('multiclass_prerequisites', { mode: 'json' }).$type<MulticlassPrerequisites>().notNull().default([]),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at'),

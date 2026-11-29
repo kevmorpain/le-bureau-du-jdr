@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   book_of_ancient_secrets: 'Livre des Ombres',
   feat: 'Don',
   species: 'Espèce',
+  background: 'Historique',
 }
 
 const TOOLTIPS: Record<string, string> = {
@@ -19,6 +20,7 @@ const TOOLTIPS: Record<string, string> = {
   invocation: 'Sort octroyé par une manifestation occulte',
   feat: 'Sort octroyé par un don',
   species: 'Sort inné octroyé par un trait de votre espèce',
+  background: 'Sort octroyé par votre historique',
   book_of_ancient_secrets: 'Sort rituel inscrit dans votre Livre des Ombres (lançable uniquement en tant que rituel).',
 }
 

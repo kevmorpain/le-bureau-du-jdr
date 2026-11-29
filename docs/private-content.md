@@ -29,12 +29,12 @@ section. Une section absente compte 0 élément :
 
 ```json
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "pack": { "key": "fake-pack", "name": "Paquet factice" },
   "files": ["classes.json", "spells.json"],
   "counts": {
     "classes": 1, "subclasses": 1, "species": 0, "lineages": 0,
-    "backgrounds": 0, "features": 4, "spells": 2, "items": 0
+    "backgrounds": 0, "rollTables": 0, "features": 4, "spells": 2, "items": 0
   }
 }
 ```
@@ -56,12 +56,24 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
 - **Classe à points** ([D46](decisions.md#d46)) : `spellcastingType: "points"`, `spellRules.points`, multiclassage interdit
   et une seule réserve `meta: { "resource": "spell_points", "pool": true }`, donnée au niveau 1 et rendue au repos
   long. `test/fixtures/pointPack.ts` en est un exemple complet, avec des valeurs inventées.
+- **Espèces, historiques et dons** ([D47](decisions.md#d47)) : `test/fixtures/originPack.ts` en est un exemple complet, avec des
+  valeurs inventées.
+  - Un don dont le propriétaire est un historique est donné par lui. Ses options ont le type `background_feature`, le tag
+    `origin_option` et un `optionKey`.
+  - `requiredSpeciesKey`, `requiredBackgroundKey` et `requiredFeatureKey` sont des clés du paquet, réservées aux dons.
+    `levelRequired` est alors le niveau du personnage.
+  - `meta.grantedSpells` dit comment se lancent les sorts donnés. Avec `castLevel`, la capacité a besoin d'utilisations.
+  - `rollTables` contient les tables, et `rollTable` relie une capacité à l'une d'elles. Leurs lignes couvrent tout le dé.
+  - Un sort cite les historiques qui l'ajoutent aux listes (`backgrounds`). Pour un sort public, c'est le champ
+    `publicSpells` de l'historique. `rangeLabel` remplace une portée sans distance précise (« À vue »).
+  - `startingEquipment` et `suggestions` sont enregistrés, mais l'assistant ne les lit pas encore.
 - **Options propres à une classe** : elles ont le tag `class_option`, un `optionKey` et un propriétaire. Le choix qui
-  les propose a la même clé dans son `optionSource`.
+  les propose a la même clé dans son `optionSource`. Avec `isSwappable`, on peut
+  changer d'option depuis la fiche, à tout moment.
 
 ### Commandes
 
-L'instance visée doit déjà avoir le chargeur et la migration 0191. Donner le secret par l'environnement, jamais dans
+L'instance visée doit déjà avoir le chargeur et la migration 0192. Donner le secret par l'environnement, jamais dans
 l'URL, et éviter qu'il reste dans l'historique du terminal :
 
 ```bash

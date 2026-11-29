@@ -58,9 +58,9 @@
 <script lang="ts" setup>
 import { rollTableEntryIndex, rollTableRangeLabel, type RollTable } from '~~/shared/rules/rollTables'
 
-const { rollTableId } = defineProps<{ rollTableId: number }>()
+const { rollTableId, characterSheetId } = defineProps<{ rollTableId: number, characterSheetId: number }>()
 
-const { data: table } = useFetch<RollTable>(() => `/api/catalog/roll-tables/${rollTableId}`)
+const { data: table } = useFetch<RollTable>(() => `/api/character_sheets/${characterSheetId}/roll-tables/${rollTableId}`)
 // The result shows in the drawer: the roll joins the history without a toast.
 const { rolls, entered, latestIndex, previousIndex, rollsEnabled, rollOnTable } = useRollTable(table, { silent: true })
 

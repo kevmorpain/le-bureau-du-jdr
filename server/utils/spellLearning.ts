@@ -20,6 +20,8 @@ export interface LearnedSpellsInput {
   replacing?: boolean
   /** Sous-classe de la classe, qui peut incanter à sa place ou donner des sorts en plus. */
   subclassId?: number | null
+  /** Background of the character, which may add spells to the list. */
+  backgroundId?: number | null
 }
 
 const getMissingRulesError = (cls: SpellcastingClass): string =>
@@ -61,7 +63,13 @@ export async function learnedSpellsError(db: Db, input: LearnedSpellsInput): Pro
         .select({ spellId: schema.spellSubclasses.spellId })
         .from(schema.spellSubclasses)
         .where(and(eq(schema.spellSubclasses.subclassId, listSubclassId), inArray(schema.spellSubclasses.spellId, spellIds)))
-  const listed = new Set([...classSpells, ...subclassSpells].map(r => r.spellId))
+  const backgroundSpells = input.backgroundId == null
+    ? []
+    : await db
+        .select({ spellId: schema.spellBackgrounds.spellId })
+        .from(schema.spellBackgrounds)
+        .where(and(eq(schema.spellBackgrounds.backgroundId, input.backgroundId), inArray(schema.spellBackgrounds.spellId, spellIds)))
+  const listed = new Set([...classSpells, ...subclassSpells, ...backgroundSpells].map(r => r.spellId))
   const fromAnyList = anyListSpellsGained(spellcasting, fromLevel, toLevel)
   const isAnyListRitual = (spell: { level: number, ritual: boolean }) => rules?.ritualCasting === 'any' && spell.ritual && spell.level > 0
   const unlisted = rows.filter(r => !listed.has(r.id) && !isAnyListRitual(r))

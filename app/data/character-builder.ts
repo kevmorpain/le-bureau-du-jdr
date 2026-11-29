@@ -1,3 +1,4 @@
+import type { BackgroundSuggestions } from '~~/server/db/schema/backgrounds'
 import { ALIGNMENTS as CANONICAL_ALIGNMENTS } from '~~/shared/rules/alignments'
 
 // Données D&D 5e (2014) du builder, hardcodées côté front : la DB ne stocke ni les traits, ni les
@@ -736,13 +737,6 @@ export const ALIGNMENTS: AlignmentData[] = CANONICAL_ALIGNMENTS.map(a => ({
   name: a.name,
   description: a.description,
 }))
-
-export interface BackgroundSuggestions {
-  personality: string[]
-  ideals: string[]
-  bonds: string[]
-  flaws: string[]
-}
 
 export interface BackgroundData {
   id: string

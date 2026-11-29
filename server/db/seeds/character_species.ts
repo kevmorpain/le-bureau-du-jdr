@@ -2,6 +2,7 @@ import { db, schema } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
 import { eq, and, isNull } from 'drizzle-orm'
 import { characterSpecies } from './data/character_species'
+import { getCreatureTypes } from './data/creatureTypes'
 import { rulesetOf } from './lib/rulesetOf'
 import { ensureFeatureChoice } from './lib/featureChoice'
 
@@ -24,7 +25,7 @@ export default async function seed() {
 
     const insertedSpecies = existingSpecies ?? await db
       .insert(schema.characterSpecies)
-      .values(speciesData)
+      .values({ ...speciesData, creatureTypes: getCreatureTypes(speciesData) })
       .returning()
       .get()
 

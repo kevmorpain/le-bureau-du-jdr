@@ -15,6 +15,7 @@ import {
   getContentAccessError, getSheetContentError, getSheetUpdateError, loadSheetPackIds, loadUserPackIds, PUBLIC_ONLY,
 } from '../../server/utils/contentPacks'
 import { seedBackgroundProficiencies } from '../../server/db/seeds/lib/seedBackgroundProficiencies'
+import { loadSheetGrantedSpells } from '../../server/utils/sheetGrantedSpells'
 import { seedRollTables } from '../../server/db/seeds/lib/seedRollTables'
 import { replayMigrations } from '../fixtures/migrations'
 
@@ -35,7 +36,7 @@ const PRIVATE_SPECIES = 2
 const PRIVATE_LINEAGE = 20
 const PRIVATE_BACKGROUND = 30
 const PRIVATE_ITEM = 900
-const FEATURE = { publicPassive: 100, privatePassive: 101, strayPassive: 102, privateFeat: 103, privateOption: 104, choiceOwner: 105, publicChoiceOwner: 106, speciesTrait: 107, publicTrait: 108, domain: 109, privateInvocation: 110, lineageTrait: 111 }
+const FEATURE = { publicPassive: 100, privatePassive: 101, strayPassive: 102, privateFeat: 103, privateOption: 104, choiceOwner: 105, publicChoiceOwner: 106, speciesTrait: 107, publicTrait: 108, domain: 109, privateInvocation: 110, lineageTrait: 111, lineageChoice: 112 }
 const SPELL = { publicSpell: 200, privateSpell: 201, publicHomonym: 202, privateHomonym: 203, otherPackHomonym: 204 }
 const HOMONYM = 'Sort homonyme'
 
@@ -63,6 +64,8 @@ const levelUpInput = (over: Record<string, unknown> = {}) =>
 const spellIdsOf = async (sheetId: number): Promise<number[]> =>
   (await db.select().from(schema.characterSpells).where(eq(schema.characterSpells.characterSheetId, sheetId)))
     .map((r: { spellId: number }) => r.spellId)
+
+const grantedIdsOf = async (sheetId: number) => (await loadSheetGrantedSpells(db, sheetId)).map(spell => spell.spellId)
 
 const featureIdsOf = async (sheetId: number): Promise<number[]> =>
   (await db.select().from(schema.characterFeatures).where(eq(schema.characterFeatures.characterSheetId, sheetId)))
@@ -118,6 +121,7 @@ beforeEach(async () => {
     { id: FEATURE.publicChoiceOwner, name: 'Choix public', featureType: 'class_feature', classId: PUBLIC_CLASS, levelRequired: 1 },
     { id: FEATURE.speciesTrait, name: 'Trait factice', featureType: 'species_trait', packId: PACK },
     { id: FEATURE.publicTrait, name: 'Trait public', featureType: 'species_trait' },
+    { id: FEATURE.lineageChoice, name: 'Choix de lignée', featureType: 'species_trait' },
     { id: FEATURE.domain, name: 'Sorts de sous-classe', featureType: 'subclass_feature', subclassId: PUBLIC_SUBCLASS, levelRequired: 1 },
     { id: FEATURE.privateInvocation, name: 'Manifestation factice', featureType: 'eldritch_invocation', tag: 'invocation', packId: PACK },
     { id: FEATURE.lineageTrait, name: 'Trait de lignée factice', featureType: 'lineage_feature', lineageId: PRIVATE_LINEAGE, packId: PACK },
@@ -125,6 +129,7 @@ beforeEach(async () => {
   await db.insert(schema.speciesFeatures).values([
     { speciesId: PRIVATE_SPECIES, featureId: FEATURE.speciesTrait },
     { speciesId: PUBLIC_SPECIES, featureId: FEATURE.publicTrait },
+    { speciesId: PUBLIC_SPECIES, featureId: FEATURE.lineageChoice },
   ])
   for (const id of [FEATURE.publicPassive, FEATURE.privatePassive, FEATURE.strayPassive]) await addEffect(id, 'language_proficiency', `langue-${id}`)
   await addEffect(FEATURE.publicTrait, 'spell_grant', { spellName: HOMONYM })
@@ -134,7 +139,7 @@ beforeEach(async () => {
     { featureId: FEATURE.publicChoiceOwner, kind: 'metamagic', count: { op: 'fixed', value: 1 }, optionSource: { type: 'feature_group', group: 'metamagic' } },
     { featureId: FEATURE.publicPassive, kind: 'asi_or_feat', count: { op: 'fixed', value: 1 }, optionSource: { type: 'feats' } },
     { featureId: FEATURE.domain, kind: 'spell', count: { op: 'fixed', value: 1 }, optionSource: { type: 'spells', spellClass: 'warlock', maxLevel: 9 } },
-    { featureId: FEATURE.publicTrait, kind: 'lineage', count: { op: 'fixed', value: 1 }, optionSource: { type: 'lineages' } },
+    { featureId: FEATURE.lineageChoice, kind: 'lineage', count: { op: 'fixed', value: 1 }, optionSource: { type: 'lineages' } },
     { featureId: FEATURE.publicPassive, kind: 'subclass', count: { op: 'fixed', value: 1 }, optionSource: { type: 'subclasses' } },
   ])
 
@@ -264,10 +269,10 @@ describe('création', () => {
       featureId: FEATURE.choiceOwner, kind: 'weapon_mastery', count: { op: 'fixed', value: 1 }, optionSource: { type: 'enum', values: [] },
     }).returning()
     for (const over of [
-      { abilityScoreChoices: [{ progressionId: scores.id, payload: { str: 2, dex: 1 } }] },
+      { speciesId: PRIVATE_SPECIES, abilityScoreChoices: [{ progressionId: scores.id, payload: { str: 2, dex: 1 } }] },
       { weaponMasteryChoices: [{ progressionId: mastery.id, weapons: ['Épée longue'] }] },
     ]) {
-      await expect(createCharacter(db, createInput(over), STRANGER)).rejects.toThrow(/est inconnu/)
+      await expect(createCharacter(db, createInput(over), STRANGER)).rejects.toThrow(/est inconnu|Contenu introuvable/)
       expect(await createCharacter(db, createInput(over), MEMBER)).toHaveProperty('id')
     }
   })
@@ -303,7 +308,8 @@ describe('sorts octroyés par leur nom', () => {
   it('un trait public octroie le sort public, jamais son homonyme privé', async () => {
     for (const owner of [STRANGER, MEMBER]) {
       const { id } = await createCharacter(db, createInput(), owner)
-      expect(await spellIdsOf(id)).toEqual([SPELL.publicHomonym])
+      expect(await grantedIdsOf(id)).toEqual([SPELL.publicHomonym])
+      expect(await spellIdsOf(id)).toEqual([])
     }
   })
 
@@ -311,7 +317,7 @@ describe('sorts octroyés par leur nom', () => {
     await addEffect(FEATURE.speciesTrait, 'spell_grant', { spellName: HOMONYM, unlockLevel: 0 })
     await addEffect(FEATURE.speciesTrait, 'spell_grant', { spellName: 'Sort public' })
     const { id } = await createCharacter(db, createInput({ speciesId: PRIVATE_SPECIES }), MEMBER)
-    expect((await spellIdsOf(id)).sort()).toEqual([SPELL.publicSpell, SPELL.privateHomonym])
+    expect((await grantedIdsOf(id)).sort()).toEqual([SPELL.publicSpell, SPELL.privateHomonym])
   })
 
   it('un sort toujours préparé d\'une sous-classe publique est le sort public, même si l\'homonyme privé est seul en base', async () => {

@@ -23,6 +23,7 @@ export const isEffectMalus = (effect: Effect): boolean => {
 
 const labelOf = (effect: Effect): string | undefined => {
   switch (effect.type) {
+    case 'armor_class_minimum': return `CA d'au moins ${effect.value.minimum}`
     case 'armor_class_bonus': return `${formatModifier(effect.value.amount)} CA`
     case 'saving_throw_bonus': {
       const target = effect.value.ability === 'all' ? '(tous)' : ability(effect.value.ability)

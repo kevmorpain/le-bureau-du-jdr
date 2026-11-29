@@ -144,6 +144,8 @@ beforeAll(async () => {
     replaceable: false,
   }).returning()
   triadeProgId = triadeProg.id
+  await db.insert(schema.backgrounds).values({ id: 70, name: 'Historique à triade' })
+  await db.insert(schema.backgroundFeatures).values({ backgroundId: 70, featureId: 700 })
 
   // Progression `weapon_mastery` (maîtrise d'armes 2024) — pour tester le pick composite C4.
   await db.insert(schema.features).values({ id: 800, name: 'Maîtrise d\'armes', featureType: 'class_feature', classId: FIGHTER, levelRequired: 1 })
@@ -466,7 +468,7 @@ describe('createCharacter — cohérence d\'édition (garde Lot A)', () => {
 describe('createCharacter — triade d\'origine 2024 (ability_scores, C3)', () => {
   it('répartition valide → character_choices.payload écrit + dérivé par le serveur', async () => {
     const { id } = await createCharacter(db, baseInput({
-      classId: FIGHTER, level: 1,
+      classId: FIGHTER, level: 1, backgroundId: 70,
       abilityScoreChoices: [{ progressionId: triadeProgId, payload: { str: 2, dex: 1 } }],
     }), OWNER)
 
@@ -477,6 +479,14 @@ describe('createCharacter — triade d\'origine 2024 (ability_scores, C3)', () =
 
     // Dérivation serveur (ce que la fiche exposera dans originAbilityBonuses).
     expect(await deriveAbilityScoreChoices(db, id)).toEqual({ str: 2, dex: 1 })
+  })
+
+  it('la triade d\'un autre historique, ou prise deux fois → 422', async () => {
+    const choice = { progressionId: triadeProgId, payload: { str: 2, dex: 1 } }
+    await expect(createCharacter(db, baseInput({ classId: FIGHTER, level: 1, abilityScoreChoices: [choice] }), OWNER))
+      .rejects.toThrow(/n'est pas proposé/)
+    await expect(createCharacter(db, baseInput({ classId: FIGHTER, level: 1, backgroundId: 70, abilityScoreChoices: [choice, choice] }), OWNER))
+      .rejects.toThrow(/deux fois/)
   })
 
   it('répartition illégale (2+2, hors distributions) → 422', async () => {

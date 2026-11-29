@@ -14,6 +14,7 @@ export const SECTION_TABLES = {
   species: schema.characterSpecies,
   lineages: schema.speciesLineages,
   backgrounds: schema.backgrounds,
+  rollTables: schema.rollTables,
   features: schema.features,
   spells: schema.spells,
   items: schema.items,
@@ -31,6 +32,7 @@ export interface PackState {
   backgroundFeatures: { ownerId: number, featureId: number }[]
   spellClasses: { spellId: number, targetId: number }[]
   spellSubclasses: { spellId: number, targetId: number }[]
+  spellBackgrounds: { spellId: number, targetId: number }[]
 }
 
 export interface EffectLink { ownerId: number, effectId: number, type: string, value: unknown }
@@ -44,6 +46,7 @@ export interface PublicContent {
   species: { id: number, name: string }[]
   spells: { id: number, name: string }[]
   invocations: { id: number, name: string }[]
+  items: { name: string, itemType: string }[]
 }
 
 const getEmptyRows = () =>
@@ -68,6 +71,7 @@ export async function loadPackState(db: Db, packKey: string): Promise<PackState>
     backgroundFeatures: [],
     spellClasses: [],
     spellSubclasses: [],
+    spellBackgrounds: [],
   }
   const pack = await loadPack(db, packKey)
   if (!pack) return state
@@ -78,11 +82,11 @@ export async function loadPackState(db: Db, packKey: string): Promise<PackState>
     state.rows[section] = await db.select(getTableColumns(table)).from(table).where(eq(table.packId, pack.id)) as ContentRow[]
   }
 
-  const idsIn = (section: 'classes' | 'subclasses' | 'features' | 'spells' | 'items') => {
+  const idsIn = (section: 'classes' | 'subclasses' | 'backgrounds' | 'features' | 'spells' | 'items') => {
     const table = SECTION_TABLES[section]
     return db.select({ id: table.id }).from(table).where(eq(table.packId, pack.id))
   }
-  const { progression, effects, featureEffects, itemEffects, speciesFeatures, backgroundFeatures, spellClasses, spellSubclasses } = schema
+  const { progression, effects, featureEffects, itemEffects, speciesFeatures, backgroundFeatures, spellClasses, spellSubclasses, spellBackgrounds } = schema
 
   state.choices = await db.select().from(progression).where(inArray(progression.featureId, idsIn('features')))
   state.featureEffects = await db
@@ -112,11 +116,15 @@ export async function loadPackState(db: Db, packKey: string): Promise<PackState>
     .select({ spellId: spellSubclasses.spellId, targetId: spellSubclasses.subclassId })
     .from(spellSubclasses)
     .where(or(inArray(spellSubclasses.spellId, idsIn('spells')), inArray(spellSubclasses.subclassId, idsIn('subclasses'))))
+  state.spellBackgrounds = await db
+    .select({ spellId: spellBackgrounds.spellId, targetId: spellBackgrounds.backgroundId })
+    .from(spellBackgrounds)
+    .where(or(inArray(spellBackgrounds.spellId, idsIn('spells')), inArray(spellBackgrounds.backgroundId, idsIn('backgrounds'))))
   return state
 }
 
 export async function loadPublicContent(db: Db): Promise<PublicContent> {
-  const { magicSchools, classes, characterSpecies, spells, features } = schema
+  const { magicSchools, classes, characterSpecies, spells, features, items } = schema
   const isPublic = (table: typeof classes | typeof characterSpecies | typeof spells | typeof features): SQL =>
     and(isNull(table.packId), eq(table.ruleset, PACK_RULESET))!
   return {
@@ -133,5 +141,9 @@ export async function loadPublicContent(db: Db): Promise<PublicContent> {
       .select({ id: features.id, name: features.name })
       .from(features)
       .where(and(isPublic(features), eq(features.featureType, 'eldritch_invocation'))),
+    items: await db
+      .select({ name: items.name, itemType: items.itemType })
+      .from(items)
+      .where(and(isNull(items.packId), eq(items.isCustom, false), isNull(items.deletedAt))),
   }
 }

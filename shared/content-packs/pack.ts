@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import type { BackgroundSuggestions } from '~~/server/db/schema/backgrounds'
 import type { FeatureMeta, FeaturePrerequisite, FeatureType } from '~~/server/db/schema/features'
 import type { DamageEntry, HealEntry, MultiAttack } from '~~/server/db/schema/spells'
-import { abilityEnum, type AbilityKey } from '~~/shared/rules/abilities'
+import { ABILITY_KEYS, abilityEnum, type AbilityKey } from '~~/shared/rules/abilities'
 import { choiceKindEnum, type ChoiceKind, type OptionSource } from '~~/shared/rules/choices'
 import { CLASS_DB_NAMES, type ClassSlug } from '~~/shared/rules/classSlugs'
 import { CREATURE_SIZE_LABELS, type CreatureSizeCode } from '~~/shared/rules/creatureSize'
+import { backgroundPrerequisiteSchema, creatureTypeEnum } from '~~/shared/rules/creatureTypes'
 import { COUNTED_DURATION_UNITS, durationText, SPELL_DURATION_UNITS } from '~~/shared/rules/durations'
 import { featCategoryEnum } from '~~/shared/rules/featCategories'
 import { featureTagEnum, type FeatureTag } from '~~/shared/rules/featureTags'
@@ -13,6 +15,7 @@ import { skillEnum } from '~~/shared/rules/skills'
 import { SPELL_POINTS } from '~~/shared/rules/spellPoints'
 import { hasGainBeforeSubclass, spellRulesSchema, subclassSpellRulesSchema } from '~~/shared/rules/spellRules'
 import { SPELLCASTING_TYPES } from '~~/shared/rules/spellcasting'
+import { EQUIPMENT_PACKS, type EquipmentGroup, type EquipmentRef, type ItemSelector, type PackKey } from '~~/shared/rules/startingEquipment'
 import {
   armorPropertiesSchema, equipmentPropertiesSchema, itemRechargeTypeSchema, toolPropertiesSchema, weaponPropertiesSchema,
 } from '~~/shared/utils/item'
@@ -22,9 +25,9 @@ import {
 } from './effects'
 
 // To increase when a file written for the previous format can no longer be read as is.
-export const PACK_FORMAT_VERSION = 2
+export const PACK_FORMAT_VERSION = 3
 
-export const CONTENT_SECTIONS = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'features', 'spells', 'items'] as const
+export const CONTENT_SECTIONS = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'rollTables', 'features', 'spells', 'items'] as const
 export type ContentSection = (typeof CONTENT_SECTIONS)[number]
 
 /** Identifies a row across loads: its name may change, its key may not. */
@@ -39,6 +42,29 @@ export type ContentRef = z.infer<typeof refSchema>
 const descriptionSchema = textSchema.nullable()
 const abilityPrerequisitesSchema = z.record(abilityEnum, positiveIntSchema) as z.ZodType<Partial<Record<AbilityKey, number>>>
 
+const itemSelectorSchema = z.union([
+  z.object({ weapon: z.array(z.enum(['simple_melee', 'simple_ranged', 'martial_melee', 'martial_ranged'])).min(1) }).strict(),
+  z.object({ tool: z.enum(['artisan', 'gaming', 'musical', 'other']), except: z.array(textSchema).optional() }).strict(),
+  z.object({ category: textSchema }).strict(),
+]) satisfies z.ZodType<ItemSelector>
+
+const equipmentRefSchema = z.union([
+  z.object({
+    item: textSchema, quantity: positiveIntSchema.optional(), itemType: z.enum(['weapon', 'armor', 'equipment', 'tool']).optional(),
+  }).strict(),
+  z.object({ pick: itemSelectorSchema }).strict(),
+  z.object({ pack: z.enum(Object.keys(EQUIPMENT_PACKS) as [PackKey, ...PackKey[]]) }).strict(),
+  z.object({ po: positiveIntSchema }).strict(),
+]) satisfies z.ZodType<EquipmentRef>
+
+/** One group per line of the starting equipment: what is given, or the options to choose from. */
+export const equipmentGroupSchema = z.union([
+  z.object({ fixed: z.array(equipmentRefSchema).min(1) }).strict(),
+  z.object({
+    options: z.array(z.object({ refs: z.array(equipmentRefSchema).min(1), label: textSchema.optional() }).strict()).min(2),
+  }).strict(),
+]) satisfies z.ZodType<EquipmentGroup>
+
 const classSchema = z.object({
   key: contentKeySchema,
   name: textSchema,
@@ -48,6 +74,7 @@ const classSchema = z.object({
   spellcastingAbility: abilityEnum.nullable(),
   spellRules: spellRulesSchema.nullable(),
   allowsMulticlass: z.boolean(),
+  startingEquipment: z.array(equipmentGroupSchema),
   multiclassSkillCount: z.number().int().min(0),
   multiclassPrerequisites: z.array(abilityPrerequisitesSchema),
   /** Public spells of its list. A spell of the pack names its classes itself. */
@@ -70,6 +97,7 @@ const speciesSchema = z.object({
   name: textSchema,
   size: z.enum(Object.keys(CREATURE_SIZE_LABELS) as [CreatureSizeCode, ...CreatureSizeCode[]]),
   speed: z.number().int().min(0),
+  creatureTypes: z.array(creatureTypeEnum).min(1),
 }).strict()
 
 const lineageSchema = z.object({
@@ -88,13 +116,32 @@ const backgroundSchema = z.object({
   languageProficiencies: z.array(textSchema),
   featureName: z.string(),
   featureDescription: z.string(),
+  prerequisite: backgroundPrerequisiteSchema.nullable(),
+  startingEquipment: z.array(equipmentGroupSchema),
+  suggestions: z.object({
+    personality: z.array(textSchema), ideals: z.array(textSchema), bonds: z.array(textSchema), flaws: z.array(textSchema),
+  }).strict() satisfies z.ZodType<BackgroundSuggestions>,
+  /** Public spells it adds to the lists of every class. A spell of the pack names its backgrounds itself. */
+  publicSpells: z.array(textSchema),
 }).strict()
+
+const rollTableSchema = z.object({
+  key: contentKeySchema,
+  name: textSchema,
+  die: z.number().int().min(2).max(100),
+  entries: z.array(z.object({ min: positiveIntSchema, max: positiveIntSchema, text: textSchema }).strict()).min(1),
+}).strict().superRefine(({ die, entries }, ctx) => {
+  const isComplete = entries.every(({ min, max }, i) => min <= max && min === (entries[i - 1]?.max ?? 0) + 1)
+  if (!isComplete || entries.at(-1)!.max !== die) {
+    ctx.addIssue({ code: 'custom', path: ['entries'], message: 'The entries must cover every result of the die, in order' })
+  }
+})
 
 const optionSourceSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('enum'), values: z.array(textSchema).min(1) }).strict(),
   z.object({ type: z.literal('subclasses') }).strict(),
   z.object({ type: z.literal('lineages') }).strict(),
-  z.object({ type: z.literal('feature_group'), group: featureTagEnum, key: contentKeySchema.optional() }).strict(),
+  z.object({ type: z.literal('feature_group'), group: featureTagEnum, key: contentKeySchema.optional(), isSwappable: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('skills'), from: z.union([z.array(skillEnum).min(1), z.literal('all')]) }).strict(),
   z.object({ type: z.literal('proficient_skills') }).strict(),
   z.object({ type: z.literal('languages'), from: z.array(textSchema).min(1).optional() }).strict(),
@@ -103,6 +150,11 @@ const optionSourceSchema = z.discriminatedUnion('type', [
     type: z.literal('abilities'),
     from: z.array(abilityEnum).min(1),
     distributions: z.array(z.enum(['2+1', '1+1+1'])).min(1),
+  }).strict(),
+  z.object({
+    type: z.literal('listed_spells'),
+    level: z.number().int().min(0).max(9),
+    schoolsByOption: z.record(contentKeySchema, z.array(textSchema).min(1)),
   }).strict(),
   z.object({
     type: z.literal('spells'),
@@ -128,11 +180,13 @@ export const OPTION_SOURCES_BY_KIND: Record<ChoiceKind, readonly OptionSource['t
   maneuvers: ['feature_group'],
   elemental_disciplines: ['feature_group'],
   class_options: ['feature_group'],
-  ability_scores: [],
+  origin_options: ['feature_group'],
+  ability_scores: ['abilities'],
   skill: ['skills'],
   language: ['languages'],
   tool: ['tools'],
   cantrip: ['spells'],
+  granted_spell: ['listed_spells'],
   spell: ['spells'],
   ancestry: [],
   weapon_mastery: [],
@@ -150,7 +204,10 @@ export const FEATURE_GROUP_BY_KIND: Partial<Record<ChoiceKind, FeatureTag>> = {
   maneuvers: 'maneuver',
   elemental_disciplines: 'elemental_discipline',
   class_options: 'class_option',
+  origin_options: 'origin_option',
 }
+
+const KEYED_KINDS: readonly ChoiceKind[] = ['class_options', 'origin_options']
 
 export const choiceSchema = z.object({
   kind: choiceKindEnum,
@@ -162,8 +219,10 @@ export const choiceSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['optionSource', 'type'], message: 'Not handled for this kind of choice' })
   } else if (optionSource.type === 'feature_group' && optionSource.group !== FEATURE_GROUP_BY_KIND[kind]) {
     ctx.addIssue({ code: 'custom', path: ['optionSource', 'group'], message: 'Not the group of this kind of choice' })
-  } else if (optionSource.type === 'feature_group' && (optionSource.key !== undefined) !== (kind === 'class_options')) {
-    ctx.addIssue({ code: 'custom', path: ['optionSource', 'key'], message: 'Required for `class_options`, and only for it' })
+  } else if (optionSource.type === 'feature_group' && (optionSource.key !== undefined) !== KEYED_KINDS.includes(kind)) {
+    ctx.addIssue({ code: 'custom', path: ['optionSource', 'key'], message: 'Required for `class_options` and `origin_options`, and only for them' })
+  } else if (optionSource.type === 'feature_group' && optionSource.isSwappable && kind !== 'class_options') {
+    ctx.addIssue({ code: 'custom', path: ['optionSource', 'isSwappable'], message: 'Only for `class_options`' })
   }
 })
 
@@ -196,6 +255,9 @@ export const featureMetaSchema = z.object({
   }).strict().optional(),
   pointStore: z.object({ resource: resourceKeySchema }).strict().optional(),
   hitDiceExchange: z.object({ resource: resourceKeySchema }).strict().optional(),
+  grantedSpells: z.object({
+    abilities: z.array(abilityEnum).min(1).optional(), abilityFrom: contentKeySchema.optional(), castLevel: formulaSchema.optional(),
+  }).strict().refine(grant => !grant.abilities || !grant.abilityFrom, 'Either `abilities` or `abilityFrom`').optional(),
 } satisfies Record<keyof FeatureMeta, z.ZodTypeAny>).strict() satisfies z.ZodType<FeatureMeta>
 
 export const featurePrerequisiteSchema = z.object({
@@ -205,6 +267,9 @@ export const featurePrerequisiteSchema = z.object({
   minAbilityScore: z.object({ abilities: z.array(abilityEnum).min(1), score: positiveIntSchema }).strict().optional(),
   requiredArmorProficiency: z.enum(['light', 'medium', 'heavy']).optional(),
   requiresSpellcasting: z.boolean().optional(),
+  requiredSpeciesKey: contentKeySchema.optional(),
+  requiredBackgroundKey: contentKeySchema.optional(),
+  requiredFeatureKey: contentKeySchema.optional(),
 } satisfies Record<keyof FeaturePrerequisite, z.ZodTypeAny>).strict() satisfies z.ZodType<FeaturePrerequisite>
 
 const OWNER_TYPES = ['class', 'subclass', 'species', 'lineage', 'background'] as const
@@ -214,7 +279,7 @@ export const SECTION_BY_OWNER = {
   class: 'classes', subclass: 'subclasses', species: 'species', lineage: 'lineages', background: 'backgrounds',
 } as const satisfies Record<OwnerType, ContentSection>
 
-// Where the app looks for each type; `null`: no owner. No code reads `background_feature`.
+// Where the app looks for each type; `null`: no owner. A feat that belongs to a background is given by it.
 // A `choice_carrier` without an owner would be a rule for every character.
 export const OWNERS_BY_FEATURE_TYPE = {
   species_trait: ['species'],
@@ -222,11 +287,12 @@ export const OWNERS_BY_FEATURE_TYPE = {
   subclass_feature: ['subclass'],
   lineage_feature: ['lineage'],
   eldritch_invocation: [null],
-  feat: [null],
+  feat: [null, 'background'],
+  background_feature: ['background'],
   boon: [null],
   proficiency_grant: ['class', 'background'],
   multiclass_proficiency_grant: ['class'],
-  choice_carrier: ['class', 'subclass'],
+  choice_carrier: ['class', 'subclass', 'background'],
   fighting_style: ['class', null],
 } as const satisfies Partial<Record<FeatureType, readonly (OwnerType | null)[]>>
 
@@ -234,7 +300,24 @@ type SupportedFeatureType = keyof typeof OWNERS_BY_FEATURE_TYPE
 
 const FEATURE_TYPES = Object.keys(OWNERS_BY_FEATURE_TYPE) as [SupportedFeatureType, ...SupportedFeatureType[]]
 
-const CLASS_OPTION_TYPES: readonly FeatureType[] = ['class_feature', 'subclass_feature']
+const OPTION_TYPES: Partial<Record<FeatureTag, readonly FeatureType[]>> = {
+  class_option: ['class_feature', 'subclass_feature'],
+  origin_option: ['background_feature'],
+}
+
+const DERIVED_OWNERS: readonly OwnerType[] = ['species', 'lineage', 'background']
+
+// Features whose granted spells and own choices the app reads.
+const GRANTING_TYPES: readonly FeatureType[] = ['species_trait', 'lineage_feature', 'feat', 'background_feature']
+
+const FEAT_CHOICE_KINDS: readonly ChoiceKind[] = ['class_options', 'granted_spell', 'spellcasting_ability']
+
+const OWNER_TYPES_BY_KIND: Partial<Record<ChoiceKind, readonly FeatureType[]>> = {
+  class_options: ['choice_carrier', 'class_feature', 'subclass_feature', 'feat'],
+  origin_options: ['choice_carrier'],
+  granted_spell: ['feat'],
+  ability_scores: ['species_trait'],
+}
 
 const TAG_BY_FEATURE_TYPE: Partial<Record<FeatureType, FeatureTag>> = {
   eldritch_invocation: 'invocation',
@@ -250,35 +333,38 @@ const featureSchema = z.object({
   owner: z.object({ type: z.enum(OWNER_TYPES), key: contentKeySchema }).strict().nullable(),
   levelRequired: classLevelSchema.nullable(),
   tag: featureTagEnum.nullable(),
-  /** Group of a `class_option`, as its choice names it. Its owner is the class, or the subclass it requires. */
+  /** Group of a `class_option` or of an `origin_option`, as its choice names it. Its owner is what offers it. */
   optionKey: contentKeySchema.nullable(),
   actionType: z.enum(['action', 'bonus_action', 'reaction', 'free']).nullable(),
   maxUsesFormula: formulaSchema.nullable(),
   rechargeType: rechargeSchema.nullable(),
   meta: featureMetaSchema.nullable(),
   prerequisites: featurePrerequisiteSchema.nullable(),
+  /** Key of a table of the pack. */
+  rollTable: contentKeySchema.nullable(),
   effects: z.array(effectSchema),
   choices: z.array(choiceSchema),
 }).strict().superRefine((feature, ctx) => {
   const { featureType, owner, levelRequired, tag, optionKey, meta, choices } = feature
-  const isClassOption = tag === 'class_option'
+  const optionTypes = tag ? OPTION_TYPES[tag] : undefined
+  const isOwnedOption = optionTypes !== undefined
   const owners: readonly (OwnerType | null)[] = OWNERS_BY_FEATURE_TYPE[featureType]
   if (!owners.includes(owner?.type ?? null)) {
     ctx.addIssue({ code: 'custom', path: ['owner'], message: 'Not the owner this type of feature needs' })
   }
   const expectedTag = TAG_BY_FEATURE_TYPE[featureType]
-  const isTagAllowed = isClassOption ? CLASS_OPTION_TYPES.includes(featureType) : featureType === 'class_feature'
+  const isTagAllowed = optionTypes ? optionTypes.includes(featureType) : featureType === 'class_feature'
   if (expectedTag ? tag !== expectedTag : tag !== null && !isTagAllowed) {
     ctx.addIssue({ code: 'custom', path: ['tag'], message: 'Not the tag of this type of feature' })
   }
   if (featureType === 'class_feature' && !owner && !tag) {
     ctx.addIssue({ code: 'custom', path: ['owner'], message: 'Only an option of a group may have no owner' })
   }
-  if (isClassOption !== (optionKey !== null)) {
-    ctx.addIssue({ code: 'custom', path: ['optionKey'], message: 'Required for a `class_option`, and only for it' })
+  if (isOwnedOption !== (optionKey !== null)) {
+    ctx.addIssue({ code: 'custom', path: ['optionKey'], message: 'Required for a `class_option` or an `origin_option`, and only for them' })
   }
-  if (isClassOption && !owner) {
-    ctx.addIssue({ code: 'custom', path: ['owner'], message: 'A `class_option` belongs to a class or to a subclass' })
+  if (isOwnedOption && !owner) {
+    ctx.addIssue({ code: 'custom', path: ['owner'], message: 'Such an option belongs to what offers it' })
   }
   // The app counts their uses, and gives them back on a long rest. A store keeps what it holds, rests included.
   const countedRecharges = [
@@ -292,12 +378,41 @@ const featureSchema = z.object({
   if (meta?.freeCast && (featureType !== 'class_feature' || tag)) {
     ctx.addIssue({ code: 'custom', path: ['meta', 'freeCast'], message: 'Only for a feature that a class gives' })
   }
+  // The app casts the spells, with uses that a rest gives back.
+  if (meta?.grantedSpells && !GRANTING_TYPES.includes(featureType)) {
+    ctx.addIssue({ code: 'custom', path: ['meta', 'grantedSpells'], message: 'Not read for this type of feature' })
+  }
+  if (meta?.grantedSpells?.castLevel && (!feature.maxUsesFormula || !feature.rechargeType)) {
+    ctx.addIssue({ code: 'custom', path: ['maxUsesFormula'], message: 'A feature that casts its spells needs uses and a recharge' })
+  }
+  // The sheet hides the trait that carries this choice, with all that it would give.
+  if (choices.some(choice => choice.kind === 'lineage') && (feature.effects.length || feature.maxUsesFormula || meta || feature.rollTable)) {
+    ctx.addIssue({ code: 'custom', path: ['choices'], message: 'The trait that gives the choice of a lineage cannot give anything else' })
+  }
+  // Derived features have no row of their own to keep what is chosen with a feat, nor a state.
+  if (owner && DERIVED_OWNERS.includes(owner.type) && feature.effects.some(({ type }) => type.endsWith('_choice'))) {
+    ctx.addIssue({ code: 'custom', path: ['effects'], message: 'Use `choices`: nothing keeps the choice of this effect' })
+  }
+  if ((owner?.type === 'species' || owner?.type === 'lineage') && meta?.whileActive) {
+    ctx.addIssue({ code: 'custom', path: ['meta', 'whileActive'], message: 'Not read for this type of feature' })
+  }
+  const { requiredSpeciesKey, requiredBackgroundKey, requiredFeatureKey } = feature.prerequisites ?? {}
+  if ((requiredSpeciesKey ?? requiredBackgroundKey ?? requiredFeatureKey) !== undefined && featureType !== 'feat') {
+    ctx.addIssue({ code: 'custom', path: ['prerequisites'], message: 'These keys are only checked for a feat' })
+  }
   // The server compares this level with the class level: without one, the feature is never given.
   const isGivenByLevel = !tag && (owner?.type === 'class' || owner?.type === 'subclass')
   if (isGivenByLevel && levelRequired === null) {
     ctx.addIssue({ code: 'custom', path: ['levelRequired'], message: 'Required for this type of feature' })
   }
   choices.forEach(({ kind }, i) => {
+    const allowedTypes = OWNER_TYPES_BY_KIND[kind]
+    if (allowedTypes && !allowedTypes.includes(featureType)) {
+      ctx.addIssue({ code: 'custom', path: ['choices', i, 'kind'], message: 'Not read for this type of feature' })
+    }
+    if (featureType === 'feat' && !FEAT_CHOICE_KINDS.includes(kind)) {
+      ctx.addIssue({ code: 'custom', path: ['choices', i, 'kind'], message: 'Not handled for a feat' })
+    }
     if (choices.findIndex(choice => choice.kind === kind) !== i) {
       ctx.addIssue({ code: 'custom', path: ['choices', i, 'kind'], message: 'A feature has one choice of each kind' })
     }
@@ -350,6 +465,8 @@ export const spellFieldsSchema = z.object({
   /** In meters: 0 for self, 1.5 for touch or 5 feet, which `isTouch` tells apart. */
   range: z.number().min(0),
   isTouch: z.boolean(),
+  /** Shown instead of the range, when no number tells it. */
+  rangeLabel: textSchema.nullable(),
   components: z.array(z.enum(COMPONENTS)).min(1).refine(list => new Set(list).size === list.length, 'A component appears twice'),
   material: textSchema.nullable(),
   materialCost: z.object({
@@ -380,6 +497,7 @@ const spellSchema = spellFieldsSchema.extend({
   school: textSchema,
   classes: z.array(refSchema),
   subclasses: z.array(z.object({ key: contentKeySchema }).strict()),
+  backgrounds: z.array(z.object({ key: contentKeySchema }).strict()),
 }).strict().superRefine((spell, ctx) => {
   if (spell.components.includes('M') !== (spell.material !== null)) {
     ctx.addIssue({ code: 'custom', path: ['material'], message: 'Required with the M component, and only with it' })
@@ -435,6 +553,7 @@ const contentSchema = z.object({
   species: z.array(speciesSchema),
   lineages: z.array(lineageSchema),
   backgrounds: z.array(backgroundSchema),
+  rollTables: z.array(rollTableSchema),
   features: z.array(featureSchema),
   spells: z.array(spellSchema),
   items: z.array(itemSchema),
@@ -473,7 +592,9 @@ function checkDuplicates(content: PackContent, addIssue: AddIssue) {
     ...content.classes.map((cls, i): [Path, string[]] => [['classes', i, 'publicSpells'], cls.publicSpells]),
     ...content.subclasses.map((sub, i): [Path, string[]] => [['subclasses', i, 'publicSpells'], sub.publicSpells]),
     ...content.spells.map((spell, i): [Path, string[]] => [['spells', i, 'classes'], spell.classes.map(ref => JSON.stringify(ref))]),
+    ...content.backgrounds.map((background, i): [Path, string[]] => [['backgrounds', i, 'publicSpells'], background.publicSpells]),
     ...content.spells.map((spell, i): [Path, string[]] => [['spells', i, 'subclasses'], spell.subclasses.map(ref => ref.key)]),
+    ...content.spells.map((spell, i): [Path, string[]] => [['spells', i, 'backgrounds'], spell.backgrounds.map(ref => ref.key)]),
   ]
   for (const [path, links] of linkLists) {
     links.forEach((link, i) => {
@@ -506,9 +627,17 @@ function checkKeys(content: PackContent, addIssue: AddIssue) {
   content.features.forEach(({ owner }, i) => {
     if (owner) check(SECTION_BY_OWNER[owner.type], owner.key, ['features', i, 'owner', 'key'])
   })
+  content.features.forEach(({ rollTable, prerequisites, meta }, i) => {
+    check('rollTables', rollTable ?? undefined, ['features', i, 'rollTable'])
+    check('species', prerequisites?.requiredSpeciesKey, ['features', i, 'prerequisites', 'requiredSpeciesKey'])
+    check('backgrounds', prerequisites?.requiredBackgroundKey, ['features', i, 'prerequisites', 'requiredBackgroundKey'])
+    check('features', prerequisites?.requiredFeatureKey, ['features', i, 'prerequisites', 'requiredFeatureKey'])
+    check('features', meta?.grantedSpells?.abilityFrom, ['features', i, 'meta', 'grantedSpells', 'abilityFrom'])
+  })
   content.spells.forEach((spell, i) => {
     spell.classes.forEach((ref, j) => check('classes', ref.key, ['spells', i, 'classes', j, 'key']))
     spell.subclasses.forEach((ref, j) => check('subclasses', ref.key, ['spells', i, 'subclasses', j, 'key']))
+    spell.backgrounds.forEach((ref, j) => check('backgrounds', ref.key, ['spells', i, 'backgrounds', j, 'key']))
   })
 }
 
@@ -572,22 +701,61 @@ function getOwnerClassKey(content: PackContent, owner: PackFeature['owner']): st
   return owner?.type === 'subclass' ? content.subclasses.find(sub => sub.key === owner.key)?.class.key : undefined
 }
 
-function checkClassOptions(content: PackContent, addIssue: AddIssue) {
-  const groups = new Set<string>()
+function checkOptionGroups(content: PackContent, addIssue: AddIssue) {
+  // `undefined`: not an option, or nothing that can offer one.
+  const getOptionOwner = ({ tag, owner }: Pick<PackFeature, 'tag' | 'owner'>): string | undefined => {
+    if (tag === 'origin_option') return owner?.type === 'background' ? owner.key : undefined
+    return tag === 'class_option' ? getOwnerClassKey(content, owner) : undefined
+  }
+  const options = content.features.filter(feature => getOptionOwner(feature) !== undefined)
+  const offered = new Set<PackFeature>()
+
   content.features.forEach((feature, i) => feature.choices.forEach(({ optionSource }, j) => {
     if (optionSource.type !== 'feature_group' || optionSource.key === undefined) return
-    const classKey = getOwnerClassKey(content, feature.owner)
-    const group = `${classKey}/${optionSource.key}`
-    groups.add(group)
-    const hasOption = content.features.some(option => option.tag === 'class_option'
-      && `${getOwnerClassKey(content, option.owner)}/${option.optionKey}` === group)
-    if (classKey === undefined || !hasOption) {
-      addIssue(['features', i, 'choices', j, 'optionSource', 'key'], 'No option of this class is in this group')
+    const group = options.filter(({ tag, optionKey }) => tag === optionSource.group && optionKey === optionSource.key)
+    const path: Path = ['features', i, 'choices', j, 'optionSource', 'key']
+    if (feature.featureType === 'feat') {
+      // Only the key tells which class it is.
+      if (new Set(group.map(getOptionOwner)).size !== 1) addIssue(path, 'This group must hold options of exactly one class')
+      return
     }
+    const owner = getOptionOwner({ tag: optionSource.group, owner: feature.owner })
+    const found = group.filter(option => getOptionOwner(option) === owner)
+    if (owner === undefined || !found.length) addIssue(path, 'No option of this owner is in this group')
+    found.forEach(option => offered.add(option))
   }))
   content.features.forEach((feature, i) => {
-    if (feature.tag === 'class_option' && !groups.has(`${getOwnerClassKey(content, feature.owner)}/${feature.optionKey}`)) {
-      addIssue(['features', i, 'optionKey'], 'No choice of this class offers this group')
+    if (feature.optionKey !== null && !offered.has(feature)) {
+      addIssue(['features', i, 'optionKey'], 'No choice of its owner offers this group')
+    }
+  })
+}
+
+function checkOrigins(content: PackContent, addIssue: AddIssue) {
+  const findFeature = (key: string) => content.features.find(feature => feature.key === key)
+  content.features.forEach((feature, i) => {
+    const { meta, choices } = feature
+    const abilityFrom = meta?.grantedSpells?.abilityFrom
+    if (abilityFrom !== undefined && !findFeature(abilityFrom)?.choices.some(choice => choice.kind === 'spellcasting_ability')) {
+      addIssue(['features', i, 'meta', 'grantedSpells', 'abilityFrom'], 'This feature has no `spellcasting_ability` choice')
+    }
+    choices.forEach(({ kind, optionSource }, j) => {
+      const path: Path = ['features', i, 'choices', j, 'optionSource']
+      if (optionSource.type === 'listed_spells') {
+        for (const key of Object.keys(optionSource.schoolsByOption)) {
+          if (findFeature(key)?.tag !== 'origin_option') addIssue([...path, 'schoolsByOption', key], 'Not an `origin_option` of the pack')
+        }
+        if (!meta?.grantedSpells) addIssue(['features', i, 'meta', 'grantedSpells'], 'Required to cast the chosen spell')
+      }
+      if (kind === 'spellcasting_ability' && optionSource.type === 'enum'
+        && !optionSource.values.every(value => (ABILITY_KEYS as readonly string[]).includes(value))) {
+        addIssue([...path, 'values'], 'Not an ability')
+      }
+    })
+    // Its points pay for nothing but the options of a class.
+    if (meta?.resource === 'option_points' && (feature.featureType !== 'feat' || !meta.pool || !feature.maxUsesFormula
+      || feature.rechargeType !== 'long_rest' || !choices.some(choice => choice.kind === 'class_options'))) {
+      addIssue(['features', i, 'meta', 'resource'], 'Only for a feat that offers class options, as a pool that a long rest refills')
     }
   })
 }
@@ -612,7 +780,8 @@ export const contentPackSchema = z.object({
   checkEffectDuplicates(content, addIssue)
   checkKeys(content, addIssue)
   checkClasses(content, addIssue)
-  checkClassOptions(content, addIssue)
+  checkOptionGroups(content, addIssue)
+  checkOrigins(content, addIssue)
 })
 
 export type ContentPackInput = z.infer<typeof contentPackSchema>

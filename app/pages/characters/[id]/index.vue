@@ -90,6 +90,7 @@
 
 <script lang="ts" setup>
 import { rollEngineKey } from '~/composables/character/useCharacterRolls'
+import { sheetServerChangeKey } from '~/composables/character/useSheetServerChange'
 import { useSheetUnconsciousEndings } from '~/composables/character/useUnconsciousEndings'
 
 definePageMeta({
@@ -101,7 +102,7 @@ const route = useRoute()
 const charId = computed(() => Number(route.params.id))
 const view = computed(() => getSheetView(route.query.view))
 
-const { characterSheet, refreshSheet, retrySave, openSheetPage, deleteCharacter } = await useSheetPersistence(charId)
+const { characterSheet, refreshSheet, saveNow, retrySave, openSheetPage, deleteCharacter } = await useSheetPersistence(charId)
 
 const { refreshInventory, refreshSpells, preferences, spellSlots, rollEngine } = useCharacterSheet(characterSheet)
 
@@ -113,6 +114,15 @@ provide(rollEngineKey, rollEngine)
 useSheetUnconsciousEndings(characterSheet)
 
 const { reconcile } = useSheetReconciliation(charId, [refreshSheet, refreshInventory, refreshSpells])
+
+// The sheet is saved first and read again afterwards: nothing unsaved is lost, and the next save is not a conflict.
+provide(sheetServerChangeKey, async (change) => {
+  await saveNow()
+  if (hasPending(charId.value)) return false
+  await change()
+  await reconcile()
+  return true
+})
 
 const { conflicts } = useOfflineSync()
 const hasConflict = computed(() => conflicts.value.includes(charId.value))

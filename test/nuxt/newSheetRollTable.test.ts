@@ -52,7 +52,7 @@ registerEndpoint(`${URL}/spells`, () => [{
   source: null,
   spell: { ...spells.find(spell => spell.name === 'Confusion')!, id: 820, rollTableId: CONFUSION_TABLE_ID, school: { name: 'Enchantment' } },
 }])
-registerEndpoint(`/api/catalog/roll-tables/${CONFUSION_TABLE_ID}`, () => ({ name: confusionTable.name, die: confusionTable.die, entries: confusionTable.entries }))
+registerEndpoint(`${URL}/roll-tables/${CONFUSION_TABLE_ID}`, () => ({ name: confusionTable.name, die: confusionTable.die, entries: confusionTable.entries }))
 for (const part of ['inventory', 'backgrounds', 'spell_slots']) registerEndpoint(`${URL}/${part}`, () => [])
 registerEndpoint(`${URL}/spell-slots`, { method: 'PUT', handler: async event => readBody(event) })
 registerEndpoint('/api/items', () => [])

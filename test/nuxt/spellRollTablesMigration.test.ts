@@ -72,7 +72,9 @@ describe('migration 0128 — tables de sort', () => {
   })
 
   it('le seed des tables qui suit ne corrige rien des tables posées par la migration', async () => {
-    await applyMigration(client, '0186_content_packs.sql') // colonne que lit le seed actuel
+    // The columns that the current seed reads. The migrations in between add other tables.
+    await applyMigration(client, '0186_content_packs.sql')
+    await client.execute('ALTER TABLE roll_tables ADD content_key text')
     const orm = drizzle(client, { schema, casing: 'snake_case' }) as unknown as Db
     const result = await seedRollTables(orm)
     expect(result.updated).toBe(0)

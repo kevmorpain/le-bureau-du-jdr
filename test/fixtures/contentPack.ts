@@ -22,6 +22,7 @@ export const createFeature = (over: Partial<PackFeature> & Pick<PackFeature, 'ke
   rechargeType: null,
   meta: null,
   prerequisites: null,
+  rollTable: null,
   effects: [],
   choices: [],
   ...over,
@@ -33,6 +34,7 @@ export const createSpell = (over: Partial<PackSpell> & Pick<PackSpell, 'key'>): 
   castingTime: '1 action',
   range: 18,
   isTouch: false,
+  rangeLabel: null,
   components: ['V', 'S'],
   material: null,
   materialCost: null,
@@ -51,6 +53,7 @@ export const createSpell = (over: Partial<PackSpell> & Pick<PackSpell, 'key'>): 
   multiAttack: null,
   classes: [{ key: 'fake-class' }],
   subclasses: [],
+  backgrounds: [],
   ...over,
 })
 
@@ -90,6 +93,7 @@ const createContent = (): PackContent => ({
       anyListSpells: [],
     },
     allowsMulticlass: true,
+    startingEquipment: [],
     multiclassSkillCount: 1,
     multiclassPrerequisites: [{ wis: 13 }],
     publicSpells: ['Sort public'],
@@ -123,7 +127,7 @@ const createContent = (): PackContent => ({
       publicSpells: [],
     },
   ],
-  species: [{ key: 'fake-species', name: 'Espèce factice', size: 'M', speed: 9 }],
+  species: [{ key: 'fake-species', name: 'Espèce factice', size: 'M', speed: 9, creatureTypes: ['humanoid'] }],
   lineages: [{ key: 'fake-lineage', species: { key: 'fake-species' }, name: 'Lignée factice', description: null }],
   backgrounds: [{
     key: 'fake-background',
@@ -134,7 +138,12 @@ const createContent = (): PackContent => ({
     languageProficiencies: [],
     featureName: '',
     featureDescription: '',
+    prerequisite: null,
+    startingEquipment: [],
+    suggestions: { personality: [], ideals: [], bonds: [], flaws: [] },
+    publicSpells: [],
   }],
+  rollTables: [],
   features: [
     createFeature({
       key: 'class-proficiencies',
@@ -199,7 +208,7 @@ export function createPack(edit: (content: PackContent) => void = () => {}, over
   const content = createContent()
   edit(content)
   const counts = Object.fromEntries(CONTENT_SECTIONS.map(section => [section, content[section].length])) as ContentPackInput['counts']
-  return { formatVersion: 2, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
+  return { formatVersion: 3, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
 }
 
 export const removeByKey = <T extends { key: string }>(list: T[], ...keys: string[]) => {
@@ -209,6 +218,7 @@ export const removeByKey = <T extends { key: string }>(list: T[], ...keys: strin
 const CONTENT_TABLES = [
   'classes', 'subclasses', 'character_species', 'species_lineages', 'backgrounds', 'features', 'spells', 'items', 'progression',
   'feature_effects', 'item_effects', 'species_features', 'background_features', 'spell_classes', 'spell_subclasses',
+  'spell_backgrounds', 'roll_tables',
 ]
 const SHEET_TABLES = ['character_sheets', 'character_classes', 'character_features', 'character_spells', 'character_choices', 'character_inventory']
 

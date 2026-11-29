@@ -32,6 +32,9 @@ l'action Attaquer se comptent (`useCombatTracker`) ; un état qui empêche d'agi
 sur l'ancienne fiche. Un lanceur à points choisit le niveau de lancement et son paiement (points ou utilisation gratuite,
 `usePointCasting`) et peut lancer moins cher (`SheetReducedCasting`) ; le paiement passe **avant** le sort, qui ne part pas
 s'il est refusé ([D46](decisions.md#d46)). L'ancienne fiche ne gère pas les points et l'affiche.
+Un sort donné par un trait, un don ou un historique peut se lancer avec les utilisations de cette capacité
+(`useGrantedCasting`, [D47](decisions.md#d47)), avec sa propre caractéristique. Une option se paye d'abord avec les points
+réservés aux options.
 
 Rail de la nouvelle fiche (`SheetRail`) : identité, PV, CA et vitesse (détail au toucher), concentration, magie, **ressources**
 (une ligne par réserve : cases jusqu'à 20, nombre et barre au-delà, ∞ si illimitée ; le nom ouvre sa fenêtre) et effets. Un effet
@@ -52,7 +55,7 @@ Vues de gestion de la nouvelle fiche, en deux colonnes (contenu, côté) :
 - **Personnage** (`SheetCharacterView`) : montée de niveau, caractéristiques (détail du score sur demande), sauvegardes et
   compétences (un toucher lance le jet) avec leurs désavantages, autres maîtrises (`SheetProficienciesWindow`,
   `useProficiencyEditor` : on ajoute à ce que donnent les règles), historique, sens et vitesses, choix faits dans une capacité
-  (`useFeatureFacts`), dés de vie et épuisement réglables, défenses, et les traits passifs. Ce sont les capacités que la vue
+  (`useFeatureFacts`), dés de vie et épuisement réglables, défenses, et les traits passifs, avec leur table à lancer et, si l'option le permet, son changement (`SheetOptionSwap`). Un type de créature que l'historique ne prévoit pas est signalé. Ce sont les capacités que la vue
   En jeu écarte (`usePassiveFeatures`, même projection que `usePlayCards`), groupées par origine.
 - **Notes** (`SheetNotesView`) : notes de session (`useQuickNotes`, partagé avec `QuickNotesSection`), avec une
   recherche qui ne garde que les paragraphes concernés, et la fiche d'identité en accordéon. « Modifier » ouvre
@@ -250,7 +253,7 @@ Chaque sort est calculé avec la caractéristique de SA classe (`character_spell
 Les sorts de domaine (Clerc), de serment (Paladin) et de cercle (Druide, selon le terrain choisi) s'ajoutent à la liste, marqués
 « Toujours préparé » : ils sont dérivés de la sous-classe et du niveau, jamais stockés, et n'ont ni case « Préparé » ni bouton de retrait.
 
-**API :** `GET /api/character_sheets/{id}/spells` (fetch séparé — **non inclus** dans le GET principal) : sorts stockés + sorts toujours préparés (`alwaysPrepared`) + sorts lancés sans points (`freeCast`).
+**API :** `GET /api/character_sheets/{id}/spells` (fetch séparé — **non inclus** dans le GET principal) : sorts stockés + sorts toujours préparés (`alwaysPrepared`) + sorts lancés sans points (`freeCast`) + sorts donnés (`grants`), réunis par `loadSheetSpells`.
 
 **Filtres :** "Préparés seulement" / "Disponibles seulement" (état local, non persisté).
 

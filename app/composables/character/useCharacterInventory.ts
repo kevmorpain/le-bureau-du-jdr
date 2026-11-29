@@ -1,7 +1,7 @@
 import type { Effect } from '~~/server/db/schema/effects'
 import { hasHeavyWeaponDisadvantage } from '~~/shared/rules/creatureSize'
 import { archeryAttackBonus, defenseAcBonus, duelingDamageBonus, twoWeaponOffhandUsesAbilityMod } from '~~/shared/rules/fightingStyleEffects'
-import { bestUnarmoredDefense } from '~~/shared/rules/armorClass'
+import { bestUnarmoredDefense, getMinimumArmorClass } from '~~/shared/rules/armorClass'
 import { armorClassBonusParts, sumBonusParts, weaponBonusParts, type BonusPart, type EffectSource } from '~~/shared/rules/effectBonuses'
 import { activeItemEffectSources, isItemActive } from '~~/shared/rules/characterEffects'
 import { damageDiceAppliesToWeapon, itemWeaponDamageDice } from '~~/shared/rules/classResources'
@@ -232,7 +232,7 @@ export const useCharacterInventory = (
   ])
   const acBonusParts = computed(() => armorClassBonusParts(bonusSources.value))
 
-  const computedAC = computed<ArmorClassBreakdown>(() => {
+  const wornAC = computed<ArmorClassBreakdown>(() => {
     const dexMod = deps?.abilityModifiers.value.dex ?? 0
     const shieldBonus = equippedShield.value ? 2 + (equippedShield.value.magicBonus ?? 0) : 0
     const effectsBonus = sumBonusParts(acBonusParts.value)
@@ -280,6 +280,13 @@ export const useCharacterInventory = (
       armorName: armor.item!.name,
       hasShield: !!equippedShield.value,
     }
+  })
+
+  const computedAC = computed<ArmorClassBreakdown>(() => {
+    const minimum = getMinimumArmorClass(bonusSources.value.flatMap(source => source.effects))
+    return wornAC.value.total >= minimum
+      ? wornAC.value
+      : { ...wornAC.value, total: minimum, detail: `${wornAC.value.detail} (minimum ${minimum})` }
   })
 
   // ─── Armor penalties ──────────────────────────────────────────────────────
