@@ -334,7 +334,7 @@ pages/composants Vue → composables (useFetch) → routes Nitro → Drizzle ORM
 ### Répertoires clés
 
 - `app/pages/` — routage par fichier
-- `app/components/` — par domaine (`character_sheet/`, `character_builder/`, `level_up/`, `characters/`, `spells/`, `wizard/`, `icons/`, `ker_nethalas/`, et `ds/` : design system de la refonte de la fiche, en CSS scopé et textes i18n, voir [`docs/design-system.md`](docs/design-system.md))
+- `app/components/` — par domaine (`character_sheet/`, `character_builder/`, `level_up/`, `characters/`, `spells/`, `wizard/`, `icons/`, `ker_nethalas/`, `admin/`, et `ds/` : design system de la refonte de la fiche, en CSS scopé et textes i18n, voir [`docs/design-system.md`](docs/design-system.md))
 - `app/composables/` — `useCharacterSheet` et ses sous-composables (`character/`), `useCharacterBuilder`, `useLevelUp`, `useCatalog`, `useSpellbook`, `useKn*`
 - `app/data/character-builder.ts` — textes d'affichage du builder ; aucune règle n'y est lue par le serveur
 - `shared/rules/` — règles pures partagées client/serveur (ensembles fermés, résolution des choix, calculs) : voir [`docs/rules-engine.md`](docs/rules-engine.md)
@@ -358,6 +358,8 @@ Les types se dérivent du schéma Drizzle : ne pas redéfinir de types pour les 
 
 - Les fichiers de `server/api/` deviennent des endpoints REST par leur nom
 - Valider les corps avec `readValidatedBody` et un schéma Zod de `shared/utils/`
+- Lire un id de route avec `requireRouteId` (`server/utils/routeId.ts`), jamais `Number()`, qui accepte `0x1` ou `1.0`
+- `/api/access/**` (page `/admin`, accès au contenu privé) est réservé aux admins par `server/middleware/access-authz.ts` ; `/api/admin/**` est aux scripts, avec `SEED_SECRET` et sans session. Aucune route n'écrit `users.is_admin` : voir [`docs/private-content.md`](docs/private-content.md)
 
 ### État
 

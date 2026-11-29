@@ -2046,6 +2046,55 @@
     "replay": "Relancer",
     "clear": "Effacer l'historique"
   },
+  "admin": {
+    "link": "Accès au contenu privé",
+    "title": "Accès au contenu privé",
+    "description": "Choisis les comptes qui voient chaque paquet. Être admin ne donne pas accès au contenu : ajoute aussi ton propre compte si tu veux l'utiliser.",
+    "loading": "Chargement…",
+    "empty": "Aucun paquet de contenu pour l'instant.",
+    "retry": "Réessayer",
+    "status": {
+      "signedOut": "Ta session a expiré. Recharge la page pour te reconnecter.",
+      "forbidden": "Cette page est réservée aux admins.",
+      "failed": "Impossible de lire les accès."
+    },
+    "user": {
+      "no_email": "Aucun email",
+      "account": "{provider}, compte n° {id}",
+      "providers": {
+        "discord": "Discord",
+        "google": "Google"
+      }
+    },
+    "members": {
+      "title": "Aucun compte autorisé | Un compte autorisé | {n} comptes autorisés",
+      "empty": "Personne ne voit ce paquet.",
+      "revoke": "Retirer",
+      "revoke_aria": "Retirer l'accès de {name} ({account})"
+    },
+    "search": {
+      "title": "Ajouter un compte",
+      "placeholder": "Nom ou email",
+      "submit": "Rechercher",
+      "help": "Au moins {min} caractères. La personne doit s'être déjà connectée au site. Discord et Google créent deux comptes distincts.",
+      "empty": "Aucun compte trouvé.",
+      "has_more": "Seuls les {max} premiers comptes sont affichés : précise ta recherche.",
+      "already_member": "A déjà accès",
+      "grant": "Ajouter",
+      "grant_aria": "Donner l'accès à {name} ({account})"
+    },
+    "revoke": {
+      "title": "Retirer l'accès ?",
+      "description": "Ce compte ne verra plus le paquet « {pack} ». Ses fiches restent jouables, mais ne gagnent plus rien de nouveau de ce paquet, sauf les traits d'une espèce ou d'une lignée déjà choisie.",
+      "cancel": "Annuler",
+      "confirm": "Retirer l'accès"
+    },
+    "errors": {
+      "grant": "L'accès n'a pas été ajouté",
+      "revoke": "L'accès n'a pas été retiré",
+      "search": "La recherche a échoué"
+    }
+  },
   "zodI18n": {
     "errors": {
       "too_small": {

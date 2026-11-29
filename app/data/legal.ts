@@ -1,6 +1,6 @@
 export const CONTACT_EMAIL = 'support.lebureaudujdr@gmail.com'
 
-export const LEGAL_UPDATED_AT = '1er octobre 2026'
+export const LEGAL_UPDATED_AT = '29 novembre 2026'
 
 export const HOST = {
   name: 'Cloudflare, Inc.',
