@@ -20,6 +20,7 @@ export async function seedDuplicateReplacement(db: Db): Promise<{ progressionsIn
       eq(schema.features.name, DUPLICATE_PROFICIENCY_CARRIER_NAME),
       eq(schema.features.featureType, 'choice_carrier'),
       isNull(schema.features.classId),
+      isNull(schema.features.packId),
     ))
     .limit(1)
     .get()

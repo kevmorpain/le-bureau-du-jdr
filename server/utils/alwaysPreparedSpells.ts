@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import type { Db } from '~~/server/utils/db'
+import { findGrantedSpell } from '~~/server/utils/grantedSpells'
 
 // Sorts de domaine et de serment : dérivés de la sous-classe et du niveau de classe, jamais stockés. Un sort
 // que le catalogue n'a pas encore n'apparaît pas, et apparaît de lui-même une fois seedé.
@@ -18,7 +19,7 @@ export async function loadAlwaysPreparedSpells(db: Db, characterSheetId: number)
   if (!classes.length) return []
 
   const grants = await db
-    .select({ subclassId: schema.features.subclassId, value: schema.effects.value })
+    .select({ subclassId: schema.features.subclassId, packId: schema.features.packId, value: schema.effects.value })
     .from(schema.features)
     .innerJoin(schema.featureEffects, eq(schema.featureEffects.featureId, schema.features.id))
     .innerJoin(schema.effects, eq(schema.effects.id, schema.featureEffects.effectId))
@@ -36,10 +37,10 @@ export async function loadAlwaysPreparedSpells(db: Db, characterSheetId: number)
 
   const unlocked = classes.flatMap(cls => grants
     .filter(g => g.subclassId === cls.subclassId)
-    .map(g => g.value as { spellName: string, unlockLevel: number, terrain?: string })
+    .map(g => ({ ...(g.value as { spellName: string, unlockLevel: number, terrain?: string }), packId: g.packId }))
     .filter(v => v.unlockLevel <= cls.level)
     .filter(v => v.terrain == null || terrainPicks.some(t => t.subclassId === cls.subclassId && t.terrain === v.terrain))
-    .map(v => ({ classId: cls.classId, ruleset: cls.ruleset, spellName: v.spellName })))
+    .map(v => ({ classId: cls.classId, ruleset: cls.ruleset, spellName: v.spellName, packId: v.packId })))
   if (!unlocked.length) return []
 
   const rows = await db
@@ -51,7 +52,7 @@ export async function loadAlwaysPreparedSpells(db: Db, characterSheetId: number)
 
   const seen = new Set<number>()
   return unlocked.flatMap((u) => {
-    const spell = spells.find(s => s.name === u.spellName && s.ruleset === u.ruleset)
+    const spell = findGrantedSpell(spells, u, u.ruleset)
     if (!spell || seen.has(spell.id)) return []
     seen.add(spell.id)
     return [{

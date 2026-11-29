@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import type { Db } from '~~/server/utils/db'
 import { subclassNamesById } from '~~/server/utils/subclassNames'
@@ -31,7 +31,7 @@ async function listClassIdOf(db: Db, slug: string, ruleset: Ruleset): Promise<nu
   const [row] = await db
     .select({ id: schema.classes.id })
     .from(schema.classes)
-    .where(and(eq(schema.classes.name, name), eq(schema.classes.ruleset, ruleset)))
+    .where(and(eq(schema.classes.name, name), eq(schema.classes.ruleset, ruleset), isNull(schema.classes.packId)))
     .limit(1)
   return row?.id ?? null
 }

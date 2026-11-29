@@ -1,5 +1,6 @@
 import { inArray } from 'drizzle-orm'
 import { db, schema } from '~~/server/utils/db'
+import { getSheetContentError } from '~~/server/utils/contentPacks'
 
 interface SpellInput {
   spellId: number
@@ -30,6 +31,9 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: 'Class not on this character' })
     }
   }
+
+  const accessError = await getSheetContentError(db, characterSheetId, { spell: spells.map(s => s.spellId) }, { allowsOwned: true })
+  if (accessError) throw createError({ statusCode: 404, statusMessage: accessError })
 
   // La classe n'est posée qu'à l'insertion : cocher « préparé » ne doit pas réattribuer le sort.
   await db

@@ -10,6 +10,7 @@ import type { OptionSource } from '~~/shared/rules/choices'
 import type { Formula } from '~~/shared/utils/formula'
 import type { Catalog, CatalogProgression, ClassGrant, ResolvedOption } from '~~/shared/rules/resolve'
 import type { FeaturePrerequisite, FeatureType } from '~~/server/db/schema/features'
+import { isAccessible, PUBLIC_ONLY, type PackIds } from '~~/server/utils/contentPacks'
 import type { Db } from '~~/server/utils/db'
 
 // Génériques `any` : D1 et libsql ont des TRunResult/TFullSchema différents.
@@ -21,6 +22,7 @@ export interface BuildCatalogOptions {
   lineageIds?: number[]
   backgroundIds?: number[]
   extended?: boolean
+  packIds?: PackIds
 }
 
 const CLASS_GRANT_BY_FEATURE_TYPE: Partial<Record<FeatureType, ClassGrant>> = {
@@ -29,6 +31,7 @@ const CLASS_GRANT_BY_FEATURE_TYPE: Partial<Record<FeatureType, ClassGrant>> = {
 }
 
 export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Promise<Catalog> {
+  const packIds = opts.packIds ?? PUBLIC_ONLY
   const rows = await db
     .select({
       progressionId: schema.progression.id,
@@ -48,6 +51,7 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
     })
     .from(schema.progression)
     .innerJoin(schema.features, eq(schema.progression.featureId, schema.features.id))
+    .where(isAccessible(schema.features.packId, packIds))
 
   const subclassIds = [...new Set(
     rows.filter(r => r.ownerClassId == null && r.ownerSubclassId != null).map(r => r.ownerSubclassId!),
@@ -96,7 +100,7 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
     if (ownerBackgroundId != null && opts.backgroundIds && !opts.backgroundIds.includes(ownerBackgroundId)) continue
 
     const optionSource = r.optionSource as OptionSource
-    const options = await resolveOptions(db, optionSource, { ownerClassId, ownerSpeciesId, ruleset: r.ownerRuleset, extended: opts.extended ?? false })
+    const options = await resolveOptions(db, optionSource, { ownerClassId, ownerSpeciesId, ruleset: r.ownerRuleset, extended: opts.extended ?? false, packIds })
     const classGrant = ownerClassId != null ? CLASS_GRANT_BY_FEATURE_TYPE[r.ownerFeatureType] : undefined
 
     progressions.push({
@@ -123,11 +127,11 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
 
 // Les sources globales (feats / feature_group / spells) sont filtrées sur le `ruleset` de l'owner :
 // un choix 2014 ne propose jamais une entité 5.5.
-async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassId?: number, ownerSpeciesId?: number, ruleset: Ruleset, extended: boolean }): Promise<ResolvedOption[] | undefined> {
+async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassId?: number, ownerSpeciesId?: number, ruleset: Ruleset, extended: boolean, packIds: PackIds }): Promise<ResolvedOption[] | undefined> {
   switch (source.type) {
     case 'feature_group': {
       // Restreint aussi à la classe propriétaire : les styles de combat sont dupliqués par classe (sous-ensembles différents).
-      const conds = [eq(schema.features.tag, source.group), eq(schema.features.ruleset, owner.ruleset)]
+      const conds = [eq(schema.features.tag, source.group), eq(schema.features.ruleset, owner.ruleset), isAccessible(schema.features.packId, owner.packIds)]
       if (!owner.extended) conds.push(eq(schema.features.source, CORE_SOURCE))
       if (owner.ownerClassId != null) {
         conds.push(or(eq(schema.features.classId, owner.ownerClassId), isNull(schema.features.classId))!)
@@ -154,6 +158,7 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
         .from(schema.subclasses)
         .where(and(
           eq(schema.subclasses.classId, owner.ownerClassId),
+          isAccessible(schema.subclasses.packId, owner.packIds),
           ...(owner.extended ? [] : [eq(schema.subclasses.source, CORE_SOURCE)]),
         ))
       return subs.map(s => ({ subclassId: s.id }))
@@ -166,6 +171,7 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
         .from(schema.speciesLineages)
         .where(and(
           eq(schema.speciesLineages.speciesId, owner.ownerSpeciesId),
+          isAccessible(schema.speciesLineages.packId, owner.packIds),
           ...(owner.extended ? [] : [eq(schema.speciesLineages.source, CORE_SOURCE)]),
         ))
       return lineages.map(l => ({ lineageId: l.id }))
@@ -177,13 +183,14 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
       const [cls] = await db
         .select({ id: schema.classes.id })
         .from(schema.classes)
-        .where(and(eq(schema.classes.name, className), eq(schema.classes.ruleset, owner.ruleset)))
+        .where(and(eq(schema.classes.name, className), eq(schema.classes.ruleset, owner.ruleset), isNull(schema.classes.packId)))
         .limit(1)
       if (!cls) return []
       const conds = [
         eq(schema.spellClasses.classId, cls.id),
         eq(schema.spellClasses.ruleset, owner.ruleset),
         eq(schema.spells.ruleset, owner.ruleset),
+        isAccessible(schema.spells.packId, owner.packIds),
       ]
       if (!owner.extended) conds.push(eq(schema.spells.source, CORE_SOURCE))
       if (source.cantripsOnly) conds.push(eq(schema.spells.level, 0))
@@ -197,7 +204,7 @@ async function resolveOptions(db: Db, source: OptionSource, owner: { ownerClassI
     }
 
     case 'feats': {
-      const conds = [eq(schema.features.featureType, 'feat'), eq(schema.features.ruleset, owner.ruleset)]
+      const conds = [eq(schema.features.featureType, 'feat'), eq(schema.features.ruleset, owner.ruleset), isAccessible(schema.features.packId, owner.packIds)]
       if (!owner.extended) conds.push(eq(schema.features.source, CORE_SOURCE))
       if (source.category) conds.push(eq(schema.features.featCategory, source.category))
       const feats = await db

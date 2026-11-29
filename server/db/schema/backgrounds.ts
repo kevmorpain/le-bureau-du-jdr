@@ -2,12 +2,14 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { relations } from 'drizzle-orm'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
+import contentPacks from './content_packs'
 
 const backgrounds = sqliteTable('backgrounds', {
   id: integer().primaryKey().notNull(),
   name: text().notNull(),
   ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
   source: text('source').$type<Source>().notNull().default('core'),
+  packId: integer('pack_id').references(() => contentPacks.id),
   description: text().default('').notNull(),
   skillProficiencies: text('skill_proficiencies', { mode: 'json' }).$type<string[]>().default([]).notNull(),
   toolProficiencies: text('tool_proficiencies', { mode: 'json' }).$type<string[]>().default([]).notNull(),

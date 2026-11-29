@@ -1,10 +1,12 @@
 import { db, schema } from '~~/server/utils/db'
 import { eq } from 'drizzle-orm'
-import { sheetIdFromPath } from '~~/shared/utils/sheetIdFromPath'
+import { hasMalformedSheetId, sheetIdFromPath } from '~~/shared/utils/sheetIdFromPath'
 
 // Default-deny : toute route `/api/character_sheets/<id>/**` exige une session ET la propriété de la fiche.
 // La route collection (sans id) gère sa propre session.
 export default defineEventHandler(async (event) => {
+  if (hasMalformedSheetId(event.path)) throw createError({ statusCode: 404, statusMessage: 'Character sheet not found' })
+
   const sheetId = sheetIdFromPath(event.path)
   if (sheetId === null) return
 

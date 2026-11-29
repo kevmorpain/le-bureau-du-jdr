@@ -1,5 +1,5 @@
 import { db, schema } from '~~/server/utils/db'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { classesData } from './data/classes'
 import { rulesetOf } from './lib/rulesetOf'
 
@@ -21,7 +21,7 @@ export default async function seed() {
       })
       .from(schema.classes)
       // Keyé par (name, ruleset) : un homonyme 5.5 est une ligne DISTINCTE, pas une mise à jour (D2).
-      .where(and(eq(schema.classes.name, cls.name), eq(schema.classes.ruleset, rulesetOf(cls))))
+      .where(and(eq(schema.classes.name, cls.name), eq(schema.classes.ruleset, rulesetOf(cls)), isNull(schema.classes.packId)))
       .get()
 
     if (!existing) {

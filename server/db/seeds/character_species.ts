@@ -1,6 +1,6 @@
 import { db, schema } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
-import { eq, and } from 'drizzle-orm'
+import { eq, and, isNull } from 'drizzle-orm'
 import { characterSpecies } from './data/character_species'
 import { rulesetOf } from './lib/rulesetOf'
 import { ensureFeatureChoice } from './lib/featureChoice'
@@ -18,6 +18,7 @@ export default async function seed() {
       where: and(
         eq(schema.characterSpecies.name, speciesData.name),
         eq(schema.characterSpecies.ruleset, rulesetOf(speciesData)),
+        isNull(schema.characterSpecies.packId),
       ),
     })
 

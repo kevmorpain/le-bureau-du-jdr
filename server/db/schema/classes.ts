@@ -4,6 +4,7 @@ import type { SpellcastingType } from '~~/shared/rules/spellcasting'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
 import type { MulticlassPrerequisites } from '~~/shared/rules/multiclass'
+import contentPacks from './content_packs'
 import spellClasses from './spell_classes'
 
 export type Die = string // e.g., "1d6", "1d8"
@@ -13,6 +14,7 @@ const classes = sqliteTable('classes', {
   name: text('name').notNull(),
   ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
   source: text('source').$type<Source>().notNull().default('core'),
+  packId: integer('pack_id').references(() => contentPacks.id),
   hitDice: text('hit_dice').$type<Die>().notNull(),
   spellcastingAbility: text('spellcasting_ability'),
   // Défaut 3 = le cas majoritaire en 2014 et la règle unique en 5.5.

@@ -1,11 +1,11 @@
 import { db, schema } from '~~/server/utils/db'
-import { eq } from 'drizzle-orm'
+import { eq, isNull } from 'drizzle-orm'
 import { spells } from './data/spells'
 import { spellClassMappings } from './data/spell_class_mappings'
 import { nameRulesetKey, rulesetOf } from './lib/rulesetOf'
 
 export default async function seed() {
-  const allClasses = await db.select({ id: schema.classes.id, name: schema.classes.name, ruleset: schema.classes.ruleset }).from(schema.classes)
+  const allClasses = await db.select({ id: schema.classes.id, name: schema.classes.name, ruleset: schema.classes.ruleset }).from(schema.classes).where(isNull(schema.classes.packId))
   const classIdByKey = new Map(allClasses.map(c => [nameRulesetKey(c), c.id]))
 
   const classesBySpellKey = new Map(
@@ -14,11 +14,11 @@ export default async function seed() {
 
   // Préchargement en 2 requêtes (sinon le seed explose la limite de requêtes D1). Dédup keyée par
   // (name, ruleset) : un sort 5.5 homonyme doit INSÉRER, jamais réécrire la ligne 2014.
-  const existingSpells = await db.select().from(schema.spells)
+  const existingSpells = await db.select().from(schema.spells).where(isNull(schema.spells.packId))
   const spellByKey = new Map(existingSpells.map(s => [nameRulesetKey(s), s]))
 
   // Résolues avant toute écriture : un sort lié à une table absente ne doit pas laisser un seed à moitié fait.
-  const rollTableRows = await db.select({ id: schema.rollTables.id, key: schema.rollTables.key, ruleset: schema.rollTables.ruleset }).from(schema.rollTables)
+  const rollTableRows = await db.select({ id: schema.rollTables.id, key: schema.rollTables.key, ruleset: schema.rollTables.ruleset }).from(schema.rollTables).where(isNull(schema.rollTables.packId))
   const rollTableIdBySpell = new Map<string, number>()
   for (const spell of spells.filter(s => s.rollTable)) {
     const row = rollTableRows.find(r => r.key === spell.rollTable && r.ruleset === rulesetOf(spell))

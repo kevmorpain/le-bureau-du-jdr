@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sheetIdFromPath } from '../../shared/utils/sheetIdFromPath'
+import { hasMalformedSheetId, sheetIdFromPath } from '../../shared/utils/sheetIdFromPath'
 import { requiresAuth } from '../../app/utils/requiresAuth'
 import { isKnApiPath, knCharacterIdFromPath, parseKnCharacterId } from '../../server/utils/knPaths'
 
@@ -55,6 +55,28 @@ describe('sheetIdFromPath (garde serveur)', () => {
     expect(sheetIdFromPath('/api/character_sheets/')).toBeNull()
     expect(sheetIdFromPath('/api/spells')).toBeNull()
     expect(sheetIdFromPath('/characters/12')).toBeNull()
+  })
+})
+
+describe('hasMalformedSheetId (garde serveur)', () => {
+  it('rejette toute écriture de l\'id autre que des chiffres', () => {
+    for (const id of ['0x1', '1.0', '1e0', '+1', '0b1', '0o1', ' 1', '1 ', '1\n', '-1', '12abc', 'abc', '%31']) {
+      expect(hasMalformedSheetId(`/api/character_sheets/${id}`)).toBe(true)
+      expect(hasMalformedSheetId(`/api/character_sheets/${id}/spells?x=1`)).toBe(true)
+    }
+  })
+
+  it('un chemin sous la collection est soit contrôlé par id, soit rejeté', () => {
+    for (const id of ['1', '012', '0x1', '1.0', ' 1', 'abc']) {
+      const path = `/api/character_sheets/${id}/spells`
+      expect(hasMalformedSheetId(path)).toBe(sheetIdFromPath(path) === null)
+    }
+  })
+
+  it('laisse passer la collection et les chemins hors périmètre', () => {
+    for (const path of ['/api/character_sheets', '/api/character_sheets/', '/api/character_sheets?x=1', '/api/character_sheets/?x=1', '/api/spells', '/characters/0x1']) {
+      expect(hasMalformedSheetId(path)).toBe(false)
+    }
   })
 })
 

@@ -1,4 +1,5 @@
 import { db, schema } from '~~/server/utils/db'
+import { getSheetUpdateError } from '~~/server/utils/contentPacks'
 import { sql, eq, and, notInArray } from 'drizzle-orm'
 import { updateCharacterSheetSchema } from '~~/shared/utils/character_sheet'
 
@@ -11,6 +12,9 @@ export default defineEventHandler(async (event) => {
   if (!result.success) {
     throw createError({ statusCode: 422, data: result.error })
   }
+
+  const accessError = await getSheetUpdateError(db, characterSheetId, result.data)
+  if (accessError) throw createError({ statusCode: 404, statusMessage: accessError })
 
   const { classes, ...fields } = result.data
   const updates = Object.fromEntries(

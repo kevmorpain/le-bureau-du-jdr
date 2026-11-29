@@ -350,7 +350,7 @@ pages/composants Vue → composables (useFetch) → routes Nitro → Drizzle ORM
   (`ability_scores`, `damage_types`, `magic_schools`).
 - **Personnage** : `character_sheets` et ses tables `character_*` (classes, scores de base, choix, overrides de
   maîtrises, capacités, sorts, emplacements, inventaire).
-- **Comptes** : `users`. **Ker Nethalas** : `kn_*`.
+- **Comptes** : `users`. **Contenu privé** : `content_packs`, `content_pack_users` et `pack_id` sur les tables de contenu ([D42](docs/decisions.md#d42)). **Ker Nethalas** : `kn_*`.
 
 Les types se dérivent du schéma Drizzle : ne pas redéfinir de types pour les entités en base.
 
