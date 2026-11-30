@@ -26,6 +26,9 @@
     <div v-else-if="currentStepId === 'class'">
       <StepClass />
     </div>
+    <div v-else-if="currentStepId === 'background'">
+      <StepBackground />
+    </div>
     <div v-else-if="currentStepId === 'abilities'">
       <StepAbilities />
     </div>
@@ -48,7 +51,7 @@
 </template>
 
 <script lang="ts" setup>
-import { useOnline } from '@vueuse/core'
+import { useEventListener, useOnline } from '@vueuse/core'
 import { resolveLines } from '~~/shared/rules/startingEquipment'
 
 definePageMeta({ layout: 'blank' })
@@ -57,6 +60,9 @@ const {
   currentStepId,
   state,
   classData,
+  classDbId,
+  subclassDbId,
+  abilityScoreChoicesPayload,
   startingEquipment,
   selectedLineageId,
   speciesDbId,
@@ -74,10 +80,14 @@ const {
 
 const {
   items,
-  resolveClassId,
-  resolveSubclassId,
-  resolveItemIds,
 } = useBuilderEntities(() => state.value.ruleset)
+
+const { openDraft, refreshAccess } = useDraftAccess()
+await openDraft()
+// The access may be removed while the wizard is open.
+useEventListener(document, 'visibilitychange', () => {
+  if (!document.hidden) void refreshAccess()
+})
 
 const router = useRouter()
 const online = useOnline()
@@ -120,8 +130,7 @@ async function handleSubmit() {
       return
     }
 
-    // Résolution name → dbId au moment du submit
-    const classId = resolveClassId(classData.value.dbName)
+    const classId = classDbId.value
     if (!classId) {
       toast.add({
         title: 'Classe introuvable en base',
@@ -131,7 +140,7 @@ async function handleSubmit() {
       submitting.value = false
       return
     }
-    const subclassId = resolveSubclassId(classData.value.dbName, state.value.subclass ?? null)
+    const subclassId = subclassDbId.value
     if (state.value.subclass && !subclassId) {
       toast.add({
         title: 'Sous-classe introuvable',
@@ -147,7 +156,7 @@ async function handleSubmit() {
     const speciesId = speciesDbId.value
     const backgroundId = backgroundDbId.value
     const pactWeaponItemId = pactBoon.value === 'blade' && state.value.pactWeaponItemName
-      ? resolveItemIds([state.value.pactWeaponItemName]).ids[0] ?? null
+      ? resolveLines(startingEquipment.value.lines.filter(line => line.name === state.value.pactWeaponItemName), items.value).entries[0]?.itemId ?? null
       : null
 
     const isGrimoire = spellRules.value?.learning === 'spellbook'
@@ -187,6 +196,7 @@ async function handleSubmit() {
         return scores
       })(),
       classSkills: state.value.skills,
+      abilityScoreChoices: abilityScoreChoicesPayload.value,
       choicePicks: choicePicksPayload.value,
       featurePicks: featurePicksPayload.value,
       // classSavingThrows retiré : les JS sont DÉRIVÉS du porteur de la classe principale (F3 tranche 2).

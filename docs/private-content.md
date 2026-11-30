@@ -29,7 +29,7 @@ section. Une section absente compte 0 élément :
 
 ```json
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "pack": { "key": "fake-pack", "name": "Paquet factice" },
   "files": ["classes.json", "spells.json"],
   "counts": {
@@ -49,6 +49,7 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
 - **Références** : `{ "key": "…" }` pour un élément du paquet, `{ "publicName": "…" }` pour un élément public.
 - **Listes de sorts** : un sort du paquet cite ses classes et ses sous-classes. Les sorts publics d'une classe ou d'une
   sous-classe du paquet vont dans son champ `publicSpells`.
+- **`description`** d'une classe ou d'une espèce : le texte de sa carte dans l'assistant (`null` possible).
 - **Classe** : elle a besoin d'une capacité `proficiency_grant` et, si elle a des sous-classes, d'une capacité qui
   donne ce choix au niveau `subclassLevel`. `allowsMulticlass: false` interdit de la combiner avec une autre.
 - **Sort** : `isTouch` dit s'il se lance au contact (`range` vaut alors 1,5). À `false`, une portée de 1,5 est une vraie
@@ -70,14 +71,16 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
   - `rollTables` contient les tables, et `rollTable` relie une capacité à l'une d'elles. Leurs lignes couvrent tout le dé.
   - Un sort cite les historiques qui l'ajoutent aux listes (`backgrounds`). Pour un sort public, c'est le champ
     `publicSpells` de l'historique. `rangeLabel` remplace une portée sans distance précise (« À vue »).
-  - `startingEquipment` et `suggestions` sont enregistrés, mais l'assistant ne les lit pas encore.
+  - L'assistant lit `startingEquipment` et `suggestions`. Un objet se cherche d'abord dans le paquet, puis parmi les
+    objets publics ; le contenu d'un sac est toujours public.
+- **Nom d'une capacité qui porte un choix d'options** : c'est le titre que voit le joueur, même pour un `choice_carrier`.
 - **Options propres à une classe** : elles ont le tag `class_option`, un `optionKey` et un propriétaire. Le choix qui
   les propose a la même clé dans son `optionSource`. Avec `isSwappable`, on peut
   changer d'option depuis la fiche, à tout moment.
 
 ### Commandes
 
-L'instance visée doit déjà avoir le chargeur et la migration 0192. Donner le secret par l'environnement, jamais dans
+L'instance visée doit déjà avoir le chargeur et la migration 0194. Donner le secret par l'environnement, jamais dans
 l'URL, et éviter qu'il reste dans l'historique du terminal :
 
 ```bash
@@ -106,6 +109,25 @@ Pour la production :
 5. Vérifier que le catalogue public n'a pas changé, puis donner les accès dans `/admin`.
 
 Terminer par `unset SEED_SECRET`.
+
+## Ce que voit un compte
+
+Le modèle est dans [D49](decisions.md#d49).
+
+- **Avec accès** : la création, la montée de niveau et la nouvelle fiche proposent le contenu privé, avec l'étiquette
+  « Privé ». Un sort ou un objet privé ne s'ajoute qu'en ligne, une fois les modifications de la fiche envoyées. Un
+  sort sans liste de classe s'ajoute sur la fiche, avec le filtre « Sans liste de classe ».
+- **Sans accès** : les mêmes réponses que sans contenu privé.
+- **Après un retrait** : la fiche garde ce qu'elle porte et reste jouable, même hors ligne, mais rien ne s'y ajoute et
+  ses niveaux privés sont bloqués. Le brouillon de création perd ses choix privés et garde ses textes. Un onglet
+  resté ouvert garde en mémoire le catalogue déjà chargé, jusqu'à sa prochaine lecture.
+- **Déconnexion ou changement de compte** : l'appareil oublie les caches, le brouillon et les copies des fiches. Une
+  fiche qui a des modifications en attente est mise de côté jusqu'au retour de son compte.
+
+**Pour ajouter une route privée**, la placer dans `server/api/private-catalog/`, avec `getRequestPackIds(event)`, et
+l'ajouter à `test/unit/privateCatalog.test.ts`. Ne jamais utiliser un préfixe que le service worker garde (voir
+`runtimeCaching` dans `nuxt.config.ts`) : `no-store` ne suffit pas. Une page qui lit ces routes ne doit pas les appeler
+pendant le rendu serveur, car son HTML reste 30 jours dans le cache.
 
 ## Contrôler qu'aucun nom privé n'est publié
 
@@ -152,11 +174,20 @@ tout de suite, sans attendre la fin de la session.
 | `POST /api/access/users/search` | Comptes dont le nom ou l'email contient `query` |
 | `POST /api/access/packs/:packId/users` | Donne l'accès au compte `userId` |
 | `DELETE /api/access/packs/:packId/users/:userId` | Retire l'accès |
-| `GET /api/account/permissions` | Dit si le lien vers `/admin` doit s'afficher (tout compte connecté) |
+| `GET /api/account/permissions` | Dit si le lien vers `/admin` doit s'afficher et si le compte a du contenu privé (tout compte connecté) |
 
 `server/middleware/access-authz.ts` refuse tout `/api/access/**` sans session (401) ou sans le rôle admin (403).
 Les routes à `SEED_SECRET` (`/api/admin/seed`, `/api/admin/ker-nethalas/**`, `/api/admin/content-packs/**`) sont
 sous un autre préfixe et fonctionnent sans session.
+
+`server/middleware/private-catalog-authz.ts` refuse tout `/api/private-catalog/**` sans session (401) et relit les
+paquets du compte à chaque requête.
+
+| Route du catalogue d'un compte | Rôle |
+|---|---|
+| `GET /api/private-catalog/{classes,species,species/:id,backgrounds,feats,invocations,class-features,progressions,feature-options,items}` | Comme la route publique du même nom, avec le contenu du compte |
+| `GET /api/private-catalog/spells` | Sorts, par `classId`, `subclassId` et `backgroundId`, ou sans liste de classe (`unlisted=1`) |
+| `GET /api/private-catalog/details` | Ce que demandent les cartes et les choix privés : descriptions, capacités, dons donnés, prérequis, types de créature |
 
 | Route du chargeur | Rôle |
 |---|---|

@@ -25,7 +25,7 @@ import {
 } from './effects'
 
 // To increase when a file written for the previous format can no longer be read as is.
-export const PACK_FORMAT_VERSION = 4
+export const PACK_FORMAT_VERSION = 5
 
 export const CONTENT_SECTIONS = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'rollTables', 'features', 'spells', 'items'] as const
 export type ContentSection = (typeof CONTENT_SECTIONS)[number]
@@ -68,6 +68,7 @@ export const equipmentGroupSchema = z.union([
 const classSchema = z.object({
   key: contentKeySchema,
   name: textSchema,
+  description: descriptionSchema,
   hitDice: z.enum(['1d6', '1d8', '1d10', '1d12']),
   subclassLevel: classLevelSchema,
   spellcastingType: z.enum(SPELLCASTING_TYPES),
@@ -95,6 +96,7 @@ const subclassSchema = z.object({
 const speciesSchema = z.object({
   key: contentKeySchema,
   name: textSchema,
+  description: descriptionSchema,
   size: z.enum(Object.keys(CREATURE_SIZE_LABELS) as [CreatureSizeCode, ...CreatureSizeCode[]]),
   speed: z.number().int().min(0),
   creatureTypes: z.array(creatureTypeEnum).min(1),

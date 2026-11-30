@@ -13,6 +13,8 @@ import {
   chosenOptionIndex,
   emptySelection,
   expandEquipment,
+  getPickedItemId,
+  getPickValue,
   groupKey,
   groupOptions,
   optionLabel,
@@ -204,5 +206,43 @@ describe('resolveLines', () => {
   it('range à part ce que le catalogue ne connaît pas, objets sur mesure compris', () => {
     const items: CatalogItem[] = [{ id: 1, name: 'Dague', itemType: 'weapon', properties: {}, isCustom: true }]
     expect(resolveLines([{ name: 'Dague', quantity: 1 }, { name: 'Épée vorpale', quantity: 1 }], items)).toEqual({ entries: [], unresolved: ['Dague', 'Épée vorpale'] })
+  })
+})
+
+describe('starting equipment and private homonyms', () => {
+  const item = (id: number, name: string, packId: number | null = null) =>
+    ({ id, name, itemType: 'equipment' as const, properties: { category: 'Focaliseur factice' }, isCustom: false, packId })
+  // The private rows come first, and another pack has the same name.
+  const items = [item(90, 'Livre', 7), item(91, 'Livre', 8), item(1, 'Livre'), item(92, 'Objet factice', 7)]
+  const getEquipment = (groups: EquipmentGroup[], picks: Record<string, string> = {}, packId?: number) => {
+    const { lines } = expandEquipment({ source: groups }, { options: {}, picks }, { source: packId })
+    return resolveLines(lines, items)
+  }
+
+  it('gives the public item to a public class, and never a private one', () => {
+    expect(getEquipment([{ fixed: [{ item: 'Livre' }] }])).toEqual({ entries: [{ itemId: 1, quantity: 1 }], unresolved: [] })
+    expect(getEquipment([{ fixed: [{ item: 'Objet factice' }] }]).unresolved).toEqual(['Objet factice'])
+  })
+
+  it('gives the item of its own pack to a private class, then a public one', () => {
+    expect(getEquipment([{ fixed: [{ item: 'Livre' }] }], {}, 7).entries).toEqual([{ itemId: 90, quantity: 1 }])
+    expect(getEquipment([{ fixed: [{ item: 'Livre' }] }], {}, 9).entries).toEqual([{ itemId: 1, quantity: 1 }])
+    expect(getEquipment([{ fixed: [{ item: 'Objet factice' }] }], {}, 8).unresolved).toEqual(['Objet factice'])
+  })
+
+  it('always fills a pack with public items', () => {
+    const { entries } = getEquipment([{ fixed: [{ pack: 'scholar' }, { item: 'Livre' }] }], {}, 7)
+    expect(entries).toEqual([{ itemId: 1, quantity: 1 }, { itemId: 90, quantity: 1 }])
+  })
+
+  it('keeps the item that was picked among homonyms', () => {
+    const groups: EquipmentGroup[] = [{ fixed: [{ pick: { category: 'Focaliseur factice' } }] }]
+    const candidates = candidatesFor({ category: 'Focaliseur factice' }, items)
+    for (const candidate of candidates) {
+      const pick = getPickValue(candidate)
+      expect(getPickedItemId(pick)).toBe(candidate.packId === null ? null : candidate.id)
+      expect(getEquipment(groups, { [pickKey('source', 0, 0, 0)]: pick }).entries).toEqual([{ itemId: candidate.id, quantity: 1 }])
+    }
+    expect(getPickValue(items[2]!)).toBe('Livre')
   })
 })

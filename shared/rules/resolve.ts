@@ -239,6 +239,31 @@ export function isPickChoice(c: ResolvedChoice): boolean {
   return PICK_CHOICE_KINDS.includes(c.kind) && !isClassSkillChoice(c)
 }
 
+export interface FeatLevelUp {
+  newFeatId: number | null
+  /** Features already held, the feats that the background gives included. */
+  heldIds: readonly number[]
+  isImprovementLevel: boolean
+  classLevels: Record<number, number>
+  subclassIds: number[]
+}
+
+/** Choices of the feat taken at this level, and those of the older ones whose option may now be replaced. */
+export function featChoicesAtLevelUp(catalog: Catalog, levelUp: FeatLevelUp): ResolvedChoice[] {
+  const { newFeatId, heldIds, isImprovementLevel, classLevels, subclassIds } = levelUp
+  const featIds = [...(newFeatId === null ? [] : [newFeatId]), ...(isImprovementLevel ? heldIds : [])]
+  const { choices } = resolveChoices({
+    classLevels, subclassIds, featIds, featureIds: [...heldIds, ...featIds], ignorePrerequisites: true,
+  }, catalog)
+  return choices.flatMap((choice) => {
+    if (choice.ownerFeatId === undefined) return []
+    if (choice.ownerFeatId === newFeatId) return [choice]
+    return choice.replaceable && (REPLACEABLE_EVERY_LEVEL_KINDS as readonly ChoiceKind[]).includes(choice.kind)
+      ? [{ ...choice, count: 0, remaining: 0 }]
+      : []
+  })
+}
+
 // Points de choix d'une classe devenus dus en la passant de `fromLevel` à `toLevel` (level-up). Une classe
 // rejointe (`fromLevel` 0, autre que `mainClassId`) reçoit ceux de son porteur de multiclassage. Les choix d'une
 // sous-classe ne se résolvent qu'une fois la sous-classe connue : celle d'avant le level-up pour l'état de départ,

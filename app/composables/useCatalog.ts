@@ -1,10 +1,11 @@
 import { resolveChoices, type Catalog, type CharacterProjection, type ResolvedChoice } from '~~/shared/rules/resolve'
 
-// Le front lit le catalogue cachable (`/api/catalog/progressions`) puis exécute `resolveChoices`
+// Le front lit le catalogue (`progressions`) puis exécute `resolveChoices`
 // LOCALEMENT contre une projection du perso. Seuls les points de choix seedés y figurent.
 export function useCatalog() {
   const { extendedQuery } = useExtendedContent()
-  const { data: catalog } = useFetch<Catalog>('/api/catalog/progressions', {
+  const { data: catalog } = useFetch<Catalog>(useCatalogUrl('progressions'), {
+    ...SHARED_REQUEST,
     query: extendedQuery,
     default: () => ({ progressions: [] }),
   })

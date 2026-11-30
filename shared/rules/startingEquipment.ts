@@ -25,6 +25,9 @@ export type EquipmentGroup = { fixed: EquipmentRef[] } | { options: EquipmentOpt
 // donc pas à un changement de classe ou d'historique, et reviennent si l'on y revient.
 export type EquipmentSources = Record<string, EquipmentGroup[]>
 
+/** Pack of each source; none for a public one. Its items are found in its pack first, then among the public ones. */
+export type EquipmentPacks = Record<string, number | null | undefined>
+
 export interface EquipmentSelection {
   options: Record<string, number>
   picks: Record<string, string>
@@ -34,6 +37,9 @@ export interface EquipmentLine {
   name: string
   quantity: number
   itemType?: ItemType
+  packId?: number
+  /** Private item picked by the player. */
+  itemId?: number
 }
 
 export interface PickSlot {
@@ -53,6 +59,7 @@ export interface CatalogItem {
   itemType: ItemType
   properties: unknown
   isCustom: boolean
+  packId?: number | null
 }
 
 export const EQUIPMENT_PACKS = {
@@ -183,15 +190,26 @@ export function candidatesFor(selector: ItemSelector, items: readonly CatalogIte
     .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
 }
 
+const PRIVATE_PICK = /^private:(\d+):(.+)$/s
+
+/** What a selection keeps of a picked item: its name, or its id as well when a public item may have the same one. */
+export const getPickValue = ({ id, name, packId }: Pick<CatalogItem, 'id' | 'name' | 'packId'>): string =>
+  packId == null ? name : `private:${id}:${name}`
+
+export const getPickedItemId = (pick: string): number | null => {
+  const id = PRIVATE_PICK.exec(pick)?.[1]
+  return id === undefined ? null : Number(id)
+}
+
 export const emptySelection = (): EquipmentSelection => ({ options: {}, picks: {} })
 
-export function expandEquipment(sources: EquipmentSources, selection: EquipmentSelection): ExpandedEquipment {
+export function expandEquipment(sources: EquipmentSources, selection: EquipmentSelection, packs: EquipmentPacks = {}): ExpandedEquipment {
   const merged = new Map<string, EquipmentLine>()
-  const add = (name: string, quantity: number, itemType?: ItemType) => {
-    const key = `${name}|${itemType ?? ''}`
+  const add = (name: string, quantity: number, { itemType, packId, itemId }: Pick<EquipmentLine, 'itemType' | 'packId' | 'itemId'> = {}) => {
+    const key = `${name}|${itemType ?? ''}|${packId ?? ''}|${itemId ?? ''}`
     const line = merged.get(key)
     if (line) line.quantity += quantity
-    else merged.set(key, { name, quantity, ...(itemType ? { itemType } : {}) })
+    else merged.set(key, { name, quantity, ...(itemType && { itemType }), ...(packId != null && { packId }), ...(itemId != null && { itemId }) })
   }
 
   let po = 0
@@ -201,13 +219,15 @@ export function expandEquipment(sources: EquipmentSources, selection: EquipmentS
     groups.forEach((group, g) => {
       const o = chosenOptionIndex(group, selection, source, g)
       groupOptions(group)[o]!.refs.forEach((ref, r) => {
-        if ('item' in ref) add(ref.item, ref.quantity ?? 1, ref.itemType)
+        if ('item' in ref) add(ref.item, ref.quantity ?? 1, { itemType: ref.itemType, packId: packs[source] ?? undefined })
         else if ('pack' in ref) EQUIPMENT_PACKS[ref.pack].items.forEach(it => add(it.item, 'quantity' in it ? it.quantity : 1))
         else if ('po' in ref) po += ref.po
         else {
           const key = pickKey(source, g, o, r)
           const picked = selection.picks[key]
-          if (picked) add(picked, 1)
+          const itemId = picked && getPickedItemId(picked)
+          if (itemId) add(PRIVATE_PICK.exec(picked)![2]!, 1, { itemId })
+          else if (picked) add(picked, 1)
           else missingPicks.push({ key, selector: ref.pick })
         }
       })
@@ -221,7 +241,10 @@ export function resolveLines(lines: readonly EquipmentLine[], items: readonly Ca
   const entries: { itemId: number, quantity: number }[] = []
   const unresolved: string[] = []
   for (const line of lines) {
-    const found = items.find(it => !it.isCustom && it.name === line.name && (!line.itemType || it.itemType === line.itemType))
+    const homonyms = items.filter(it => !it.isCustom && it.name === line.name && (!line.itemType || it.itemType === line.itemType))
+    const found = line.itemId != null
+      ? items.find(it => it.id === line.itemId)
+      : homonyms.find(it => line.packId != null && it.packId === line.packId) ?? homonyms.find(it => it.packId == null)
     if (found) entries.push({ itemId: found.id, quantity: line.quantity })
     else unresolved.push(line.name)
   }

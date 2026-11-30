@@ -6,7 +6,7 @@ import type { Ruleset } from '~~/shared/rules/ruleset'
 /**
  * Picker de sous-race PILOTÉ PAR LE CATALOGUE pour les espèces « base + lignée » (D17) : expose les
  * lignées sous la MÊME forme que le blob `RaceData` (plus leur `lineageId`), si bien que `StepRace`
- * fonctionne sans réécriture. `baseName` est RÉACTIF ; `lineageSubraces` reste `[]` tant que la
+ * fonctionne sans réécriture. `base` est RÉACTIF ; `lineageSubraces` reste `[]` tant que la
  * structure chargée ne correspond pas à la base courante (évite un flash pendant le refetch).
  * Une espèce SANS lignée est acceptée (`lineageSubraces` vide) : seuls ses effets servent alors.
  */
@@ -30,28 +30,33 @@ interface CatalogSpeciesRich {
   lineages: CatalogLineage[]
 }
 
-export function useSpeciesLineages(baseName: MaybeRefOrGetter<string | null>, ruleset: MaybeRefOrGetter<Ruleset>) {
+/** `base`: the name of a public species, or the id of a private one, which may share its name. */
+export function useSpeciesLineages(base: MaybeRefOrGetter<string | number | null>, ruleset: MaybeRefOrGetter<Ruleset>) {
   const { extended, extendedQuery } = useExtendedContent()
+  const { hasPrivateContent } = useContentAccess()
   const speciesQuery = useCatalogQuery(ruleset)
-  const { data: species, status: speciesStatus } = useFetch<{ id: number, name: string }[]>('/api/catalog/species', {
+  const { data: species, status: speciesStatus } = useFetch<{ id: number, name: string, packId?: number }[]>(useCatalogUrl('species'), {
+    ...SHARED_REQUEST,
     query: speciesQuery,
     default: () => [],
   })
   const baseSpeciesId = computed(() => {
-    const n = toValue(baseName)?.trim().toLowerCase()
+    const value = toValue(base)
+    if (typeof value === 'number') return value
+    const n = value?.trim().toLowerCase()
     if (!n) return null
-    return species.value?.find(s => s.name.trim().toLowerCase() === n)?.id ?? null
+    return species.value?.find(s => s.packId == null && s.name.trim().toLowerCase() === n)?.id ?? null
   })
 
   // Charge la structure riche dès que l'id de base est connu (immediate:false → pas d'appel à id=0).
   // ⚠️ `watch: false` FIGE la clé à la création : les instances nées sur la même URL partagent une entrée
-  // dont le handler est celui de la première. Tous les appelants doivent dériver `baseName` du même état.
+  // dont le handler est celui de la première. Tous les appelants doivent dériver `base` du même état.
   const { data: rich, refresh } = useFetch<CatalogSpeciesRich | null>(
-    () => `/api/catalog/species/${baseSpeciesId.value ?? 0}`,
+    useCatalogUrl(() => `species/${baseSpeciesId.value ?? 0}`),
     { query: extendedQuery, default: () => null, immediate: false, watch: false },
   )
   // Refetch quand la base OU le drapeau étendu change (les lignées gatées apparaissent/disparaissent).
-  watch([baseSpeciesId, extended], ([id]) => {
+  watch([baseSpeciesId, extended, hasPrivateContent], ([id]) => {
     if (id) refresh()
   }, { immediate: true })
 
@@ -79,7 +84,7 @@ export function useSpeciesLineages(baseName: MaybeRefOrGetter<string | null>, ru
   }
   // Tant que c'est faux, `effectsFor` rend `[]` par défaut de chargement, pas parce que l'espèce n'a rien.
   const effectsLoaded = computed(() => {
-    if (!toValue(baseName)) return true
+    if (!toValue(base)) return true
     if (baseSpeciesId.value == null) return speciesStatus.value === 'success'
     return rich.value?.id === baseSpeciesId.value
   })

@@ -23,6 +23,7 @@ import { combinedSpellSlots } from '~~/shared/rules/spellSlots'
 import { multiclassSkillGrant } from '~~/shared/rules/multiclass'
 import { isGrantSource } from '~~/shared/rules/spellGrants'
 import { choicesGainedAtLevelUp, isPickChoice, type ResolvedChoice } from '~~/shared/rules/resolve'
+import { loadBackgroundFeatureIds } from '~~/server/utils/sheetFeatures'
 import { learnedSpellsError, replacedSpellError } from '~~/server/utils/spellLearning'
 import { loadSpellcastings, spellcastingClassColumns } from '~~/server/utils/classSpellcasting'
 import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
@@ -327,7 +328,7 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     subclassIdsAfter: subclassAfter != null ? [subclassAfter] : [],
   })
   const totalLevel = currentClasses.reduce((sum, { level }) => sum + level, 0) + 1
-  const heldIds = [...await ownedFeatureIds(db, characterSheetId)]
+  const heldIds = [...new Set([...await ownedFeatureIds(db, characterSheetId), ...await loadBackgroundFeatureIds(db, charSheet.backgroundId)])]
   if (d.asiChoice === 'feat' && d.featureId != null) {
     const featError = await getFeatError(db, [{ featureId: d.featureId, level: totalLevel }], {
       speciesId: charSheet.speciesId, backgroundId: charSheet.backgroundId, level: totalLevel, heldIds,

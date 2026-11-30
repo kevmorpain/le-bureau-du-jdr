@@ -363,6 +363,7 @@ Les types se dérivent du schéma Drizzle : ne pas redéfinir de types pour les 
 - Valider les corps avec `readValidatedBody` et un schéma Zod de `shared/utils/`
 - Lire un id de route avec `requireRouteId` (`server/utils/routeId.ts`), jamais `Number()`, qui accepte `0x1` ou `1.0`
 - `/api/access/**` (page `/admin`, accès au contenu privé) est réservé aux admins par `server/middleware/access-authz.ts` ; `/api/admin/**` est aux scripts, avec `SEED_SECRET` et sans session. Aucune route n'écrit `users.is_admin` : voir [`docs/private-content.md`](docs/private-content.md)
+- `/api/private-catalog/**` sert à un compte son catalogue, privé compris (`private-catalog-authz.ts`, `getRequestPackIds`) : jamais en cache, ni sous un préfixe que le service worker garde, ni pendant le rendu serveur ([D49](docs/decisions.md#d49))
 
 ### État
 
@@ -380,7 +381,7 @@ Les types se dérivent du schéma Drizzle : ne pas redéfinir de types pour les 
 
 ### Création de personnage
 
-`app/pages/characters/new.vue` — assistant de 6 à 8 étapes (Race → Classe → Carac. → Bonus carac. → Don bonus → Sorts → Description → Équipement ; Bonus carac. et Sorts selon le niveau et la classe) : [`docs/character-builder.md`](docs/character-builder.md).
+`app/pages/characters/new.vue` — assistant de 7 à 9 étapes (Race → Classe → Historique → Carac. → Bonus carac. → Don bonus → Sorts → Description → Équipement ; Bonus carac. et Sorts selon le niveau et la classe) : [`docs/character-builder.md`](docs/character-builder.md).
 
 ### Montée de niveau
 

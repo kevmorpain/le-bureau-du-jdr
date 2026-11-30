@@ -64,12 +64,22 @@
 </template>
 
 <script lang="ts" setup>
+import { useEventListener } from '@vueuse/core'
 import { levelUpSheetKey, type CharacterSheetWithASI } from '~/composables/useLevelUp'
 
 definePageMeta({ layout: 'blank' })
 
 const route = useRoute()
 const id = computed(() => route.params.id as string)
+
+const { loadAccess } = useContentAccess()
+// The access may be removed while the wizard is open.
+if (import.meta.client) {
+  useEventListener(document, 'visibilitychange', () => {
+    if (!document.hidden) void loadAccess()
+  })
+}
+await loadAccess()
 
 const { data: charSheetData, status } = await useFetch<CharacterSheetWithASI>(
   () => `/api/character_sheets/${id.value}`,

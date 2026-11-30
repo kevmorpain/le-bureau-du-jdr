@@ -31,7 +31,7 @@
             </div>
             <div class="flex gap-1.5 mt-1 flex-wrap">
               <UBadge
-                :color="cls.id"
+                :color="getClassBadgeColor(cls)"
                 variant="subtle"
                 size="md"
               >
@@ -39,7 +39,7 @@
               </UBadge>
               <UBadge
                 v-if="classRules.get(cls.id)?.hitDie"
-                :color="cls.id"
+                :color="getClassBadgeColor(cls)"
                 variant="subtle"
                 size="md"
               >
@@ -53,7 +53,7 @@
         </div>
         <div class="flex gap-3 text-xs">
           <span class="text-muted">
-            JS : <span :style="`color: ${cls.color}`">{{ savingThrowsLabel(cls.dbName) }}</span>
+            JS : <span :style="`color: ${cls.color}`">{{ savingThrowsLabel(cls) }}</span>
           </span>
           <span
             v-if="classRules.get(cls.id)?.casting"
@@ -195,16 +195,16 @@
         </div>
       </template>
 
-      <template v-if="featurePickChoices.length">
+      <template v-if="classFeaturePickChoices.length">
         <USeparator class="my-6" />
         <div class="space-y-3">
           <template
-            v-for="choice in featurePickChoices"
+            v-for="choice in classFeaturePickChoices"
             :key="choice.progressionId"
           >
             <FeaturePickPicker
               v-model="state.featurePicks[choice.progressionId]"
-              :title="choiceTitle(choice) ?? 'Choix'"
+              :title="getChoiceTitle(choice) ?? 'Choix'"
               :count="choice.count"
               :options="choice.options"
               :owner-level="choice.classLevel"
@@ -282,12 +282,13 @@
                 :key="sub.id"
                 type="button"
                 class="px-3 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer"
-                :class="state.subclass === sub.name
+                :class="subclassDbId === sub.id
                   ? 'border-amber-500 bg-amber-500/10 text-amber-400'
                   : 'border-(--ui-border) bg-(--ui-bg) text-muted hover:border-amber-500/40'"
-                @click="selectSubclass(sub.name)"
+                @click="selectSubclass(sub)"
               >
                 {{ sub.name }}
+                <PrivateBadge v-if="sub.packId" />
               </button>
             </div>
           </div>
@@ -401,6 +402,7 @@ import type { AbilityKey } from '~/data/character-builder'
 import { isGatedSource } from '~~/shared/rules/source'
 import { averageBaseHitPoints } from '~~/shared/rules/hitPoints'
 import type { PactBoon } from '~~/shared/rules/pactBoon'
+import type { ClassCard } from '~/utils/contentCards'
 
 const PACT_BOON_NOTES: Record<PactBoon, string> = {
   chain: 'Le sort Appel de familier sera ajouté à votre grimoire.',
@@ -426,11 +428,14 @@ const {
   classSkillConflictLabels,
   classChoices,
   featurePickChoices,
+  classFeaturePickChoices,
   featurePicksElsewhere,
+  subclassDbId,
+  resetSpells,
   pactBoon,
   ownedFor,
   optionValuesOf,
-  CLASSES,
+  classCards,
   SKILLS,
   ABILITY_SHORT,
   ruleset,
@@ -440,21 +445,24 @@ const {
 // Gating : les classes d'extension (source gatée) ne sont visibles qu'avec le toggle « Étendu ».
 const { extended } = useExtendedContent()
 const filteredClasses = computed(() =>
-  CLASSES.filter(c => !c.source || !isGatedSource(c.source) || extended.value),
+  classCards.value.filter(c => !c.source || !isGatedSource(c.source) || extended.value),
 )
 
 const { resolveClassId, classProficienciesFor, hitDieFor, castingFor } = useBuilderEntities(ruleset)
+const getDbId = (card: ClassCard) => card.dbId ?? resolveClassId(card.dbName)
 const classRules = computed(() => new Map(filteredClasses.value.map((c) => {
-  const dbId = resolveClassId(c.dbName)
+  const dbId = getDbId(c)
   return [c.id, { hitDie: hitDieFor(dbId), casting: castingFor(dbId) }]
 })))
-const savingThrowsLabel = (dbName: string) => classProficienciesFor(resolveClassId(dbName)).savingThrows
+const savingThrowsLabel = (card: ClassCard) => classProficienciesFor(getDbId(card)).savingThrows
   .flatMap(e => e.type === 'saving_throw_proficiency' ? [ABILITY_SHORT[e.value.ability]] : [])
   .join('+')
 
-const { data: allSpells } = useFetch<Array<{ id: number, name: string }>>('/api/spells', {
+const { data: allSpells } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('spells'), {
+  ...SHARED_REQUEST,
   query: useCatalogQuery(ruleset),
 })
+const getChoiceTitle = useChoiceTitle()
 const knownSpellNames = computed(() => {
   const ids = new Set<number>([
     ...state.value.selectedCantrips,
@@ -519,25 +527,22 @@ function rollAllHp() {
   )
 }
 
-// Another class or subclass has another spell list: a hidden spell would stay chosen, and the server would refuse it.
-function resetSpells() {
-  state.value.selectedCantrips = []
-  state.value.selectedSpells = []
-  state.value.preparedSpells = []
-}
-
-function selectSubclass(name: string) {
-  if (state.value.subclass === name) return
+function selectSubclass({ id, name }: { id: number, name: string }) {
+  if (subclassDbId.value === id) return
   if (state.value.subclass) resetSpells()
   state.value.subclass = name
+  state.value.subclassId = id
 }
 
 function selectClass(id: string) {
   if (state.value.classId !== id) resetSpells()
+  // The options of the background and of the feats do not depend on the class.
+  const keptChoices = featurePickChoices.value.filter(choice => choice.ownerClassId == null)
+  state.value.featurePicks = Object.fromEntries(keptChoices.map(choice => [choice.progressionId, state.value.featurePicks[choice.progressionId] ?? []]))
   state.value.classId = id
   state.value.subclass = null
+  state.value.subclassId = null
   state.value.skills = []
-  state.value.featurePicks = {}
   state.value.expertiseSkills = []
   state.value.hpMode = 'average'
   state.value.hpRolled = null

@@ -463,7 +463,29 @@
           </div>
         </template>
         <div
-          v-if="!Object.keys(filteredSpellsByLevel).length"
+          v-if="offListRituals.length"
+          class="mb-4"
+        >
+          <p class="text-xs font-bold uppercase tracking-wider text-muted mb-1">
+            {{ $t('builder.spells.off_list_rituals') }}
+          </p>
+          <p class="text-xs text-muted mb-2">
+            {{ $t('builder.spells.off_list_rituals_hint') }}
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <SpellCardBuilder
+              v-for="spell in offListRituals"
+              :key="spell.id"
+              :spell="spell"
+              :selected="state.selectedSpells.includes(spell.id)"
+              :character-level="state.level"
+              :spellcasting-mod="spellcastingMod"
+              @click="toggleSpell(spell.id)"
+            />
+          </div>
+        </div>
+        <div
+          v-if="!Object.keys(filteredSpellsByLevel).length && !offListRituals.length"
           class="text-sm text-muted italic py-4"
         >
           Aucun sort correspondant.
@@ -488,8 +510,10 @@ const {
   spellsNeeded,
   preparedLimit,
   freeListPicks,
-  spellListClassName,
-  spellListSubclassId,
+  classSpellQuery,
+  hasPrivateContent,
+  classDbId,
+  details,
   schoolRestriction,
   pactBoon,
   ABILITY_SHORT,
@@ -507,8 +531,9 @@ const filterRitual = ref(false)
 
 const catalogQuery = useCatalogQuery(ruleset)
 
-const { data: allSpells, pending } = useFetch<Spell[]>('/api/spells', {
-  query: computed(() => ({ className: spellListClassName.value, subclassId: spellListSubclassId.value, ...catalogQuery.value })),
+const spellsUrl = useCatalogUrl('spells')
+const { data: allSpells, pending } = useFetch<Spell[]>(spellsUrl, {
+  query: computed(() => ({ ...classSpellQuery.value, ...catalogQuery.value })),
   immediate: true,
 })
 
@@ -523,7 +548,8 @@ function mergeSpellNames(spells: Spell[] | null | undefined) {
 
 watch(allSpells, mergeSpellNames, { immediate: true })
 
-const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>('/api/spells', {
+const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>(spellsUrl, {
+  ...SHARED_REQUEST,
   query: catalogQuery,
   immediate: true,
 })
@@ -575,6 +601,21 @@ function applyFilters(list: Spell[]) {
 }
 
 const filteredCantrips = computed(() => applyFilters(cantrips.value))
+
+// A class may prepare the rituals of every class list. A spell in no list is only added by hand, on the sheet.
+const canPrepareAnyRitual = computed(() => hasPrivateContent.value && spellRules.value?.ritualCasting === 'any')
+const { data: unlistedSpells } = useAsyncData<Spell[] | null>(
+  () => `builder-unlisted-spells-${canPrepareAnyRitual.value}-${JSON.stringify(catalogQuery.value)}`,
+  () => canPrepareAnyRitual.value
+    ? $fetch<Spell[]>('/api/private-catalog/spells', { query: { ...catalogQuery.value, unlisted: '1' } })
+    : Promise.resolve(null),
+)
+const offListRituals = computed<Spell[]>(() => {
+  if (!canPrepareAnyRitual.value || !unlistedSpells.value || !allSpells.value) return []
+  const excludedIds = new Set([...allSpells.value, ...unlistedSpells.value].map(spell => spell.id))
+  return applyFilters(allCantripsData.value ?? [])
+    .filter(spell => spell.ritual && spell.level >= 1 && spell.level <= maxSpellLevel.value && !excludedIds.has(spell.id))
+})
 
 const filteredSpellsByLevel = computed(() => {
   const result: Record<number, Spell[]> = {}
@@ -632,6 +673,13 @@ const spellcastingMod = computed(() => {
   return abilityMod(finalAbilities.value[ab] ?? 10)
 })
 
+const pointStats = useSpellPointStats(() => ({
+  rules: spellRules.value,
+  formula: details.value.classes.find(cls => cls.id === classDbId.value)?.spellPoints,
+  abilities: finalAbilities.value,
+  levels: [{ level: state.value.level, classLevel: state.value.level, profBonus: profBonus.value }],
+}))
+
 const spellCastStats = computed(() => {
   if (!spellcastingInfo.value) return []
   const mod = spellcastingMod.value ?? 0
@@ -639,6 +687,7 @@ const spellCastStats = computed(() => {
     { label: 'DD de sort', value: String(8 + profBonus.value + mod) },
     { label: 'Attaque de sort', value: `+${profBonus.value + mod}` },
     { label: 'Caractéristique', value: ABILITY_SHORT[spellcastingInfo.value.ability] },
+    ...pointStats.value,
   ]
 })
 
@@ -701,12 +750,14 @@ function toggleArcanumSpell(level: number, id: number) {
 
 // Livre des secrets anciens : sorts rituels niv 1 toutes classes
 
-const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>('/api/spells', {
+const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>(spellsUrl, {
+  ...SHARED_REQUEST,
   query: catalogQuery,
   immediate: true,
 })
 
-const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>('/api/catalog/invocations', {
+const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('invocations'), {
+  ...SHARED_REQUEST,
   query: catalogQuery,
   default: () => [],
 })

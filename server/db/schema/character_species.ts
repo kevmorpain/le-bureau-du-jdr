@@ -22,6 +22,8 @@ const characterSpecies = sqliteTable('character_species', {
   source: text('source').$type<Source>().notNull().default('core'),
   packId: integer('pack_id').references(() => contentPacks.id),
   contentKey: text('content_key'),
+  // NULL for public species, whose text is in `app/data/character-builder.ts`.
+  description: text('description'),
   size: text('size').$type<CreatureSize>().notNull(),
   speed: integer('speed').notNull(),
   // NULL: not known.

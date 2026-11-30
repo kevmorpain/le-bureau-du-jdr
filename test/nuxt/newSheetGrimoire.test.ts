@@ -2,11 +2,12 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { getQuery, readBody } from 'h3'
-import { clearNuxtData } from '#app'
+import { clearNuxtData, clearNuxtState } from '#app'
 import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { spells as spellSeeds } from '../../server/db/seeds/data/spells'
 import { abilityScores } from '../fixtures/classSheet'
 import { classSpellcasting } from '../fixtures/spellcasting'
+import { enqueueMutation } from '../../app/utils/offlineQueue'
 
 mockNuxtImport('navigateTo', () => vi.fn())
 
@@ -36,6 +37,15 @@ const characterSpell = (spell: ReturnType<typeof catalogSpell>, over: Record<str
   ...over,
 })
 
+// Made-up private content, with a class of the same name as the public one.
+const PRIVATE_CLERIC_ID = 92
+const PACK_ID = 9
+const PRIVATE_LISTED = { ...catalogSpell('Soins', 951), name: 'Sort listé factice', packId: PACK_ID }
+const PRIVATE_UNLISTED = { ...catalogSpell('Détection de la magie', 952), name: 'Sort sans liste factice', packId: PACK_ID }
+
+let hasPrivateContent: boolean
+let isPrivateCleric: boolean
+const privateQueries: Record<string, unknown>[] = []
 let subclass: typeof DOMAIN | null
 let ownedSpells: ReturnType<typeof characterSpell>[]
 const spellPuts: unknown[] = []
@@ -55,7 +65,14 @@ registerEndpoint(URL, () => ({
   concentratingSpellId: null,
   concentratingOn: null,
   baseAbilityScores: abilityScores({ wis: 16 }),
-  classes: [{ classId: CLERIC_ID, level: 3, isMain: true, class: { name: 'Clerc', hitDice: '1d8', ...classSpellcasting('Clerc') }, subclass }],
+  backgroundId: 30,
+  classes: [{
+    classId: isPrivateCleric ? PRIVATE_CLERIC_ID : CLERIC_ID,
+    level: 3,
+    isMain: true,
+    class: { id: isPrivateCleric ? PRIVATE_CLERIC_ID : CLERIC_ID, packId: isPrivateCleric ? PACK_ID : null, name: 'Clerc', hitDice: '1d8', ...classSpellcasting('Clerc') },
+    subclass,
+  }],
   features: [],
   spellSlots: [{ slotType: 'spellcasting', slotLevel: 1, total: 4, used: 1, created: 0 }],
   proficiencyOverrides: [],
@@ -74,7 +91,7 @@ registerEndpoint(`${URL}/spells`, {
     spellPuts.push(body)
     for (const { spellId } of body) {
       if (!ownedSpells.some(cs => cs.spellId === spellId)) {
-        const spell = [GUIDANCE, MAGIC_MISSILE].find(candidate => candidate.id === spellId)!
+        const spell = [GUIDANCE, MAGIC_MISSILE, PRIVATE_LISTED, PRIVATE_UNLISTED].find(candidate => candidate.id === spellId)!
         ownedSpells = [...ownedSpells, characterSpell(spell)]
       }
     }
@@ -97,6 +114,19 @@ registerEndpoint('/api/spells', (event) => {
   if (className === 'Clerc' && subclassId === String(DOMAIN.id)) return all
   return className === 'Clerc' ? all.filter(spell => spell !== MAGIC_MISSILE) : className ? [MAGIC_MISSILE] : all
 })
+registerEndpoint('/api/account/permissions', () => ({ canManageAccess: false, hasPrivateContent }))
+registerEndpoint('/api/private-catalog/classes', () => [
+  { id: CLERIC_ID, name: 'Clerc', packId: null, spellcastingType: 'full' },
+  { id: PRIVATE_CLERIC_ID, name: 'Clerc', packId: PACK_ID, spellcastingType: 'points' },
+  { id: 93, name: 'Classe factice sans magie', packId: PACK_ID, spellcastingType: 'none' },
+])
+registerEndpoint('/api/private-catalog/spells', (event) => {
+  const query = getQuery(event)
+  privateQueries.push(query)
+  if (query.unlisted) return [PRIVATE_UNLISTED]
+  if (query.classId === String(PRIVATE_CLERIC_ID)) return [PRIVATE_LISTED]
+  return query.classId ? [GUIDANCE] : [GUIDANCE, MAGIC_MISSILE, PRIVATE_LISTED, PRIVATE_UNLISTED]
+})
 for (const part of ['inventory', 'backgrounds', 'spell_slots']) registerEndpoint(`${URL}/${part}`, () => [])
 registerEndpoint(`${URL}/spell-slots`, { method: 'PUT', handler: async event => readBody(event) })
 registerEndpoint('/api/items', () => [])
@@ -105,6 +135,11 @@ const mounted: { unmount: () => void }[] = []
 
 beforeEach(() => {
   clearNuxtData()
+  clearNuxtState(['content-access', 'content-access-status'])
+  localStorage.clear()
+  hasPrivateContent = false
+  isPrivateCleric = false
+  privateQueries.length = 0
   subclass = null
   ownedSpells = [
     characterSpell(BLESS, { isPrepared: true }),
@@ -251,5 +286,79 @@ describe('nouvelle fiche — vue Grimoire', () => {
 
     Array.from(dialog().querySelectorAll<HTMLButtonElement>('.preview button')).find(button => labelOf(button.textContent) === 'Retour à la liste')!.click()
     await vi.waitFor(() => expect(catalog().classList).not.toContain('catalog--preview'))
+  })
+})
+
+describe('adding a private spell to the sheet', () => {
+  const openWindow = async () => {
+    const wrapper = await mountGrimoire()
+    await wrapper.findAll('button').find(button => labelOf(button.text()) === 'Ajouter un sort')!.trigger('click')
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+    return wrapper
+  }
+  const names = () => Array.from(dialog().querySelectorAll('.result__name')).map(name => labelOf(name.textContent).replace(/^[ABR] /, ''))
+  const listChips = () => Array.from(dialog().querySelectorAll<HTMLButtonElement>('[aria-label="Classe"] button'))
+  const clickChip = async (label: string) => {
+    listChips().find(chip => labelOf(chip.textContent) === label)!.click()
+    await flushPromises()
+  }
+  const add = (name: string) => Array.from(dialog().querySelectorAll('.result')).find(row => row.textContent?.includes(name))!.querySelector('input')!.click()
+
+  it('shows nothing private without access, and asks for none of it', async () => {
+    await openWindow()
+    await vi.waitFor(() => expect(names()).toContain('Assistance'))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(listChips().map(chip => labelOf(chip.textContent))).not.toContain('Sans liste de classe')
+    expect(dialog().textContent).not.toMatch(/factice|Privé/)
+    expect(privateQueries).toEqual([])
+  })
+
+  it('opens on the list of the private class, not on that of its public homonym', async () => {
+    hasPrivateContent = true
+    isPrivateCleric = true
+    await openWindow()
+    await vi.waitFor(() => expect(names()).toEqual(['Sort listé factice']))
+    expect(privateQueries).toContainEqual({ classId: String(PRIVATE_CLERIC_ID), backgroundId: '30' })
+    expect(listChips().map(chip => labelOf(chip.textContent))).toEqual(expect.arrayContaining(['Clerc', 'Clerc · Privé', 'Sans liste de classe']))
+    expect(listChips().some(chip => chip.textContent?.includes('sans magie'))).toBe(false)
+
+    await clickChip('Clerc · Privé')
+    await clickChip('Clerc')
+    await vi.waitFor(() => expect(names()).toEqual(['Assistance']))
+    // It is not a class of the character: its background adds nothing to that list.
+    expect(privateQueries).toContainEqual({ classId: String(CLERIC_ID) })
+  })
+
+  it('adds a spell that is in no list, and filters the rituals', async () => {
+    hasPrivateContent = true
+    isPrivateCleric = true
+    const wrapper = await openWindow()
+    await vi.waitFor(() => expect(names()).toEqual(['Sort listé factice']))
+    await clickChip('Clerc · Privé')
+    await vi.waitFor(() => expect(names()).toHaveLength(4))
+    Array.from(dialog().querySelectorAll('label')).find(label => labelOf(label.textContent) === 'Rituel')!.querySelector('input')!.click()
+    await vi.waitFor(() => expect(names()).toEqual(['Sort sans liste factice']))
+
+    await clickChip('Sans liste de classe')
+    await vi.waitFor(() => expect(privateQueries).toContainEqual({ unlisted: '1' }))
+    await vi.waitFor(() => expect(names()).toEqual(['Sort sans liste factice']))
+    add('Sort sans liste factice')
+    await vi.waitFor(() => expect(spellPuts).toEqual([[{ spellId: 952, classId: PRIVATE_CLERIC_ID, isKnown: true, isPrepared: false }]]))
+    await vi.waitFor(() => expect(Object.values(listedSpells(wrapper)).flat()).toContain('Sort sans liste factice'))
+  })
+
+  it('never queues a private spell: changes that wait must be sent first', async () => {
+    hasPrivateContent = true
+    await openWindow()
+    await vi.waitFor(() => expect(listChips().length).toBeGreaterThan(8))
+    await clickChip('Sans liste de classe')
+    await vi.waitFor(() => expect(names()).toContain('Sort sans liste factice'))
+    enqueueMutation({ id: 'pending', ts: 1, characterId: SHEET_ID, endpoint: '/api/unknown', method: 'PUT' })
+    const before = localStorage.getItem(`char:${SHEET_ID}:syncQueue`)
+
+    add('Sort sans liste factice')
+    await vi.waitFor(() => expect(dialog().textContent).toContain('ne s\'ajoute qu\'en ligne'))
+    expect(localStorage.getItem(`char:${SHEET_ID}:syncQueue`)).toBe(before)
+    expect(spellPuts).toEqual([])
   })
 })

@@ -33,31 +33,14 @@
         Chargement…
       </div>
 
-      <div
+      <FeatCards
         v-else
-        class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-      >
-        <button
-          v-for="feat in feats"
-          :key="feat.id"
-          type="button"
-          class="text-left px-4 py-3 rounded-xl border transition-all"
-          :class="state.bonusFeatureId === feat.id
-            ? 'border-amber-500/60 bg-amber-500/10'
-            : 'border-(--ui-border) bg-(--ui-bg) hover:border-(--ui-border-strong)'"
-          @click="toggle(feat.id)"
-        >
-          <div
-            class="font-semibold text-sm"
-            :class="state.bonusFeatureId === feat.id ? 'text-amber-400' : 'text-(--ui-text)'"
-          >
-            {{ feat.name }}
-          </div>
-          <div class="text-xs text-muted mt-0.5 leading-snug">
-            {{ feat.description }}
-          </div>
-        </button>
-      </div>
+        :feats="feats"
+        :selected-id="state.bonusFeatureId"
+        :requirements="details.featRequirements"
+        :get-unmet="featureId => getUnmetRequirement(featureId, null)"
+        @select="toggle"
+      />
 
       <div
         v-if="state.bonusFeatureId != null && featNeedsAbility(state.bonusFeatureId)"
@@ -100,6 +83,11 @@
         title="Langues au choix"
       />
 
+      <BuilderChoices
+        v-if="state.bonusFeatureId != null"
+        :choices="featChoicesOf(state.bonusFeatureId)"
+      />
+
       <button
         v-if="state.bonusFeatureId != null"
         type="button"
@@ -116,7 +104,7 @@
 import type { AbilityKey } from '~/data/character-builder'
 import { LANGUAGE_KEYS } from '~~/shared/rules/languages'
 
-const { state, ruleset, featNeedsAbility, featNeedsSkilled, featLanguageCount, ownedLanguagesForFeat, proficientSkills, ownedTools } = useCharacterBuilder()
+const { state, ruleset, featNeedsAbility, featNeedsSkilled, featLanguageCount, ownedLanguagesForFeat, proficientSkills, ownedTools, details, getUnmetRequirement, featChoicesOf } = useCharacterBuilder()
 const { feats, pending, getById } = useFeats(ruleset)
 
 const ABILITY_OPTIONS: { label: string, value: AbilityKey }[] = [

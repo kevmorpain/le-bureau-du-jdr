@@ -8,6 +8,8 @@ Wizard de montée de niveau D&D 5e (2014). Accessible via `/characters/{id}/leve
 - **Composable :** `app/composables/useLevelUp.ts` — état global, étapes actives, validation, soumission
 - **Composants :** `app/components/level_up/`
 - **Shell partagé :** `app/components/wizard/WizardShell.vue` (réutilisé depuis le builder)
+- **Rendu :** par le navigateur seulement (`ssr: false`), car le service worker garde le HTML des pages ([D49](./decisions.md#d49))
+- **Contenu privé :** les classes se retrouvent par leur identifiant, jamais par leur nom. Après un retrait d'accès, une classe ou une sous-classe privée reste affichée mais bloquée (`isAvailable`)
 - **Soumission :** `POST /api/character_sheets/{id}/level-up`
 - **État :** `useState('level-up-state')` (partagé entre les composants de l'étape). Il survit à la
   navigation : la page le remet à zéro à chaque ouverture (`resetWizard()` dans son setup), sinon un
@@ -21,7 +23,7 @@ Wizard de montée de niveau D&D 5e (2014). Accessible via `/characters/{id}/leve
 
 ```ts
 interface LevelUpState {
-  pickedClassId: string | null       // clé frontend ex: 'wizard', 'warlock'
+  pickedClassId: string | null       // identifiant de carte : 'wizard' (publique) ou 'private-12' (privée)
   isMulticlass: boolean              // true = nouvelle classe (multiclassage)
   fromLevel: number                  // niveau actuel (0 si multiclasse)
   toLevel: number                    // niveau cible
@@ -137,7 +139,8 @@ Guerrier `[4,6,8,12,14,16,19]` ; Roublard `[4,8,10,12,16,19]`) viennent du seed
 
 **UI :**
 - Choix ASI : 6 boutons +/− par caractéristique, budget total = 2 pts, max +2 par stat, cap à 20
-- Choix Don : grille de cartes des `LU_FEATS` (12 dons, description courte)
+- Choix Don : cartes du catalogue (`FeatCards`), verrouillées si le niveau, l'espèce, l'historique ou le don précédent manque
+- `LevelUpFeatChoices` : choix du don pris, et échange d'une option donnée par un don déjà détenu. `optionPicks`, sur la fiche, dit quel choix a donné chaque option
 
 **Validation :**
 - `asiChoice === 'feat'` → `featureId !== null`
@@ -179,6 +182,8 @@ classe. « Déjà maîtrisée » reste front-autoritaire. Elles sont consignées
 
 ### Étape 6 — Magie (`LevelUpStepSpells.vue`) — conditionnelle
 
+Une classe à points montre ses points et son niveau de sort avant et après, sans emplacements (`useSpellPointStats`, commun avec la création).
+
 **Affiché si** `hasSpellcasting` :
 ```ts
 hasSpellcasting = levelUpSpellcasting !== null && toLevel >= levelUpSpellcasting.startsAtLevel
@@ -192,7 +197,7 @@ hasSpellcasting = levelUpSpellcasting !== null && toLevel >= levelUpSpellcasting
 **UI :**
 - Bandeau stats d'incantation (DD, bonus d'attaque, emplacements au niveau cible)
 - Onglets : Sorts mineurs | Sorts connus (ou Grimoire / Sorts préparés)
-- Cartes sorts fetchées depuis `/api/spells?classId=X`
+- Cartes sorts de `useCatalogUrl('spells')`, avec la requête de `getClassSpellQuery`
 - Tri par école + concentration/rituel comme dans le builder
 
 **Validation :**

@@ -31,6 +31,10 @@
         :options="levelOptions"
         :label="$t('sheet.add_spell.filters.level')"
       />
+      <span class="ds-label">{{ $t('sheet.grimoire.columns.traits') }}</span>
+      <DsCheckbox v-model="isRitualOnly">
+        {{ $t('sheet.grimoire.flags.ritual') }}
+      </DsCheckbox>
     </div>
 
     <div
@@ -73,7 +77,7 @@
                 :label="$t('sheet.grimoire.flags.concentration')"
               />
             </span>
-            <span class="result__sub">{{ levelLabel(spell.level) }} · {{ schoolOf(spell) }} · {{ formatSpellRange(spell) }}</span>
+            <span class="result__sub">{{ levelLabel(spell.level) }} · {{ schoolOf(spell) }} · {{ formatSpellRange(spell) }}<template v-if="spell.packId"> · {{ $t('private_content.badge') }}</template></span>
           </button>
           <span
             v-if="isOwned(spell.id)"
@@ -141,11 +145,11 @@
     </div>
 
     <p
-      v-if="hasError"
+      v-if="error"
       class="error"
       role="alert"
     >
-      {{ $t('sheet.add_spell.error') }}
+      {{ $t(`sheet.add_spell.errors.${error}`) }}
     </p>
 
     <template #footer="{ close }">
@@ -166,8 +170,9 @@ import type { CharacterSpellWithSpell } from '~/composables/character/useCharact
 import { spellCostTagOf } from '~~/shared/rules/actionCost'
 import { getActiveSubclass } from '~~/shared/rules/classSpellcasting'
 import { isGrantSource } from '~~/shared/rules/spellGrants'
-
-type CatalogSpell = Spell & { school?: { name: string } | null }
+import { ConnectionRequiredError } from '~/composables/useOfflineMutation'
+import type { DbClass } from '~/composables/useBuilderEntities'
+import type { CatalogSpell } from '~/composables/useSpellCatalogSearch'
 
 const { characterSheet } = defineProps<{ characterSheet: CharacterSheet }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -175,16 +180,49 @@ const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
 const sheetRef = toRef(() => characterSheet)
 const { characterSpells, activeCasterClass, addSpell, removeSpell } = useCharacterSheet(sheetRef)
-const subclassIdByClass = computed(() => Object.fromEntries((characterSheet.classes ?? []).flatMap((owner) => {
-  const subclass = owner.class && getActiveSubclass(owner.class, owner.subclass, owner.level)
-  return subclass ? [[owner.class.name, subclass.id]] : []
-})))
-const { query, levels, schools, classNames, filteredSpells, pending, isClassListLoading, reset } = useSpellCatalogSearch(() => characterSheet.ruleset, subclassIdByClass)
 
+const { hasPrivateContent, loadAccess } = useContentAccess()
+const catalogQuery = useCatalogQuery(() => characterSheet.ruleset)
+// The public classes are only known by their name here: their ids are needed with the private catalog.
+const { data: catalogClasses } = useAsyncData<DbClass[]>(
+  () => `sheet-classes-${hasPrivateContent.value}-${JSON.stringify(catalogQuery.value)}`,
+  () => hasPrivateContent.value
+    ? $fetch<DbClass[]>('/api/private-catalog/classes', { query: catalogQuery.value })
+    : Promise.resolve([]),
+  { server: false, default: () => [] },
+)
+
+const UNLISTED = 'unlisted'
 const CASTER_CLASSES = ['Barde', 'Clerc', 'Druide', 'Ensorceleur', 'Magicien', 'Occultiste', 'Paladin', 'Rôdeur']
 const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation']
 
-const classOptions = CASTER_CLASSES.map(value => ({ value, label: value }))
+// A private class may share its name with a public one: its option is its id.
+const getListValue = (cls: { id: number, name: string, packId?: number | null }) => cls.packId == null ? cls.name : getPrivateCardId(cls.id)
+const privateCasters = computed(() => (catalogClasses.value ?? []).filter(cls => cls.packId != null && cls.spellcastingType !== 'none'))
+const classOptions = computed(() => [
+  ...CASTER_CLASSES.map(value => ({ value, label: value })),
+  ...privateCasters.value.map(cls => ({ value: getListValue(cls), label: `${cls.name} · ${t('private_content.badge')}` })),
+  ...(hasPrivateContent.value ? [{ value: UNLISTED, label: t('sheet.add_spell.unlisted') }] : []),
+])
+
+// The list of a class of the character includes the spells that its subclass and its background add to it.
+const getListQuery = (list: string) => {
+  if (list === UNLISTED) return { unlisted: '1' }
+  const owner = (characterSheet.classes ?? []).find(({ class: cls }) => cls && getListValue(cls) === list)
+  const subclass = owner?.class && getActiveSubclass(owner.class, owner.subclass, owner.level)
+  return getClassSpellQuery(hasPrivateContent.value, {
+    classId: getPrivateCardDbId(list) ?? catalogClasses.value?.find(cls => cls.packId == null && cls.name === list)?.id,
+    listClassName: list,
+    subclassId: subclass?.id,
+    backgroundId: owner ? characterSheet.backgroundId : null,
+  })
+}
+const { query, levels, schools, classNames, isRitualOnly, filteredSpells, pending, isClassListLoading, reset }
+  = useSpellCatalogSearch(() => characterSheet.ruleset, { url: useCatalogUrl('spells'), getListQuery })
+// Without the access, the options that came with it are gone: they would keep filtering unseen.
+watch(hasPrivateContent, () => {
+  classNames.value = classNames.value.filter(list => CASTER_CLASSES.includes(list))
+})
 const schoolOptions = computed(() => SCHOOLS.map(value => ({ value, label: t(`schools.${value}`) })))
 const levelOptions = computed(() => Array.from({ length: 10 }, (_, value) => ({ value, label: value === 0 ? t('sheet.add_spell.cantrips') : t('sheet.grimoire.level_short', { level: value }) })))
 
@@ -194,7 +232,7 @@ const schoolOf = (spell: CatalogSpell) => (spell.school?.name ? t(`schools.${spe
 // Added during this visit: they can be taken back here. A spell owned before stays locked.
 const addedIds = ref<number[]>([])
 const busyIds = ref<number[]>([])
-const hasError = ref(false)
+const error = ref<'failed' | 'offline' | null>(null)
 const ownedBefore = ref(new Set<number>())
 // The class can still learn a spell that something else gives.
 const canLearn = ({ grants, classId, source }: CharacterSpellWithSpell) =>
@@ -215,31 +253,46 @@ const handleToggle = async (spell: CatalogSpell) => {
   if (isOwned(spell.id) || busyIds.value.includes(spell.id)) return
   focusedId.value = spell.id
   busyIds.value = [...busyIds.value, spell.id]
-  hasError.value = false
+  error.value = null
   try {
     if (addedIds.value.includes(spell.id)) {
       await removeSpell(spell.id)
       addedIds.value = addedIds.value.filter(id => id !== spell.id)
     } else {
-      await addSpell(spell.id, activeCasterClass.value?.classId ?? null)
+      await addSpell(spell.id, activeCasterClass.value?.classId ?? null, { isPrivate: spell.packId != null })
       addedIds.value = [...addedIds.value, spell.id]
     }
-  } catch {
-    hasError.value = true
+  } catch (cause) {
+    error.value = cause instanceof ConnectionRequiredError ? 'offline' : 'failed'
   } finally {
     busyIds.value = busyIds.value.filter(id => id !== spell.id)
   }
+}
+
+const getDefaultLists = (): string[] => {
+  const owner = (characterSheet.classes ?? []).find(cc => cc.classId === activeCasterClass.value?.classId)
+  const list = owner?.class && getListValue(owner.class)
+  return list && classOptions.value.some(option => option.value === list) ? [list] : []
 }
 
 watch(open, (isOpen) => {
   if (!isOpen) return
   ownedBefore.value = new Set((characterSpells.value ?? []).filter(cs => !canLearn(cs)).map(cs => cs.spellId))
   addedIds.value = []
-  hasError.value = false
+  error.value = null
   focusedId.value = null
   isPreviewShown.value = false
-  const casterClass = activeCasterClass.value?.className
-  reset(casterClass && CASTER_CLASSES.includes(casterClass) ? [casterClass] : [])
+  reset(getDefaultLists())
+  isDefaultPending.value = !classNames.value.length
+  void loadAccess()
+})
+
+// The option of a private class only comes with its catalog: it is then selected, unless another one already is.
+const isDefaultPending = ref(false)
+watch(classOptions, () => {
+  if (!open.value || !isDefaultPending.value || classNames.value.length) return
+  classNames.value = getDefaultLists()
+  isDefaultPending.value = !classNames.value.length
 })
 </script>
 

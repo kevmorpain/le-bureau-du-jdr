@@ -1,22 +1,15 @@
-/**
- * Déconnexion : efface la session puis purge les caches PWA contenant des
- * données de fiches (NetworkFirst `api-character` + `pages` dans nuxt.config),
- * pour qu'un appareil partagé ne ré-affiche pas les fiches du compte précédent.
- */
+/** Ends the session, then removes what the account leaves on the device: it may be shared. */
 export function useLogout() {
-  const { clear } = useUserSession()
+  const { user, clear } = useUserSession()
 
   async function logout() {
+    const userId = user.value?.id
     await clear()
+    if (userId !== undefined) leaveAccount(userId)
+    await clearAccountCaches()
 
-    if (import.meta.client && typeof caches !== 'undefined') {
-      await Promise.all([
-        caches.delete('api-character'),
-        caches.delete('pages'),
-      ])
-    }
-
-    await navigateTo('/login')
+    // A full load: nothing of the account stays in memory either.
+    await navigateTo('/login', { external: true })
   }
 
   return { logout }

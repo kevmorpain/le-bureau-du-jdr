@@ -37,7 +37,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { ChoiceKind } from '~~/shared/rules/choices'
+import { SPELL_CHOICE_KINDS, type ChoiceKind } from '~~/shared/rules/choices'
 import { LANGUAGE_LABELS, languageLabel } from '~~/shared/rules/languages'
 import { ABILITY_LABELS, SKILLS, type AbilityKey } from '~/data/character-builder'
 
@@ -59,15 +59,18 @@ const DEFAULT_TITLES: Partial<Record<ChoiceKind, string>> = {
   tool: 'Maîtrise d\'outil au choix',
   language: 'Langue au choix',
   cantrip: 'Sort mineur au choix',
+  granted_spell: 'Sort du don',
   spellcasting_ability: 'Caractéristique d\'incantation',
 }
 
 const { ruleset } = useCharacterBuilder()
 const catalogQuery = useCatalogQuery(ruleset)
-const { data: spells } = useFetch<Array<{ id: number, name: string }>>('/api/spells', {
+const isSpellChoice = computed(() => (SPELL_CHOICE_KINDS as readonly ChoiceKind[]).includes(props.kind))
+const { data: spells } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('spells'), {
+  ...SHARED_REQUEST,
   query: catalogQuery,
   default: () => [],
-  immediate: props.kind === 'cantrip',
+  immediate: isSpellChoice.value,
 })
 
 // Un choix d'outil peut proposer des langues à la place (`orLanguages`, Marchand de guilde).
@@ -77,7 +80,7 @@ const defaultTitle = computed(() =>
 
 function labelOf(value: string | number): string {
   if (props.kind === 'skill') return SKILLS.find(s => s.key === value)?.label ?? String(value)
-  if (props.kind === 'cantrip') return spells.value?.find(s => s.id === value)?.name ?? '…'
+  if (isSpellChoice.value) return spells.value?.find(s => s.id === value)?.name ?? '…'
   if (props.kind === 'spellcasting_ability') return ABILITY_LABELS[value as AbilityKey] ?? String(value)
   return isLanguageKey(value) ? languageLabel(String(value)) : String(value)
 }
@@ -89,6 +92,11 @@ const sortedOptions = computed(() => props.options
 const isOwned = (value: string | number) => (props.owned ?? []).includes(value)
 const visibleOptions = computed(() => sortedOptions.value.filter(o => !isOwned(o.value) || picks.value.includes(o.value)))
 const duplicateLabels = computed(() => picks.value.filter(isOwned).map(labelOf).join(', '))
+
+// The options may depend on another choice: a pick that is no longer one of them could not be taken back.
+watch(() => props.options, (options) => {
+  if (options.length && picks.value.some(value => !options.includes(value))) picks.value = picks.value.filter(value => options.includes(value))
+})
 
 function toggle(value: string | number) {
   if (picks.value.includes(value)) picks.value = picks.value.filter(v => v !== value)

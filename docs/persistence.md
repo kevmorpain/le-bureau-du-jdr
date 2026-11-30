@@ -22,6 +22,8 @@
 | `preferences` (compte) | DB (`users`, JSON nullable) | Défauts du joueur, via `/api/account/preferences` |
 | Fiche d'un survivant Ker Nethalas (jauges, compétences, résistances, état en cours, run, provisions, textes) | DB (`kn_characters`, compétences, résistances, état en cours, run et provisions en JSON) | Suit le survivant d'un appareil à l'autre ; sauvegarde par PUT avec debounce d'une seconde, sans file hors-ligne : [ker-nethalas-decisions.md](ker-nethalas-decisions.md) (KN10) |
 | Contenu du livre Ker Nethalas (Maîtrises, bestiaire, tables…), commun à tous les comptes | DB (`kn_content`, un jeu de données JSON par ligne) | Chargé depuis des fichiers privés hors du dépôt par `npm run kn:content` ; jamais versionné : [ker-nethalas-decisions.md](ker-nethalas-decisions.md) (KN27) |
+| Accès d'un compte au contenu privé | DB (`content_pack_users`) | Relu à chaque requête, jamais gardé en session ni en cache ; le client n'en retient que « oui » ou « non », en mémoire ([D49](decisions.md#d49)) |
+| Brouillon de création, copies des fiches et files hors ligne | localStorage | Effacés à la déconnexion et au changement de compte ; les fiches qui ont des modifications en attente sont mises de côté (`app/utils/accountStorage.ts`, [D49](decisions.md#d49)) |
 | `activeConditions` | localStorage | État d'encounter, remis à zéro entre sessions |
 | `disabledConditions` | localStorage | États présents mais désactivés : leurs conséquences sont levées ([D41](decisions.md#d41)) |
 | `conditionRounds` | localStorage | Rounds restants des états à durée, décomptés au « Nouveau tour » |
