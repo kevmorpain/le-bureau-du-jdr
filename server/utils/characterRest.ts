@@ -179,6 +179,7 @@ export async function characterRest(db: Db, characterSheetId: number, input: Res
     stmts.push(db.update(schema.characterSpellSlots)
       .set({ used: 0, created: 0 })
       .where(eq(schema.characterSpellSlots.characterSheetId, characterSheetId)))
+    stmts.push(db.delete(schema.characterSpellUses).where(eq(schema.characterSpellUses.characterSheetId, characterSheetId)))
   }
 
   // Soin par dés de vie — DOIT rester APRÈS le repos long (cf. dépendance d'ordre en tête).

@@ -151,6 +151,7 @@ export const useRest = (
         slot.used = 0
         slot.created = 0
       })
+      characterSheet.value.spellUses = []
 
       characterSheet.value.currentHitDie = recoverHitDice(characterSheet.value.currentHitDie, hitDiceTotalsOf())
 

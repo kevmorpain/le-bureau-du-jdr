@@ -5,6 +5,7 @@ import { RESOURCE_KEYS } from '~~/shared/rules/classResources'
 import { DAMAGE_TYPES } from '~~/shared/rules/damageTypes'
 import { WEAPON_BONUS_SCOPES } from '~~/shared/rules/effectBonuses'
 import { skillEnum } from '~~/shared/rules/skills'
+import { SPELL_SLOT_USES } from '~~/shared/rules/spellGrants'
 import type { Formula, FormulaVar } from '~~/shared/utils/formula'
 
 export const textSchema = z.string().trim().min(1)
@@ -94,10 +95,13 @@ const EFFECT_VALUES = {
     level: z.number().int().min(0).max(9),
     spellcastingAbility: abilityEnum,
     spellName: textSchema,
-    // `null`: at will, as `Infinity` is stored in JSON.
-    countPerLongRest: z.number().int().min(0).nullable() as unknown as z.ZodType<number>,
+    // `null`: at will. `0`: the feature casts nothing itself, so slots must be able to.
+    countPerLongRest: z.number().int().min(0).nullable(),
     unlockLevel: classLevelSchema.optional(),
-  }).strict(),
+    slotUse: z.enum(SPELL_SLOT_USES),
+  }).strict()
+    .refine(grant => grant.countPerLongRest !== 0 || grant.slotUse === 'optional', 'Without casts of its own, slots must be allowed')
+    .refine(grant => grant.countPerLongRest !== null || grant.slotUse !== 'required', 'A spell cast at will spends no slot'),
   always_prepared_spell: z.object({
     spellName: textSchema, unlockLevel: classLevelSchema, terrain: textSchema.optional(),
   }).strict(),

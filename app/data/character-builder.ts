@@ -189,7 +189,7 @@ export const RACES: RaceData[] = [
           '+1 Charisme',
           'Vision dans le noir supérieure (36 m)',
           'Sensibilité au soleil (désavantage attaques/Perception au soleil)',
-          'Magie drow : Lumières dansantes, puis Feu féerique (niv.3) et Ténèbres (niv.5)',
+          'Magie drow : Lumières dansantes, puis Lueurs féeriques (niv.3) et Ténèbres (niv.5)',
           'Maîtrise : rapière, épée courte, arbalète de poing',
         ],
       },

@@ -29,7 +29,7 @@ section. Une section absente compte 0 élément :
 
 ```json
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "pack": { "key": "fake-pack", "name": "Paquet factice" },
   "files": ["classes.json", "spells.json"],
   "counts": {
@@ -62,7 +62,11 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
     `origin_option` et un `optionKey`.
   - `requiredSpeciesKey`, `requiredBackgroundKey` et `requiredFeatureKey` sont des clés du paquet, réservées aux dons.
     `levelRequired` est alors le niveau du personnage.
-  - `meta.grantedSpells` dit comment se lancent les sorts donnés. Avec `castLevel`, la capacité a besoin d'utilisations.
+  - `meta.grantedSpells` dit comment se lancent les sorts donnés. Avec `castLevel`, la capacité a besoin d'utilisations, qui
+    remplacent `countPerLongRest`.
+  - Un `spell_grant` ([D48](decisions.md#d48)) : `countPerLongRest` est le nombre de lancements par repos long, au niveau
+    `level` (`null` : à volonté ; `0` : aucun). `slotUse` est obligatoire : `none`, `optional` (seule valeur permise avec
+    `0`) ou `required` (manifestations seulement, avec un nombre : chaque lancement dépense un emplacement de pacte).
   - `rollTables` contient les tables, et `rollTable` relie une capacité à l'une d'elles. Leurs lignes couvrent tout le dé.
   - Un sort cite les historiques qui l'ajoutent aux listes (`backgrounds`). Pour un sort public, c'est le champ
     `publicSpells` de l'historique. `rangeLabel` remplace une portée sans distance précise (« À vue »).

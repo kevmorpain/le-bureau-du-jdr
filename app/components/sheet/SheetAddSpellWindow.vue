@@ -162,8 +162,10 @@
 </template>
 
 <script lang="ts" setup>
+import type { CharacterSpellWithSpell } from '~/composables/character/useCharacterSpells'
 import { spellCostTagOf } from '~~/shared/rules/actionCost'
 import { getActiveSubclass } from '~~/shared/rules/classSpellcasting'
+import { isGrantSource } from '~~/shared/rules/spellGrants'
 
 type CatalogSpell = Spell & { school?: { name: string } | null }
 
@@ -194,6 +196,9 @@ const addedIds = ref<number[]>([])
 const busyIds = ref<number[]>([])
 const hasError = ref(false)
 const ownedBefore = ref(new Set<number>())
+// The class can still learn a spell that something else gives.
+const canLearn = ({ grants, classId, source }: CharacterSpellWithSpell) =>
+  !!activeCasterClass.value && !!grants?.length && (classId === null || isGrantSource(source))
 const isOwned = (spellId: number) => ownedBefore.value.has(spellId)
 
 const focusedId = ref<number | null>(null)
@@ -228,7 +233,7 @@ const handleToggle = async (spell: CatalogSpell) => {
 
 watch(open, (isOpen) => {
   if (!isOpen) return
-  ownedBefore.value = new Set((characterSpells.value ?? []).map(cs => cs.spellId))
+  ownedBefore.value = new Set((characterSpells.value ?? []).filter(cs => !canLearn(cs)).map(cs => cs.spellId))
   addedIds.value = []
   hasError.value = false
   focusedId.value = null

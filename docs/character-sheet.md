@@ -264,6 +264,7 @@ Les sorts de domaine (Clerc), de serment (Paladin) et de cercle (Druide, selon l
 |---|---|
 | Ajouter un sort | `PUT /api/character_sheets/{id}/spells` |
 | Supprimer un sort | `DELETE /api/character_sheets/{id}/spells` |
+| Lancer un sort donné (nouvelle fiche) | `PUT /api/character_sheets/{id}/spell-uses` (total, file hors ligne) ; `PUT …/features` pour une réserve commune |
 | Toggle "Préparé" | `PUT /api/character_sheets/{id}/spells` (optimiste, revert on error) |
 | Lancer (consommer emplacement) | Décrémente `spellSlots` localement → sync DB via debounce |
 

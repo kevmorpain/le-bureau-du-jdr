@@ -1,6 +1,5 @@
 import type { WeaponProperties } from '~~/server/db/schema/items'
 import type { ActionCost } from '~~/shared/rules/actionCost'
-import type { SpellGrant } from '~~/shared/rules/spellGrants'
 import { reduceDice } from '~~/shared/rules/spellPoints'
 import { resolveAttackCount, resolveDamageDie, resolveHealDie, type CastLevels } from '~~/shared/rules/spellScaling'
 import { weaponCategoryLabels, weaponPropertyLabels } from '~~/shared/utils/item'
@@ -11,7 +10,7 @@ import type { CharacterSpellWithSpell, SlotType } from './useCharacterSpells'
 import type { SlotsByType } from './useCharacterSpellcasting'
 import type { PlayCardSource } from './usePlayCards'
 import type { useFeatureFacts } from './useFeatureFacts'
-import type { useGrantedCasting } from './useGrantedCasting'
+import type { GrantCastOption, useGrantedCasting } from './useGrantedCasting'
 import type { PointPayment, usePointCasting } from './usePointCasting'
 import type { useSpellCasting } from './useSpellCasting'
 
@@ -22,7 +21,7 @@ type PlayCardDetailsDeps = Pick<CharacterSheetApi, 'statsForSpell' | 'statsForGr
   pointCasting: Pick<ReturnType<typeof usePointCasting>, 'usesPoints' | 'getOptions'>
   grantedCasting: Pick<ReturnType<typeof useGrantedCasting>, 'getGrantOptions'>
   spellCasting: Pick<ReturnType<typeof useSpellCasting>,
-    | 'isAttackSpell' | 'isArcanumSpell' | 'isRitualOnly' | 'canRitual' | 'getCastLevel' | 'isEldritchBlast' | 'eldritchBlastMods' | 'getDamageModifier'>
+    | 'isAttackSpell' | 'isArcanumSpell' | 'isRitualOnly' | 'canPayCast' | 'canRitual' | 'getCastLevel' | 'isEldritchBlast' | 'eldritchBlastMods' | 'getDamageModifier'>
 }
 
 type TaggedCost = Exclude<ActionCost, 'other'>
@@ -45,15 +44,14 @@ export interface PlayTile {
 
 export interface PlaySlotOption {
   key: string
-  payment: { kind: 'slot', slotType: SlotType } | PointPayment
+  // A grant has its own ability, uses and, for some invocations, slot.
+  payment: { kind: 'slot', slotType: SlotType } | { kind: 'grant', option: GrantCastOption } | PointPayment
   level: number
   reducesDice: boolean
-  // Set when the uses of a feature cast the spell: it has its own ability.
-  grant?: SpellGrant
   label: string
   detail: string | null
   damageType: string | undefined
-  // null: paid with points, which have their own reserve.
+  // null: cast at will, or paid with points, which have their own reserve.
   uses: { max: number, current: number } | null
   isAvailable: boolean
   effect: string
@@ -126,6 +124,13 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
     return facts
   }
 
+  // A spell that only a feature casts is never below the level of that feature.
+  const getShownLevel = (characterSpell: CharacterSpellWithSpell): number => {
+    const level = spellCasting.getCastLevel(characterSpell)
+    const grantLevels = (characterSpell.grants ?? []).flatMap(({ castLevel }) => castLevel ?? [])
+    return characterSpell.isGrantOnly && grantLevels.length ? Math.max(level, Math.min(...grantLevels)) : level
+  }
+
   const getSpellCheck = (characterSpell: CharacterSpellWithSpell): PlayFact | null => {
     const stats = statsForSpell(characterSpell)
     const { spell } = characterSpell
@@ -180,7 +185,7 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
     switch (source.kind) {
       case 'spell': {
         const { spell } = source.characterSpell
-        const levels = { characterLevel: characterLevel.value, slotLevel: spellCasting.getCastLevel(source.characterSpell) }
+        const levels = { characterLevel: characterLevel.value, slotLevel: getShownLevel(source.characterSpell) }
         const check = getSpellCheck(source.characterSpell)
         return [
           { icon: 'range', text: getSpellRange(source.characterSpell) },
@@ -218,20 +223,22 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
       (stats ? t('sheet.play.slot_dc', { dc: stats.dc, ability: t(`sheet.rail.abilities.${stats.ability}`) }) : null)
     const detail = getDc(statsForSpell(characterSpell))
     const damageType = spell.damages?.[0]?.damage_type ?? (spell.heal ? 'heal' : undefined)
-    const granted = grantedCasting.getGrantOptions(characterSpell).map(({ grant, level, remaining, max }): PlaySlotOption => ({
-      key: `grant-${grant.featureId}`,
-      payment: { kind: 'free', featureId: grant.featureId, name: grant.name, remaining, max },
-      level,
-      reducesDice: false,
-      grant,
-      label: t('sheet.play.slot.free', { name: grant.name, level }),
-      detail: grant.abilities.length ? getDc(statsForGrant(grant)) : detail,
-      damageType,
-      uses: { max, current: remaining },
-      isAvailable: remaining > 0,
-      effect: previewAt(spell, level),
-    }))
-    if (characterSpell.isGrantOnly) return granted
+    const granted = grantedCasting.getGrantOptions(characterSpell).map((option): PlaySlotOption => {
+      const { key, grant, level, uses, spendsPactSlot, isAvailable } = option
+      return {
+        key,
+        payment: { kind: 'grant', option },
+        level,
+        reducesDice: false,
+        label: t(spendsPactSlot ? 'sheet.play.slot.granted_pact' : 'sheet.play.slot.free', { name: grant.name, level }),
+        detail: grant.abilities.length ? getDc(statsForGrant(grant)) : detail,
+        damageType,
+        uses: uses && { max: uses.max, current: uses.remaining },
+        isAvailable,
+        effect: previewAt(spell, level),
+      }
+    })
+    if (!spellCasting.canPayCast(characterSpell)) return granted
     if (pointCasting.usesPoints(characterSpell)) {
       const paid = pointCasting.getOptions(characterSpell).map(({ key, level, payment, isAvailable, reducesDice }) => {
         const effect = previewAt(spell, level)
@@ -285,7 +292,7 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
 
   const getSpellDetail = (card: PlayCard, characterSpell: CharacterSpellWithSpell): PlayDetail => {
     const { spell } = characterSpell
-    const levels = { characterLevel: characterLevel.value, slotLevel: spellCasting.getCastLevel(characterSpell) }
+    const levels = { characterLevel: characterLevel.value, slotLevel: getShownLevel(characterSpell) }
     const check = getSpellCheck(characterSpell)
     const school = (spell as { school?: { name: string } | null }).school?.name
     return {

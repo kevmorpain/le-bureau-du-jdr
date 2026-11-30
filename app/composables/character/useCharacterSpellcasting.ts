@@ -178,7 +178,18 @@ export const useCharacterSpellcasting = (
 
   const { offlineMutate } = useOfflineMutation(() => characterSheet?.value?.id ?? 0)
 
-  watchEffect(() => {
+  const pactSlotCount = computed(() => pactMagicFeature.value?.maxUses ?? 0)
+  const pactSlotLevel = computed(() => {
+    const feat = pactMagicFeature.value
+    if (!feat || !deps?.formulaContext) return 0
+    // Même niveau de classe que le nombre d'emplacements (`maxUses`) : celui de l'Occultiste, pas de la classe principale.
+    return evaluate(
+      feat.meta!.slotLevelFormula!,
+      featureFormulaContext(deps.formulaContext.value, { featureType: 'class_feature', classId: feat.classId }, characterSheet?.value?.classes ?? []),
+    )
+  })
+
+  const buildSpellSlots = () => {
     const dbSlots = characterSheet?.value?.spellSlots ?? []
     const next: SlotsByType = {
       spellcasting: emptyLevels(),
@@ -195,21 +206,14 @@ export const useCharacterSpellcasting = (
       }
     }
 
-    const feat = pactMagicFeature.value
-    if (feat && deps?.formulaContext) {
-      // Même niveau de classe que le nombre d'emplacements (`maxUses`) : celui de l'Occultiste, pas de la classe principale.
-      const slotLevel = evaluate(
-        feat.meta!.slotLevelFormula!,
-        featureFormulaContext(deps.formulaContext.value, { featureType: 'class_feature', classId: feat.classId }, characterSheet?.value?.classes ?? []),
-      )
-      const slotCount = feat.maxUses!
-      if (slotLevel >= 1 && slotLevel <= 9 && slotCount > 0) {
-        const existing = next.pact_magic[slotLevel]!
-        next.pact_magic[slotLevel] = {
-          max: slotCount,
-          // Préserve `used` (et donc `current`) si même max ; sinon ramène à plein
-          current: existing.max === slotCount ? existing.current : slotCount,
-        }
+    const slotLevel = pactSlotLevel.value
+    const slotCount = pactSlotCount.value
+    if (slotLevel >= 1 && slotLevel <= 9 && slotCount > 0) {
+      const existing = next.pact_magic[slotLevel]!
+      next.pact_magic[slotLevel] = {
+        max: slotCount,
+        // Préserve `used` (et donc `current`) si même max ; sinon ramène à plein
+        current: existing.max === slotCount ? existing.current : slotCount,
       }
     }
 
@@ -225,7 +229,17 @@ export const useCharacterSpellcasting = (
     }
 
     spellSlots.value = next
-  })
+  }
+
+  // Only what the slots are built from: any other change of the sheet, such as the effect of a spell just cast, would
+  // give back the slots spent since the sheet was loaded.
+  watch([
+    () => characterSheet?.value?.id,
+    () => characterSheet?.value?.spellSlots,
+    () => JSON.stringify(characterSheet?.value?.spellSlots),
+    pactSlotLevel,
+    pactSlotCount,
+  ], buildSpellSlots, { immediate: true })
 
   let syncTimeout: ReturnType<typeof setTimeout> | null = null
   const normalizeSlots = (

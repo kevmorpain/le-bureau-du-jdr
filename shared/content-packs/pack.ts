@@ -25,7 +25,7 @@ import {
 } from './effects'
 
 // To increase when a file written for the previous format can no longer be read as is.
-export const PACK_FORMAT_VERSION = 3
+export const PACK_FORMAT_VERSION = 4
 
 export const CONTENT_SECTIONS = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'rollTables', 'features', 'spells', 'items'] as const
 export type ContentSection = (typeof CONTENT_SECTIONS)[number]
@@ -384,6 +384,9 @@ const featureSchema = z.object({
   }
   if (meta?.grantedSpells?.castLevel && (!feature.maxUsesFormula || !feature.rechargeType)) {
     ctx.addIssue({ code: 'custom', path: ['maxUsesFormula'], message: 'A feature that casts its spells needs uses and a recharge' })
+  }
+  if (featureType !== 'eldritch_invocation' && feature.effects.some(({ type, value }) => type === 'spell_grant' && value.slotUse === 'required')) {
+    ctx.addIssue({ code: 'custom', path: ['effects'], message: 'Only an invocation spends a Pact Magic slot' })
   }
   // The sheet hides the trait that carries this choice, with all that it would give.
   if (choices.some(choice => choice.kind === 'lineage') && (feature.effects.length || feature.maxUsesFormula || meta || feature.rollTable)) {

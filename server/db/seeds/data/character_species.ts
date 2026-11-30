@@ -1063,7 +1063,8 @@ const tiefling: SpeciesSeed = {
             level: 0,
             spellcastingAbility: 'cha',
             spellName: 'Thaumaturgie',
-            countPerLongRest: Infinity,
+            countPerLongRest: null,
+            slotUse: 'none',
           },
         },
         {
@@ -1074,6 +1075,7 @@ const tiefling: SpeciesSeed = {
             spellName: 'Représailles infernales',
             countPerLongRest: 1,
             unlockLevel: 3,
+            slotUse: 'none',
           },
         },
         {
@@ -1084,6 +1086,7 @@ const tiefling: SpeciesSeed = {
             spellName: 'Ténèbres',
             countPerLongRest: 1,
             unlockLevel: 5,
+            slotUse: 'none',
           },
         },
       ],
@@ -1161,7 +1164,7 @@ const drow: SpeciesSeed = {
     },
     {
       name: 'Magie drow',
-      description: `Vous connaissez le sort mineur Lumières dansantes. Lorsque vous atteignez le niveau 3, vous pouvez lancer le sort Feu féerique une fois par l'intermédiaire de ce trait et vous récupérez cette faculté en terminant un repos long. Lorsque vous atteignez le niveau 5, vous pouvez lancer le sort Ténèbres une fois par l'intermédiaire de ce trait et récupérez cette faculté en terminant un repos long. Le Charisme est la caractéristique d'incantation pour ces sorts.`,
+      description: `Vous connaissez le sort mineur Lumières dansantes. Lorsque vous atteignez le niveau 3, vous pouvez lancer le sort Lueurs féeriques une fois par l'intermédiaire de ce trait et vous récupérez cette faculté en terminant un repos long. Lorsque vous atteignez le niveau 5, vous pouvez lancer le sort Ténèbres une fois par l'intermédiaire de ce trait et récupérez cette faculté en terminant un repos long. Le Charisme est la caractéristique d'incantation pour ces sorts.`,
       effects: [
         {
           type: 'spell_grant',
@@ -1169,7 +1172,8 @@ const drow: SpeciesSeed = {
             level: 0,
             spellcastingAbility: 'cha',
             spellName: 'Lumières dansantes',
-            countPerLongRest: Infinity,
+            countPerLongRest: null,
+            slotUse: 'none',
           },
         },
         {
@@ -1180,6 +1184,7 @@ const drow: SpeciesSeed = {
             spellName: 'Lueurs féeriques',
             countPerLongRest: 1,
             unlockLevel: 3,
+            slotUse: 'none',
           },
         },
         {
@@ -1190,6 +1195,7 @@ const drow: SpeciesSeed = {
             spellName: 'Ténèbres',
             countPerLongRest: 1,
             unlockLevel: 5,
+            slotUse: 'none',
           },
         },
       ],
@@ -1239,9 +1245,9 @@ const fadette: SpeciesSeed = {
       description: `Vous connaissez le sort mineur Druidisme. À partir du niveau 3, vous pouvez lancer Lueurs féeriques ; à partir du niveau 5, Agrandissement/rapetissement. Vous lancez chacun de ces deux sorts une fois par l'intermédiaire de ce trait et récupérez cette faculté en terminant un repos long ; vous pouvez aussi les lancer normalement avec vos emplacements de sort. La caractéristique d'incantation est l'Intelligence, la Sagesse ou le Charisme, au choix.`,
       // `cha` : valeur par défaut des effets, remplacée par le choix `spellcasting_ability` à la lecture de la fiche.
       effects: [
-        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'cha', spellName: 'Druidisme', countPerLongRest: Infinity } },
-        { type: 'spell_grant', value: { level: 1, spellcastingAbility: 'cha', spellName: 'Lueurs féeriques', countPerLongRest: 1, unlockLevel: 3 } },
-        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'Agrandissement/rapetissement', countPerLongRest: 1, unlockLevel: 5 } },
+        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'cha', spellName: 'Druidisme', countPerLongRest: null, slotUse: 'none' } },
+        { type: 'spell_grant', value: { level: 1, spellcastingAbility: 'cha', spellName: 'Lueurs féeriques', countPerLongRest: 1, unlockLevel: 3, slotUse: 'optional' } },
+        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'Agrandissement/rapetissement', countPerLongRest: 1, unlockLevel: 5, slotUse: 'optional' } },
       ],
       choice: fairyCastingAbilityChoice,
     },

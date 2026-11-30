@@ -13,6 +13,7 @@ import {
 import { SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
 import { getActiveSubclass, getMaxSpellLevel, resolveClassSpellcasting, spellcastingInfoOf, type SpellcastingSubclassRow } from '~~/shared/rules/classSpellcasting'
 import { spellsGained } from '~~/shared/rules/spellRules'
+import { isGrantSource } from '~~/shared/rules/spellGrants'
 import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
 import {
   meetsMulticlassPrerequisites,
@@ -238,7 +239,8 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const knownLanguages = computed<string[]>(() => ownedProficiencies('language'))
 
   const currentSpellIds = computed<number[]>(() => {
-    return (charSheet.value?.spells ?? []).map(s => s.spellId)
+    // A class can learn a spell that something else gives.
+    return (charSheet.value?.spells ?? []).filter(s => !isGrantSource(s.source)).map(s => s.spellId)
   })
 
   // ── Picked class data ──────────────────────────────────────────────────────
