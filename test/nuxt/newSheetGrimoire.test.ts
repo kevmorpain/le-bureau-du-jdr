@@ -39,7 +39,7 @@ const characterSpell = (spell: ReturnType<typeof catalogSpell>, over: Record<str
 let subclass: typeof DOMAIN | null
 let ownedSpells: ReturnType<typeof characterSpell>[]
 const spellPuts: unknown[] = []
-const spellDeletes: unknown[] = []
+const spellDeletes: number[] = []
 
 registerEndpoint(URL, () => ({
   id: SHEET_ID,
@@ -83,10 +83,10 @@ registerEndpoint(`${URL}/spells`, {
 })
 registerEndpoint(`${URL}/spells`, {
   method: 'DELETE',
-  handler: async (event) => {
-    const body = await readBody(event) as { spellId: number }
-    spellDeletes.push(body)
-    ownedSpells = ownedSpells.filter(cs => cs.spellId !== body.spellId)
+  handler: (event) => {
+    const { spellId } = getQuery(event)
+    spellDeletes.push(Number(spellId))
+    ownedSpells = ownedSpells.filter(cs => cs.spellId !== Number(spellId))
     return { ok: true }
   },
 })
@@ -197,7 +197,7 @@ describe('nouvelle fiche — vue Grimoire', () => {
     expect(spellDeletes).toEqual([])
 
     Array.from(dialog().querySelectorAll('button')).find(button => labelOf(button.textContent) === 'Retirer')!.click()
-    await vi.waitFor(() => expect(spellDeletes).toEqual([{ spellId: 901 }]))
+    await vi.waitFor(() => expect(spellDeletes).toEqual([901]))
     expect(listedSpells(wrapper)['Niveau 1']).toEqual(['Détection de la magie', 'Soins'])
   })
 
@@ -217,7 +217,7 @@ describe('nouvelle fiche — vue Grimoire', () => {
     await vi.waitFor(() => expect(listedSpells(wrapper)['Tours de magie']).toContain('Assistance'))
 
     guidance().querySelector('input')!.click()
-    await vi.waitFor(() => expect(spellDeletes).toEqual([{ spellId: 905 }]))
+    await vi.waitFor(() => expect(spellDeletes).toEqual([905]))
     await vi.waitFor(() => expect(listedSpells(wrapper)['Tours de magie']).not.toContain('Assistance'))
 
     Array.from(dialog().querySelectorAll<HTMLButtonElement>('[aria-label="Classe"] button')).find(button => button.textContent?.trim() === 'Clerc')!.click()

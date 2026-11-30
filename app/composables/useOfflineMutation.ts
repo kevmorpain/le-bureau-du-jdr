@@ -1,10 +1,8 @@
 import { toValue, type MaybeRefOrGetter } from 'vue'
-import { readQueue, type QueuedMethod } from '~/utils/offlineQueue'
+import { getRequestOptions, readQueue, type MutationRequest } from '~/utils/offlineQueue'
 
-interface MutateArgs {
+type MutateArgs = MutationRequest & {
   endpoint: string
-  method: QueuedMethod
-  body?: unknown
   // Ops « remplacement complet » (fiche entière, tableau de slots) : seule la dernière est gardée.
   dedupeKey?: string
   label?: string
@@ -27,10 +25,7 @@ export function useOfflineMutation(characterId: MaybeRefOrGetter<number>) {
 
     if (online.value && !hasBacklog) {
       try {
-        const res = await $fetch(args.endpoint, {
-          method: args.method,
-          body: args.body as Record<string, unknown> | undefined,
-        })
+        const res = await $fetch(args.endpoint, getRequestOptions(args))
         args.onServerResponse?.(res)
         return 'sent'
       } catch (err) {
@@ -45,6 +40,7 @@ export function useOfflineMutation(characterId: MaybeRefOrGetter<number>) {
       endpoint: args.endpoint,
       method: args.method,
       body: args.body,
+      query: args.query,
       dedupeKey: args.dedupeKey,
       label: args.label,
       baseVersion: getBaseVersion(id),

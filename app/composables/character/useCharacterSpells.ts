@@ -117,7 +117,7 @@ export const useCharacterSpells = (
     const outcome = await offlineMutate({
       endpoint: `/api/character_sheets/${characterId.value}/spells`,
       method: 'DELETE',
-      body: { spellId },
+      query: { spellId },
       dedupeKey: `spell:${spellId}`,
       label: 'Sort retiré',
     })

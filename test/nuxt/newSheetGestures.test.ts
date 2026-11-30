@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { readBody } from 'h3'
+import { getQuery, readBody } from 'h3'
 import { clearNuxtData, useState } from '#app'
 import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
 import { barbareFeatures } from '../../server/db/seeds/data/barbare'
@@ -53,7 +53,7 @@ for (const method of ['PUT', 'DELETE'] as const) {
   registerEndpoint(`${URL}/proficiency-overrides`, {
     method,
     handler: async (event) => {
-      proficiencyCalls.push({ method, ...await readBody(event) })
+      proficiencyCalls.push({ method, ...(method === 'DELETE' ? getQuery(event) : await readBody(event)) })
       return { ok: true }
     },
   })

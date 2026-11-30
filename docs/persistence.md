@@ -140,6 +140,20 @@ Toute mutation sur `characterSheet.value` (y compris les sous-objets) déclenche
 
 `useAutoSave` n'a qu'un PUT en vol à la fois (une modif arrivée pendant l'envoi en relance un autre après coup) et vide la sauvegarde en attente quand l'onglet est masqué ou la page quittée. Son `status` (`idle` / `saving` / `saved` / `error`) est fourni par `autoSaveStatusKey` ; `useSaveState` le combine à la file hors ligne en un seul état, lu par `SyncStatus` (badge de l'ancienne fiche) et `DsSaveIndicator` (tranche de la nouvelle).
 
+## Suppressions : jamais de corps
+
+Sur Cloudflare, Nitro ne transmet le corps que des `POST`, `PUT` et `PATCH`. Une route `DELETE` qui en lit un l'attend
+sans fin : le Worker répond 500, alors que Vitest ne voit rien. Une route `DELETE` trouve donc sa cible dans son chemin
+(`inventory/{entryId}`) ou dans sa requête (`spells?spellId=…`), lue avec `getValidatedQuery`.
+
+Côté client, le type de `offlineMutate` refuse un `body` sur un `DELETE` : la cible passe dans `query`, gardée à part de
+`endpoint`, dont `conflictGroupOf` tire le groupe affiché en cas de conflit. L'envoi direct et le rejeu de la file
+construisent leur requête avec `getRequestOptions` (`app/utils/offlineQueue.ts`). Cette fonction envoie aussi comme
+`query` le corps d'une suppression mise en file par une version plus ancienne de l'app, qui bloquerait sinon la file.
+
+`test/unit/deleteRoutes.test.ts` garde le contrat : ni une route `DELETE`, ni un middleware ne lit de corps, même par un
+utilitaire de `server/utils`. `test/nuxt/offlineDeletes.test.ts` couvre l'envoi direct, le rejeu et l'ancien format.
+
 ## Version de la fiche et garde-fou anti-écrasement
 
 `character_sheets.updated_at` sert de version : une op mise en file hors-ligne est estampillée de la dernière version connue (`baseVersion`), et le rejeu déclare un conflit si la version du serveur est différente.

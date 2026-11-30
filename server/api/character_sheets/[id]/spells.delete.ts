@@ -1,22 +1,20 @@
 import { db, schema } from '~~/server/utils/db'
+import { requireRouteId } from '~~/server/utils/routeId'
+import { characterSpellDeleteSchema } from '~~/shared/utils/character_spells'
 
 export default defineEventHandler(async (event) => {
-  const { id } = getRouterParams(event)
-  const { spellId } = await readBody<{ spellId: number }>(event)
-
-  if (!id || !spellId) {
-    throw createError({ statusCode: 400, statusMessage: 'Invalid request' })
-  }
+  const characterSheetId = requireRouteId(event, 'id')
+  const { spellId } = await getValidatedQuery(event, characterSpellDeleteSchema.parse)
 
   await db
     .delete(schema.characterSpells)
     .where(
       and(
-        eq(schema.characterSpells.characterSheetId, Number(id)),
+        eq(schema.characterSpells.characterSheetId, characterSheetId),
         eq(schema.characterSpells.spellId, spellId),
       ),
     )
 
-  await touchCharacterSheet(event, Number(id))
+  await touchCharacterSheet(event, characterSheetId)
   return { success: true }
 })
