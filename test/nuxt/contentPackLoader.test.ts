@@ -540,7 +540,7 @@ describe('paquet refusé : rien n\'est écrit', () => {
     ['une classe d\'une autre édition', c => c.subclasses[1]!.class = { publicName: 'Classe 5.5' }],
     ['un sort d\'une autre édition', c => c.classes[0]!.publicSpells = ['Sort 5.5']],
     ['un sort donné introuvable', c => c.features[3]!.effects = [{ type: 'always_prepared_spell', value: { spellName: 'Absent', unlockLevel: 1 } }]],
-    ['un sort donné d\'un autre paquet', c => c.items[0]!.effects = [{ type: 'spell_grant', value: { level: 1, spellcastingAbility: 'wis', spellName: 'Sort d\'un autre paquet', countPerLongRest: 1 } }]],
+    ['un sort donné d\'un autre paquet', c => c.items[0]!.effects = [{ type: 'spell_grant', value: { level: 1, spellcastingAbility: 'wis', spellName: 'Sort d\'un autre paquet', countPerLongRest: 1, slotUse: 'none' } }]],
     ['un sort donné introuvable dans une capacité active', c => c.features[3]!.meta = { whileActive: [{ type: 'always_prepared_spell', value: { spellName: 'Absent', unlockLevel: 1 } }] }],
     ['un sort prérequis introuvable', c => c.features.at(-1)!.prerequisites = { requiredSpellName: 'Absent' }],
     ['une manifestation prérequise introuvable', c => c.features.at(-1)!.prerequisites = { requiredInvocationName: 'Absente' }],

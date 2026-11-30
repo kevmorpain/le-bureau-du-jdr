@@ -281,6 +281,7 @@ import { toSpellCard } from '~/utils/playCards'
 import { SPELL_COMPONENT_KEYS, isCastableWithout, type SpellComponentKey } from '~/utils/spellComponents'
 import { spellSourceLabel } from '~/utils/spellSources'
 import { spellCostTagOf } from '~~/shared/rules/actionCost'
+import { isClassSpell } from '~~/shared/rules/spellGrants'
 import { conditionLabels } from '~~/shared/utils/labels'
 import { matchesSearch } from '~~/shared/utils/search'
 
@@ -296,7 +297,7 @@ const {
 const spellCasting = useSpellCasting(characterSheet, { ...sheet, spellSlots })
 const pointCasting = usePointCasting(characterSheet, sheet)
 const { freeCasts } = pointCasting
-const grantedCasting = useGrantedCasting(sheet)
+const grantedCasting = useGrantedCasting(characterSheet, { ...sheet, spellSlots })
 const { getDetail } = usePlayCardDetails({ ...sheet, spellSlots, spellCasting, pointCasting, grantedCasting })
 const { getPreparedLimit, getPreparedCount, preparedLimit, preparedCount } = usePreparedSpells(characterSheet, sheet)
 
@@ -406,7 +407,7 @@ const selectedCard = computed(() => {
     isArcanum: spellCasting.isArcanumSpell(cs),
     isRitualOnly: spellCasting.isRitualOnly(cs),
     hasSlotAvailable: grantedCasting.canCastByGrant(cs)
-      || (!cs.isGrantOnly && (pointCasting.usesPoints(cs) ? pointCasting.canPay(cs) : hasAvailableSlot(spellSlots.value, cs.spell.level))),
+      || (spellCasting.canPayCast(cs) && (pointCasting.usesPoints(cs) ? pointCasting.canPay(cs) : hasAvailableSlot(spellSlots.value, cs.spell.level))),
     arcanumUses: arcanumRemaining === null ? null : { max: 1, remaining: arcanumRemaining },
     spell: cs.spell,
   })
@@ -435,8 +436,8 @@ const selectedActions = computed(() => {
       isDisabled: status === 'unprepared' && isPreparedFull.value,
     })
   }
-  // Derived from the class: there is nothing to remove.
-  if (status !== 'always' && status !== 'free' && !cs.grants?.length) actions.push({ key: 'remove', label: t('sheet.grimoire.actions.remove'), variant: 'secondary', isDisabled: false })
+  // Derived: there is nothing to remove, unless a class also knows it.
+  if (status !== 'always' && status !== 'free' && (!cs.grants?.length || isClassSpell(cs))) actions.push({ key: 'remove', label: t('sheet.grimoire.actions.remove'), variant: 'secondary', isDisabled: false })
   return actions
 })
 

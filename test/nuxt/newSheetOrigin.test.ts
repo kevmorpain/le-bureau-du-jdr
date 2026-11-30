@@ -65,7 +65,7 @@ registerEndpoint(URL, () => ({
 registerEndpoint(URL, { method: 'PUT', handler: async event => readBody(event) })
 const givenSpell = {
   characterSheetId: SHEET_ID, spellId: 10, classId: null as number | null, isKnown: true, isPrepared: false, source: 'species' as string | null, alwaysPrepared: false, freeCast: false,
-  isGrantOnly: true, grants: [{ featureId: FEATURE.trait, name: 'Trait factice', abilities: ['int', 'cha'], castLevel: 2 }],
+  isGrantOnly: true, grants: [{ featureId: FEATURE.trait, name: 'Trait factice', abilities: ['int', 'cha'], castLevel: 2, uses: { kind: 'feature' }, slotUse: 'none' }],
   spell: {
     id: 10, name: 'Sort donné', level: 1, castingTime: '1 action', range: 0, isTouch: false, rangeLabel: 'À vue', components: ['V'], material: null,
     ritual: false, concentration: false, duration: 'Instantanée', description: null, dc: null, attackType: null as string | null, areaOfEffect: null,

@@ -1352,6 +1352,13 @@
       "when": 1797986400000,
       "tag": "0192_granted_content",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "6",
+      "when": 1798072800000,
+      "tag": "0193_spell_uses",
+      "breakpoints": true
     }
   ]
 }

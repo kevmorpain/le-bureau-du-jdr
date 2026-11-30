@@ -208,7 +208,7 @@ export function createPack(edit: (content: PackContent) => void = () => {}, over
   const content = createContent()
   edit(content)
   const counts = Object.fromEntries(CONTENT_SECTIONS.map(section => [section, content[section].length])) as ContentPackInput['counts']
-  return { formatVersion: 3, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
+  return { formatVersion: 4, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
 }
 
 export const removeByKey = <T extends { key: string }>(list: T[], ...keys: string[]) => {

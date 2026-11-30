@@ -965,6 +965,7 @@
         "pact": "Pacte · niv. {level}",
         "points": "Niveau {level} · {points}",
         "free": "{name} · niveau {level}",
+        "granted_pact": "{name} · pacte niv. {level}",
         "level": "Niveau {level}"
       },
       "actions": {
@@ -1260,6 +1261,7 @@
       "server_state": "État du serveur",
       "groups": {
         "spell-slots": "Emplacements de sorts",
+        "spell-uses": "Lancements de sorts donnés",
         "inventory": "Inventaire",
         "spells": "Grimoire",
         "features": "Capacités",
@@ -1793,6 +1795,7 @@
         },
         "nothing": "Rien à récupérer.",
         "hit_dice": "Dés de vie · d{die}",
+        "granted_spell": "{spell} · {name}",
         "rolled_on_rest": "{dice}, lancé à la validation",
         "ends": "prend fin",
         "death_saves": "Jets contre la mort",

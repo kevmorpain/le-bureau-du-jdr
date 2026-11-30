@@ -21,7 +21,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 1,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Armure de mage', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Armure de mage', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -30,7 +30,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 1,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Communication avec les animaux', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Communication avec les animaux', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -49,7 +49,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 1,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Détection de la magie', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Détection de la magie', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -76,7 +76,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 1,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Simulacre de vie', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Simulacre de vie', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -85,7 +85,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 1,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Déguisement', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Déguisement', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -94,7 +94,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 1,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Image silencieuse', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Image silencieuse', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -112,7 +112,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 1,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Fléau', countPerLongRest: 1 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Fléau', countPerLongRest: 1, slotUse: 'required' } },
     ],
   },
   {
@@ -230,7 +230,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 5,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 3, spellcastingAbility: cha, spellName: 'Lenteur', countPerLongRest: 1 } },
+      { type: 'spell_grant', value: { level: 3, spellcastingAbility: cha, spellName: 'Lenteur', countPerLongRest: 1, slotUse: 'required' } },
     ],
   },
   {
@@ -239,7 +239,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 5,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 3, spellcastingAbility: cha, spellName: 'Malédiction', countPerLongRest: 1 } },
+      { type: 'spell_grant', value: { level: 3, spellcastingAbility: cha, spellName: 'Malédiction', countPerLongRest: 1, slotUse: 'required' } },
     ],
   },
   // Hors PHB — niveau 5
@@ -267,7 +267,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 7,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Compulsion', countPerLongRest: 1 } },
+      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Compulsion', countPerLongRest: 1, slotUse: 'required' } },
     ],
   },
   {
@@ -276,7 +276,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 7,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Confusion', countPerLongRest: 1 } },
+      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Confusion', countPerLongRest: 1, slotUse: 'required' } },
     ],
   },
   {
@@ -285,7 +285,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 7,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Métamorphose', countPerLongRest: 1 } },
+      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Métamorphose', countPerLongRest: 1, slotUse: 'required' } },
     ],
   },
   // Hors PHB — niveau 7
@@ -304,7 +304,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 9,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 2, spellcastingAbility: cha, spellName: 'Lévitation', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 2, spellcastingAbility: cha, spellName: 'Lévitation', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -313,7 +313,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 9,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 5, spellcastingAbility: cha, spellName: 'Invocation d\'élémentaire', countPerLongRest: 1 } },
+      { type: 'spell_grant', value: { level: 5, spellcastingAbility: cha, spellName: 'Invocation d\'élémentaire', countPerLongRest: 1, slotUse: 'required' } },
     ],
   },
   {
@@ -322,7 +322,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 9,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Saut', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 1, spellcastingAbility: cha, spellName: 'Saut', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -331,7 +331,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 9,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 3, spellcastingAbility: cha, spellName: 'Communication avec les morts', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 3, spellcastingAbility: cha, spellName: 'Communication avec les morts', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   // Hors PHB — niveau 9
@@ -359,7 +359,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 15,
     prerequisites: { requiredPactBoon: 'chain' },
     effects: [
-      { type: 'spell_grant', value: { level: 5, spellcastingAbility: cha, spellName: 'Immobilisation de monstre', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 5, spellcastingAbility: cha, spellName: 'Immobilisation de monstre', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -368,7 +368,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 15,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 2, spellcastingAbility: cha, spellName: 'Modification d\'apparence', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 2, spellcastingAbility: cha, spellName: 'Modification d\'apparence', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {
@@ -377,7 +377,7 @@ export const warlockInvocations: InvocationDef[] = [
     levelRequired: 15,
     prerequisites: null,
     effects: [
-      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Oeil magique', countPerLongRest: 0 } },
+      { type: 'spell_grant', value: { level: 4, spellcastingAbility: cha, spellName: 'Oeil magique', countPerLongRest: null, slotUse: 'none' } },
     ],
   },
   {

@@ -10,7 +10,7 @@ import { isArcanumFeature, type useSpellCasting } from './useSpellCasting'
 type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
 type PlayCardsDeps = Pick<CharacterSheetApi, 'characterSpells' | 'allCharacterFeatures' | 'resourceGroups' | 'equippedWeaponStats' | 'inventory'> & {
   spellSlots: Ref<SlotsByType>
-  spellCasting: Pick<ReturnType<typeof useSpellCasting>, 'isCastable' | 'isArcanumSpell' | 'isRitualOnly' | 'getArcanumRemaining'>
+  spellCasting: Pick<ReturnType<typeof useSpellCasting>, 'isCastable' | 'canPayCast' | 'isArcanumSpell' | 'isRitualOnly' | 'getArcanumRemaining'>
   pointCasting: Pick<ReturnType<typeof usePointCasting>, 'usesPoints' | 'canPay'>
   grantedCasting: Pick<ReturnType<typeof useGrantedCasting>, 'canCastByGrant'>
 }
@@ -90,7 +90,7 @@ export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGr
         spellId: characterSpell.spellId,
         isArcanum: spellCasting.isArcanumSpell(characterSpell),
         isRitualOnly: spellCasting.isRitualOnly(characterSpell),
-        hasSlotAvailable: grantedCasting.canCastByGrant(characterSpell) || (!characterSpell.isGrantOnly && (pointCasting.usesPoints(characterSpell)
+        hasSlotAvailable: grantedCasting.canCastByGrant(characterSpell) || (spellCasting.canPayCast(characterSpell) && (pointCasting.usesPoints(characterSpell)
           ? pointCasting.canPay(characterSpell)
           : hasAvailableSlot(spellSlots.value, characterSpell.spell.level))),
         arcanumUses: arcanumRemaining === null ? null : { max: 1, remaining: arcanumRemaining },

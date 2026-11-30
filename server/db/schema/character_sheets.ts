@@ -10,6 +10,7 @@ import characterAbilityScores from './character_ability_scores'
 import characterAbilityScoreImprovements from './character_ability_score_improvements'
 import characterSpells from './character_spells'
 import characterSpellSlots from './character_spell_slots'
+import characterSpellUses from './character_spell_uses'
 import characterFeatures from './character_features'
 import characterInventory from './character_inventory'
 import characterProficiencyOverrides from './character_proficiency_overrides'
@@ -103,6 +104,7 @@ export const characterSheetRelations = relations(characterSheets, ({ many, one }
   abilityScoreImprovements: many(characterAbilityScoreImprovements),
   spells: many(characterSpells),
   spellSlots: many(characterSpellSlots),
+  spellUses: many(characterSpellUses),
   features: many(characterFeatures),
   inventory: many(characterInventory),
   proficiencyOverrides: many(characterProficiencyOverrides),

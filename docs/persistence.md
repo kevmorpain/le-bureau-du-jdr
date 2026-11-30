@@ -13,6 +13,7 @@
 | `currentHitDie` (dés de vie restants) | DB (`character_sheets`, JSON) | Persistance cross-session ; rendus par le repos long (`shared/rules/hitDice.ts`) |
 | Points de sort, lancements gratuits et options à coût d'une classe à points | DB (`character_features.currentUses`, dépensé) | Réserves de classe ordinaires ; **exception** : pour une réserve secondaire (`meta.pointStore`), c'est ce qu'elle contient ([D46](decisions.md#d46)) |
 | Capacités et sorts donnés par l'espèce, l'historique ou un don | computed (serveur) | Suivent le niveau, les choix et l'historique ; `character_features` ne garde que les utilisations ([D47](decisions.md#d47)) |
+| Lancements d'un sort donné (Magie drow, *Faveur des fées*…) | DB (`character_spell_uses`, dépensé) | Un compteur par capacité et par sort, servi avec la fiche et remis à zéro au repos long ; chaque envoi contient le total, sans double décompte hors ligne ([D48](decisions.md#d48)) |
 | `notes` (notes de session) | DB (`character_sheets`) | Persistance cross-device, cross-session |
 | `temporaryEffects` (bénédictions, malédictions…) | DB (`character_sheets`, JSON) | Peut durer plusieurs séances : cross-device, contrairement aux états d'encounter |
 | Identité & description (`age`, `height`, `weight`, `eyes`, `hair`, `skin`, `deity`, `backstory`, `allies`, `portraitUrl`) | DB (`character_sheets`) | Description du personnage, saisie à la création ou sur la fiche |
@@ -76,7 +77,8 @@ Pour exposer un nouveau champ via ce pattern :
 Pour les données avec leur propre table et leur propre endpoint (ex. `character_spell_slots`,
 `PUT /api/character_sheets/{id}/spell-slots`), le composable de domaine initialise son état depuis
 la fiche, puis le synchronise par un watcher dédié (debounce 500 ms) — référence :
-`useCharacterSpellcasting.ts`. L'écriture passe par `offlineMutate` (file hors-ligne, avec une
+`useCharacterSpellcasting.ts`. Ne reconstruire cet état que si ses sources changent (`watch` sur des sources
+précises, pas `watchEffect`) : sinon, un autre changement de la fiche annule les dépenses pas encore relues. L'écriture passe par `offlineMutate` (file hors-ligne, avec une
 `dedupeKey` pour qu'un état complet remplace le précédent en file) après un snapshot local, et est
 sautée quand l'état ne diffère pas de celui du serveur.
 

@@ -11,6 +11,7 @@ import { buildCatalog } from '~~/server/utils/catalog'
 import { chunkRows } from '~~/server/utils/chunkRows'
 import { getContentAccessError, isAccessible, loadSheetPackIds, type ContentRefs, type PackIds } from '~~/server/utils/contentPacks'
 import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
+import { learnGivenSpell } from '~~/server/utils/learnGivenSpell'
 import { levelUpReplacements } from '~~/server/utils/duplicateProficiencies'
 import { hitDieSidesOf } from '~~/shared/rules/hitDice'
 import { hitPointGain } from '~~/shared/rules/hitPoints'
@@ -20,6 +21,7 @@ import { getFeatChoices } from '~~/server/utils/featChoices'
 import { getMulticlassError } from '~~/server/utils/multiclass'
 import { combinedSpellSlots } from '~~/shared/rules/spellSlots'
 import { multiclassSkillGrant } from '~~/shared/rules/multiclass'
+import { isGrantSource } from '~~/shared/rules/spellGrants'
 import { choicesGainedAtLevelUp, isPickChoice, type ResolvedChoice } from '~~/shared/rules/resolve'
 import { learnedSpellsError, replacedSpellError } from '~~/server/utils/spellLearning'
 import { loadSpellcastings, spellcastingClassColumns } from '~~/server/utils/classSpellcasting'
@@ -163,10 +165,10 @@ const ARCANUM_SPELL_LEVEL: Record<number, number> = { 11: 6, 13: 7, 15: 8, 17: 9
 
 async function validateLevelUpSpells(db: Db, characterSheetId: number, d: LevelUpInput, cls: LevelUpClass, newLevel: number, subclassId: number | null, backgroundId: number | null, gained: ResolvedChoice[], pactBoon: PactBoon | null): Promise<void> {
   const known = await db
-    .select({ spellId: schema.characterSpells.spellId })
+    .select({ spellId: schema.characterSpells.spellId, source: schema.characterSpells.source })
     .from(schema.characterSpells)
     .where(eq(schema.characterSpells.characterSheetId, characterSheetId))
-  const alreadyKnownIds = known.map(k => k.spellId)
+  const alreadyKnownIds = known.filter(k => !isGrantSource(k.source)).map(k => k.spellId)
 
   if (d.replacedSpellId != null) {
     const replaceError = await replacedSpellError(db, { cls, characterSheetId, fromLevel: newLevel - 1, replacedSpellId: d.replacedSpellId, subclassId })
@@ -531,7 +533,10 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   const newSpellRows = [...(d.newCantripIds ?? []), ...(d.newSpellIds ?? [])]
     .map(spellId => ({ characterSheetId, spellId, classId: cls.id, isKnown: true, isPrepared: false }))
   stmts.push(...chunkRows(schema.characterSpells, newSpellRows)
-    .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()))
+    .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoUpdate({
+      target: [schema.characterSpells.characterSheetId, schema.characterSpells.spellId],
+      set: learnGivenSpell,
+    })))
 
   if (pactBoon === 'chain' && familiarSpellId != null) {
     stmts.push(db.insert(schema.characterSpells)

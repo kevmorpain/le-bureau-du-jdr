@@ -7,6 +7,7 @@ import type { SpeedBonusCondition } from '~~/shared/rules/speed'
 import type { WeaponBonusScope } from '~~/shared/rules/effectBonuses'
 import type { Formula } from '~~/shared/utils/formula'
 import type { RechargeType } from './features'
+import type { SpellSlotUse } from '~~/shared/rules/spellGrants'
 
 export type AbilityScoreKey = AbilityKey
 
@@ -94,7 +95,9 @@ export type Effect
     | { type: 'skill_expertise', value: { skill: SkillKey } }
     // The armor class cannot be lower, whatever the armor.
     | { type: 'armor_class_minimum', value: { minimum: number } }
-    | { type: 'spell_grant', value: { level: number, spellcastingAbility: AbilityScoreKey, spellName: string, countPerLongRest: number, unlockLevel?: number } }
+    // `countPerLongRest`: casts at `level` per long rest; `null`: at will. `slotUse` comes last, as migration 0193 adds it:
+    // the seeds find a shared row by its exact JSON.
+    | { type: 'spell_grant', value: { level: number, spellcastingAbility: AbilityScoreKey, spellName: string, countPerLongRest: number | null, unlockLevel?: number, slotUse: SpellSlotUse } }
     // Sort de domaine / de serment / de cercle : toujours préparé, hors de la limite quotidienne ; `unlockLevel` =
     // niveau de classe ; `terrain` : seulement pour le personnage qui a choisi ce terrain (Cercle de la terre).
     | { type: 'always_prepared_spell', value: { spellName: string, unlockLevel: number, terrain?: string } }

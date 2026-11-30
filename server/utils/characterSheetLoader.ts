@@ -32,6 +32,7 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
       features: { with: { feature: { with: { featureEffects: { with: { effect: true } } } } } },
       classes: { with: { class: true, subclass: true } },
       spellSlots: true,
+      spellUses: true,
       baseAbilityScores: true,
       abilityScoreImprovements: true,
       proficiencyOverrides: true,

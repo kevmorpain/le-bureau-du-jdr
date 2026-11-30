@@ -118,6 +118,29 @@ describe('espèce', () => {
     expect(await getFeatures(id)).toContainEqual({ key: 'lineage-magic', source: 'species', uses: 0 })
   })
 
+  it('un lancement compté ne bloque pas le retrait d\'un contenu que la fiche n\'a plus, et part avec lui', async () => {
+    const id = await create()
+    const [feature, spell] = [await featureId('lineage-magic'), await spellId('granted-spell')]
+    await db.insert(schema.characterSpellUses).values({ characterSheetId: id, featureId: feature, spellId: spell, used: 1 })
+    expect(await countSheetsUsing(db, 'features', [feature])).toEqual(new Map())
+    expect(await countSheetsUsing(db, 'spells', [spell])).toEqual(new Map())
+    await db.delete(schema.spells).where(eq(schema.spells.id, spell))
+    expect(await db.select().from(schema.characterSpellUses)).toEqual([])
+  })
+
+  it('sans réserve commune, compte les lancements du sort, ou laisse faire les emplacements', async () => {
+    const setGrant = (over: object) => createOriginPack((content) => {
+      const magic = content.features.find(feature => feature.key === 'lineage-magic')!
+      Object.assign(magic, { meta: null, maxUsesFormula: null, rechargeType: null })
+      Object.assign(magic.effects[0]!.value as object, over)
+    })
+    await load(setGrant({ level: 3, countPerLongRest: 2 }))
+    const id = await createFake()
+    expect(await getSpell(id, 'granted-spell')).toMatchObject({ isGrantOnly: true, grants: [{ castLevel: 3, uses: { kind: 'spell', max: 2 } }] })
+    await load(setGrant({ countPerLongRest: 0, slotUse: 'optional' }))
+    expect(await getSpell(id, 'granted-spell')).toMatchObject({ isGrantOnly: false, grants: [{ castLevel: null, uses: null }] })
+  })
+
   it('oublie les utilisations d\'un trait que l\'espèce n\'a plus', async () => {
     const id = await create()
     await db.insert(schema.characterFeatures).values({ characterSheetId: id, featureId: await featureId('lineage-magic'), currentUses: 1 })
@@ -492,6 +515,7 @@ describe('chargement', () => {
 
 describe('format d\'un paquet', () => {
   const find = (content: PackContent, key: string) => content.features.find(feature => feature.key === key)!
+  const editGrant = (content: PackContent, over: object) => Object.assign(find(content, 'lineage-magic').effects[0]!.value as object, over)
   const sourceOf = (content: PackContent, key: string) => find(content, key).choices[0]!.optionSource
 
   it.each<[string, (content: PackContent) => void]>([
@@ -533,6 +557,9 @@ describe('format d\'un paquet', () => {
     ['deux façons de donner la caractéristique', c => find(c, 'path-first').meta = { grantedSpells: { abilityFrom: 'given-feat', abilities: ['int'] } }],
     ['des sorts lancés sans utilisations', c => find(c, 'lineage-magic').maxUsesFormula = null],
     ['des sorts lancés par une capacité de classe', c => find(c, 'passive').meta = { grantedSpells: {} }],
+    ['un emplacement de pacte hors d\'une manifestation', c => editGrant(c, { slotUse: 'required' })],
+    ['un sort sans lancement, ni du trait, ni par emplacement', c => editGrant(c, { countPerLongRest: 0 })],
+    ['un sort donné sans règle d\'emplacement', c => editGrant(c, { slotUse: undefined })],
     ['des points réservés sans options', c => find(c, 'option-feat').choices = []],
     ['des points réservés hors d\'un don', c => Object.assign(find(c, 'passive'), { meta: { resource: 'option_points', pool: true } })],
     ['un choix d\'effet sur un don offert', c => find(c, 'given-feat').effects = [{ type: 'ability_increase_choice', value: { count: 1, amount: 1 } }]],

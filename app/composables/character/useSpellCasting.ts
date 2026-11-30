@@ -1,8 +1,8 @@
 import { getActiveSubclass, getMaxSpellLevel, resolveClassSpellcasting } from '~~/shared/rules/classSpellcasting'
 import { canCastAsRitual } from '~~/shared/rules/ritualCasting'
-import type { SpellGrant } from '~~/shared/rules/spellGrants'
+import { allowsSlots, type SpellGrant } from '~~/shared/rules/spellGrants'
 import { reduceDice } from '~~/shared/rules/spellPoints'
-import { isRitualOnly, needsPreparation } from '~~/shared/rules/spellPreparation'
+import { isRitualOnly as isRitualOnlySpell, needsPreparation } from '~~/shared/rules/spellPreparation'
 import {
   baseSlotLevel,
   parseDiceNotation,
@@ -52,7 +52,16 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
   }))
   // A spell that only a free cast can use is chosen when cast.
   const isPreparationNeeded = (cs: CharacterSpellWithSpell): boolean => !cs.freeCast && needsPreparation(cs, ownerClasses.value)
-  const isCastable = (cs: CharacterSpellWithSpell): boolean => cs.spell.level === 0 || cs.isPrepared || !isPreparationNeeded(cs)
+  const isReady = (cs: CharacterSpellWithSpell): boolean => cs.spell.level === 0 || cs.isPrepared || !isPreparationNeeded(cs)
+
+  // A feature that gives the spell casts it, or lets slots cast it, whether or not a class has prepared it.
+  const isCastByGrant = ({ grants }: CharacterSpellWithSpell): boolean =>
+    allowsSlots(grants) || !!grants?.some(({ castLevel }) => castLevel !== null)
+  const isCastable = (cs: CharacterSpellWithSpell): boolean => isReady(cs) || isCastByGrant(cs)
+  const isRitualOnly = (cs: CharacterSpellWithSpell): boolean => isRitualOnlySpell(cs) && !isCastByGrant(cs)
+  /** Slots or points can cast it, besides the features that give it. */
+  const canPayCast = (cs: CharacterSpellWithSpell): boolean =>
+    !cs.isGrantOnly && (allowsSlots(cs.grants) || (isReady(cs) && !isRitualOnlySpell(cs)))
 
   const canRitual = (cs: CharacterSpellWithSpell): boolean => {
     const anyListClass = ownerClasses.value.find(({ rules }) => rules?.ritualCasting === 'any')
@@ -270,6 +279,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     isCastable,
     isPreparationNeeded,
     isRitualOnly,
+    canPayCast,
     canRitual,
     getArcanumRemaining,
     getCastLevel,

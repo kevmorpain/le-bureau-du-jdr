@@ -225,13 +225,22 @@ du niveau de classe, et le GET `/spells` les ajoute avec `alwaysPrepared: true`.
 n'apparaît pas, et apparaît de lui-même une fois seedé. Le `terrain` du Cercle de la terre est un point de choix `terrain`
 (`LABEL_CHOICE_KINDS`) porté par la sous-classe : une valeur, sans effet dérivé, que lit seulement cette dérivation.
 
-### Sorts donnés par l'espèce, l'historique et les dons
+### Sorts donnés par l'espèce, l'historique, les dons et les manifestations
 
 Les `spell_grant` d'un trait d'espèce ou de lignée, d'un don ou d'un historique ne sont **pas stockés** :
 `loadSheetGrantedSpells` les dérive des capacités de la fiche, de son niveau et de ses choix ([D47](./decisions.md#d47)).
 `loadSheetSpells` réunit tous les sorts d'une fiche, une fois chacun : stockés, donnés, toujours préparés et lancés sans points.
-Chaque `grants` dit quelle capacité donne le sort, avec quelles caractéristiques et à quel niveau elle le lance. `isGrantOnly` :
-rien d'autre ne permet de le lancer. Les capacités elles-mêmes viennent de `deriveSheetFeatures` : celles de l'historique
+Chaque `grants` dit quelle capacité donne le sort, avec quelles caractéristiques, et comment elle le lance ([D48](./decisions.md#d48)) :
+
+| Champ | Valeurs |
+|---|---|
+| `castLevel` | niveau de lancement (minimum, si un emplacement est exigé) ; `null` : la capacité donne le sort sans le lancer (dont les sorts mineurs) |
+| `uses` | `feature` : utilisations de la capacité (`meta.grantedSpells.castLevel`) ; `spell` : compteur propre, dans `character_spell_uses` ; `at_will` : à volonté ; `null` : aucun lancement |
+| `slotUse` | `none` : les emplacements ne lancent pas le sort ; `optional` : ils le lancent aussi ; `required` : chaque lancement dépense un emplacement de pacte |
+
+`isGrantOnly` : ni emplacement ni points, sauf `required`. C'est le cas sans `optional`, si aucune classe ne connaît le sort
+(`isClassSpell`). `useGrantedCasting` propose et dépense ces lancements ; `canPayCast` dit si les emplacements s'y ajoutent.
+Une classe qui apprend un sort déjà donné reprend sa ligne (`learnGivenSpell`). Les capacités elles-mêmes viennent de `deriveSheetFeatures` : celles de l'historique
 et les traits à utilisations ne sont pas enregistrés, seulement leurs utilisations. Seules les manifestations stockent leurs sorts.
 
 ### Caractéristique d'incantation d'espèce

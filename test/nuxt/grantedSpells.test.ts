@@ -109,7 +109,7 @@ describe('Faveur des fées', () => {
 
     expect(await getSpells(id)).toEqual(['Foulée brumeuse', 'Injonction'])
     for (const row of await loadSheetSpells(db, id)) {
-      expect(row).toMatchObject({ source: 'feat', isGrantOnly: false, grants: [{ abilities: ['wis'], castLevel: null }] })
+      expect(row).toMatchObject({ source: 'feat', isGrantOnly: false, grants: [{ abilities: ['wis'], castLevel: row.spell.level, uses: { kind: 'spell', max: 1 }, slotUse: 'optional' }] })
     }
   })
 })

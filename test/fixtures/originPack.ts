@@ -43,7 +43,7 @@ export const createOriginPack = (edit: (content: PackContent) => void = () => {}
       maxUsesFormula: fixed(2),
       rechargeType: 'long_rest',
       meta: { grantedSpells: { abilities: ['int', 'cha'], castLevel: { op: 'floor', value: { op: 'div', left: { op: 'var', name: 'level' }, right: fixed(3) } } } },
-      effects: [{ type: 'spell_grant', value: { level: 1, spellcastingAbility: 'int', spellName: 'Sort granted-spell', countPerLongRest: 2 } }],
+      effects: [{ type: 'spell_grant', value: { level: 1, spellcastingAbility: 'int', spellName: 'Sort granted-spell', countPerLongRest: 2, slotUse: 'none' } }],
     }),
 
     // A background that gives a feat and a choice, on which a spell then depends.
@@ -75,7 +75,7 @@ export const createOriginPack = (edit: (content: PackContent) => void = () => {}
       optionKey: ORIGIN_GROUP,
       meta: { grantedSpells: { abilityFrom: 'given-feat' } },
       effects: [
-        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'int', spellName: `Tour ${key}`, countPerLongRest: null as unknown as number } },
+        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'int', spellName: `Tour ${key}`, countPerLongRest: null, slotUse: 'none' } },
         ...(key === 'first' ? [{ type: 'darkvision' as const, value: { range: 9 } }] : []),
       ],
     })),

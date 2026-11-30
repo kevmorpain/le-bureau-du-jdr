@@ -112,14 +112,17 @@ export const useCharacterSpells = (
 
   const removeSpell = async (spellId: number) => {
     // The fetched list is a shallow ref: only a new array is seen.
+    const isGiven = !!characterSpells.value?.find(cs => cs.spellId === spellId)?.grants?.length
     characterSpells.value = (characterSpells.value ?? []).filter(cs => cs.spellId !== spellId)
-    await offlineMutate({
+    const outcome = await offlineMutate({
       endpoint: `/api/character_sheets/${characterId.value}/spells`,
       method: 'DELETE',
       body: { spellId },
       dedupeKey: `spell:${spellId}`,
       label: 'Sort retiré',
     })
+    // Only the class forgets it: the server still derives what gives it.
+    if (isGiven && outcome === 'sent') await refreshSpells()
   }
 
   const castSpell = (slotLevel: number, slotType: SlotType = 'spellcasting') => {

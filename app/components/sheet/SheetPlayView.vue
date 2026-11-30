@@ -225,7 +225,7 @@ const {
 } = sheet
 const spellCasting = useSpellCasting(characterSheetRef, { ...sheet, spellSlots })
 const pointCasting = usePointCasting(characterSheetRef, sheet)
-const grantedCasting = useGrantedCasting(sheet)
+const grantedCasting = useGrantedCasting(characterSheetRef, { ...sheet, spellSlots })
 const { pool: spellPointPool, reduction, isReduced, keepsDice, canReduce, resetReduction } = pointCasting
 const { getFacts: getFeatureFacts } = useFeatureFacts(characterSheetRef)
 const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting, pointCasting, grantedCasting })
@@ -352,15 +352,18 @@ const handleUse = async (card: PlayCard, upgradeAmount = 0) => {
 const handleCast = async (key: PlayActionKey, characterSpell: CharacterSpellWithSpell, cost: ActionCost) => {
   if (key === 'cast-slot') {
     if (!selectedSlot.value) return
-    const { payment, level, reducesDice, grant } = selectedSlot.value
+    const { payment, level, reducesDice } = selectedSlot.value
     if (payment.kind === 'slot') {
       spellCasting.castWithSlot(characterSpell, level, payment.slotType, null)
+    } else if (payment.kind === 'grant') {
+      if (!await grantedCasting.spendGrant(characterSpell, payment.option)) return
+      spellCasting.resolveCast(characterSpell, level, { grant: payment.option.grant })
     } else {
       const isPaid = payment.kind === 'free'
         ? await setFeatureSpent(payment.featureId, payment.max - payment.remaining + 1)
         : !!spellPointPool.value && await spend(spellPointPool.value, payment.cost)
       if (!isPaid) return
-      spellCasting.resolveCast(characterSpell, level, { reducesDice, grant })
+      spellCasting.resolveCast(characterSpell, level, { reducesDice })
       resetReduction()
     }
   } else if (key === 'cast-arcanum') {

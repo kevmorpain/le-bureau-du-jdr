@@ -4,7 +4,7 @@ import { loadAlwaysPreparedSpells } from '~~/server/utils/alwaysPreparedSpells'
 import type { Db } from '~~/server/utils/db'
 import { loadFreeCastSpells } from '~~/server/utils/freeCastSpells'
 import { loadSheetGrantedSpells } from '~~/server/utils/sheetGrantedSpells'
-import type { SpellGrant } from '~~/shared/rules/spellGrants'
+import { isClassSpell, type SpellGrant } from '~~/shared/rules/spellGrants'
 
 /** Every spell of the sheet, once each: those it stores, with those it derives. */
 export async function loadSheetSpells(db: Db, characterSheetId: number) {
@@ -23,6 +23,7 @@ export async function loadSheetSpells(db: Db, characterSheetId: number) {
     if (!existing) rows.set(granted.spellId, granted)
     else {
       existing.grants = granted.grants
+      existing.isGrantOnly = granted.isGrantOnly && !isClassSpell(existing)
       // Added by hand, for want of being given: it is not a spell of a class.
       if (existing.classId === null) existing.source ??= granted.source
     }
