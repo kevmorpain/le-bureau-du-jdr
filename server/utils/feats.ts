@@ -1,14 +1,10 @@
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, inArray, sql, type SQL } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
-import type { FeaturePrerequisite } from '~~/server/db/schema/features'
 import type { Db } from '~~/server/utils/db'
 import { loadBackgroundFeatureIds } from '~~/server/utils/sheetFeatures'
+import { getEarlierFeatIds, getUnmetFeatRequirement, type FeatRequirement, type TakenFeat } from '~~/shared/rules/featRequirements'
 
-export interface TakenFeat {
-  featureId: number
-  /** Character level at which it is taken; `null` for a bonus feat, which counts for all the others. */
-  level: number | null
-}
+export type { TakenFeat } from '~~/shared/rules/featRequirements'
 
 interface FeatOwner {
   speciesId: number | null
@@ -18,10 +14,53 @@ interface FeatOwner {
   heldIds: readonly number[]
 }
 
-type KeyedRow = { packId: number | null, contentKey: string | null }
+interface KeyedRow { id: number, packId: number | null, contentKey: string | null }
 
-const matches = (row: KeyedRow | undefined, packId: number | null, key: string | undefined): boolean =>
-  key === undefined || (!!row && row.packId === packId && row.contentKey === key)
+type KeyedTable = typeof schema.characterSpecies | typeof schema.backgrounds | typeof schema.features
+
+/** The keys of the prerequisites name elements of the pack of the feat. */
+export async function loadFeatRequirements(db: Db, isWanted: SQL): Promise<Map<number, FeatRequirement & { name: string }>> {
+  const rows = await db
+    .select({
+      id: schema.features.id,
+      name: schema.features.name,
+      packId: schema.features.packId,
+      levelRequired: schema.features.levelRequired,
+      prerequisites: schema.features.prerequisites,
+    })
+    .from(schema.features)
+    .where(isWanted)
+  if (!rows.length) return new Map()
+
+  const given = await db
+    .select({ id: schema.backgroundFeatures.featureId })
+    .from(schema.backgroundFeatures)
+    .where(inArray(schema.backgroundFeatures.featureId, db.select({ id: schema.features.id }).from(schema.features).where(isWanted)))
+  const givenIds = new Set(given.map(row => row.id))
+
+  const packIds = [...new Set(rows.flatMap(row => row.packId ?? []))]
+  const loadKeyed = async (table: KeyedTable, keys: string[]): Promise<KeyedRow[]> => keys.length
+    ? db
+        .select({ id: table.id, packId: table.packId, contentKey: table.contentKey })
+        .from(table)
+        .where(and(inArray(table.packId, packIds), sql`${table.contentKey} IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`))
+    : []
+  const species = await loadKeyed(schema.characterSpecies, rows.flatMap(row => row.prerequisites?.requiredSpeciesKey ?? []))
+  const backgrounds = await loadKeyed(schema.backgrounds, rows.flatMap(row => row.prerequisites?.requiredBackgroundKey ?? []))
+  const features = await loadKeyed(schema.features, rows.flatMap(row => row.prerequisites?.requiredFeatureKey ?? []))
+
+  const findId = (keyed: KeyedRow[], packId: number | null, key: string | undefined): number | null =>
+    key === undefined ? null : keyed.find(row => row.packId === packId && row.contentKey === key)?.id ?? 0
+
+  return new Map(rows.map(({ id, name, packId, levelRequired, prerequisites }) => [id, {
+    name,
+    level: levelRequired,
+    speciesId: findId(species, packId, prerequisites?.requiredSpeciesKey),
+    backgroundId: findId(backgrounds, packId, prerequisites?.requiredBackgroundKey),
+    featureId: findId(features, packId, prerequisites?.requiredFeatureKey),
+    isGiven: givenIds.has(id),
+  }]))
+}
 
 /**
  * Error for the first feat whose level, species, background or feat is missing. The other prerequisites stay with the
@@ -29,52 +68,21 @@ const matches = (row: KeyedRow | undefined, packId: number | null, key: string |
  */
 export async function getFeatError(db: Db, taken: readonly TakenFeat[], owner: FeatOwner): Promise<string | null> {
   if (!taken.length) return null
-  const takenIds = taken.map(feat => feat.featureId)
+  const requirements = await loadFeatRequirements(db, inArray(schema.features.id, taken.map(feat => feat.featureId)))
   const heldIds = [...owner.heldIds, ...await loadBackgroundFeatureIds(db, owner.backgroundId)]
-  const rows = await db
-    .select({
-      id: schema.features.id,
-      name: schema.features.name,
-      packId: schema.features.packId,
-      contentKey: schema.features.contentKey,
-      levelRequired: schema.features.levelRequired,
-      prerequisites: schema.features.prerequisites,
+
+  for (const feat of taken) {
+    const requirement = requirements.get(feat.featureId)
+    const unmet = getUnmetFeatRequirement(requirement, {
+      level: feat.level ?? owner.level,
+      speciesId: owner.speciesId,
+      backgroundId: owner.backgroundId,
+      featureIds: [...heldIds, ...getEarlierFeatIds(taken, feat)],
     })
-    .from(schema.features)
-    .where(inArray(schema.features.id, takenIds))
-  const given = await db
-    .select({ id: schema.backgroundFeatures.featureId })
-    .from(schema.backgroundFeatures)
-    .where(inArray(schema.backgroundFeatures.featureId, takenIds))
-  const keyed = await db
-    .select({ id: schema.features.id, packId: schema.features.packId, contentKey: schema.features.contentKey })
-    .from(schema.features)
-    .where(and(
-      isNotNull(schema.features.contentKey),
-      inArray(schema.features.packId, [...new Set(rows.flatMap(row => row.packId ?? []))]),
-    ))
-  const [species] = owner.speciesId === null
-    ? []
-    : await db.select().from(schema.characterSpecies).where(eq(schema.characterSpecies.id, owner.speciesId))
-  const [background] = owner.backgroundId === null
-    ? []
-    : await db.select().from(schema.backgrounds).where(eq(schema.backgrounds.id, owner.backgroundId))
-
-  for (const { featureId, level } of taken) {
-    const feat = rows.find(row => row.id === featureId)
-    if (!feat) continue
-    if (given.some(row => row.id === featureId)) return `Le don « ${feat.name} » ne s'obtient que par son historique.`
-    const reached = level ?? owner.level
-    if (feat.levelRequired !== null && reached < feat.levelRequired) return `Le don « ${feat.name} » demande le niveau ${feat.levelRequired}.`
-
-    const { requiredSpeciesKey, requiredBackgroundKey, requiredFeatureKey }: FeaturePrerequisite = feat.prerequisites ?? {}
-    const earlier = taken.filter(other => other.featureId !== featureId && (other.level === null || (level !== null && other.level < level)))
-    const held = new Set([...heldIds, ...earlier.map(other => other.featureId)])
-    const hasFeature = requiredFeatureKey === undefined
-      || keyed.some(row => held.has(row.id) && matches(row, feat.packId, requiredFeatureKey))
-    if (!matches(species, feat.packId, requiredSpeciesKey) || !matches(background, feat.packId, requiredBackgroundKey) || !hasFeature) {
-      return `Les prérequis du don « ${feat.name} » ne sont pas remplis.`
-    }
+    if (!requirement || !unmet) continue
+    if (unmet === 'given') return `Le don « ${requirement.name} » ne s'obtient que par son historique.`
+    if (unmet === 'level') return `Le don « ${requirement.name} » demande le niveau ${requirement.level}.`
+    return `Les prérequis du don « ${requirement.name} » ne sont pas remplis.`
   }
   return null
 }

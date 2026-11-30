@@ -1,4 +1,6 @@
 import type { MaybeRefOrGetter } from 'vue'
+import type { BackgroundSuggestions } from '~~/server/db/schema/backgrounds'
+import type { BackgroundPrerequisite } from '~~/shared/rules/creatureTypes'
 import type { MulticlassPrerequisites } from '~~/shared/rules/multiclass'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { SpellcastingType } from '~~/shared/rules/spellcasting'
@@ -6,13 +8,14 @@ import { resolveClassSpellcasting, spellcastingInfoOf, type SpellcastingInfo } f
 import type { SpellRules, SubclassSpellRules } from '~~/shared/rules/spellRules'
 import { hitDieValueOf } from '~~/shared/rules/hitDice'
 import type { ClassProficiencyGrants } from '~~/server/utils/classProficiencyDerivation'
-import { resolveLines, type CatalogItem } from '~~/shared/rules/startingEquipment'
+import { resolveLines, type CatalogItem, type EquipmentGroup } from '~~/shared/rules/startingEquipment'
 
 // Unique point de résolution « slug/name → dbId » : le reste du builder ne manipule que des ids.
 // `spellRules` is optional: a response may still predate it, for instance during a deployment.
 export type DbSubclass = {
   id: number
   name: string
+  packId?: number | null
   description?: string | null
   spellcastingAbility?: string | null
   spellRules?: SubclassSpellRules | null
@@ -20,6 +23,9 @@ export type DbSubclass = {
 export type DbClass = {
   id: number
   name: string
+  packId?: number | null
+  allowsMulticlass?: boolean
+  startingEquipment?: EquipmentGroup[] | null
   hitDice: string
   spellcastingType: SpellcastingType
   spellcastingAbility: string | null
@@ -36,52 +42,64 @@ export type DbClass = {
 const CLASSES_RESPONSE_VERSION = 2
 
 const NO_PROFICIENCIES: ClassProficiencyGrants = { start: [], savingThrows: [], multiclass: [] }
-type DbSpecies = { id: number, name: string }
-type DbBackground = { id: number, name: string }
+type DbSpecies = { id: number, name: string, packId?: number | null }
+export type DbBackground = {
+  id: number
+  name: string
+  packId?: number | null
+  description?: string
+  featureName?: string
+  featureDescription?: string
+  prerequisite?: BackgroundPrerequisite | null
+  startingEquipment?: EquipmentGroup[] | null
+  suggestions?: BackgroundSuggestions | null
+}
 type DbItem = CatalogItem
 
 export function useBuilderEntities(ruleset: MaybeRefOrGetter<Ruleset>) {
   const query = useCatalogQuery(ruleset)
-  const { data: classes } = useFetch<DbClass[]>('/api/catalog/classes', {
+  const { data: classes } = useFetch<DbClass[]>(useCatalogUrl('classes'), {
+    ...SHARED_REQUEST,
     query: computed(() => ({ ...query.value, v: CLASSES_RESPONSE_VERSION })),
     default: () => [],
   })
-  const { data: species } = useFetch<DbSpecies[]>('/api/catalog/species', {
+  const { data: species } = useFetch<DbSpecies[]>(useCatalogUrl('species'), {
+    ...SHARED_REQUEST,
     query,
     default: () => [],
   })
-  const { data: backgrounds } = useFetch<DbBackground[]>('/api/catalog/backgrounds', {
+  const { data: backgrounds } = useFetch<DbBackground[]>(useCatalogUrl('backgrounds'), {
+    ...SHARED_REQUEST,
     query,
     default: () => [],
   })
   // `/api/items` n'a pas (encore) de filtre `source` côté serveur → pas de query extended ici.
-  const { data: items } = useFetch<DbItem[]>('/api/items', {
+  const { data: items } = useFetch<DbItem[]>(useCatalogUrl('items'), {
+    ...SHARED_REQUEST,
     default: () => [],
   })
 
   // Résolution stricte (exacte, insensible à la casse) : `null` si absent, pour exposer tôt les divergences.
 
   const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase()
+  // Names only find public content: a private row may share one, and is always known by its id.
+  const findPublicId = (rows: readonly { id: number, name: string, packId?: number | null }[] | undefined, name: string | null | undefined) =>
+    name ? rows?.find(row => row.packId == null && norm(row.name) === norm(name))?.id ?? null : null
 
   function resolveClassId(dbName: string | null | undefined): number | null {
-    if (!dbName) return null
-    return classes.value?.find(c => norm(c.name) === norm(dbName))?.id ?? null
+    return findPublicId(classes.value, dbName)
   }
 
-  function resolveSubclassId(classDbName: string | null | undefined, subclassDbName: string | null | undefined): number | null {
-    if (!classDbName || !subclassDbName) return null
-    const cls = classes.value?.find(c => norm(c.name) === norm(classDbName))
-    return cls?.subclasses.find(s => norm(s.name) === norm(subclassDbName))?.id ?? null
+  function resolveSubclassId(classDbId: number | null | undefined, subclassDbName: string | null | undefined): number | null {
+    return findPublicId(getClass(classDbId)?.subclasses, subclassDbName)
   }
 
   function resolveSpeciesId(dbName: string | null | undefined): number | null {
-    if (!dbName) return null
-    return species.value?.find(s => norm(s.name) === norm(dbName))?.id ?? null
+    return findPublicId(species.value, dbName)
   }
 
   function resolveBackgroundId(dbName: string | null | undefined): number | null {
-    if (!dbName) return null
-    return backgrounds.value?.find(b => norm(b.name) === norm(dbName))?.id ?? null
+    return findPublicId(backgrounds.value, dbName)
   }
 
   // ── Identité de sous-classe (catalogue) ─────────────────────────────────────

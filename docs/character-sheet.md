@@ -72,8 +72,10 @@ Vues de gestion de la nouvelle fiche, en deux colonnes (contenu, côté) :
   (`usePreparedSpells`, partagé avec `MagicSection`), onglets par niveau, classe active au choix en multiclassé, filtres Concentration, Rituel, Préparés et composantes absentes, liste par
   niveau. Le tiroir est celui de la vue En jeu, sans le choix du niveau de lancement : source
   (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. Les sorts lancés sans points ont leur section : dérivés, ils ne se préparent pas et ne se retirent pas. `SheetAddSpellWindow`
-  filtre le catalogue par classe, école et niveau (`useSpellCatalogSearch`, partagé avec `AddSpellSlideover`) ; un
-  sort ajouté pendant la visite se reprend au même endroit.
+  filtre le catalogue par classe, école, niveau et rituel (`useSpellCatalogSearch`, partagé avec `AddSpellSlideover`,
+  qui ne montre que les sorts publics) ; un sort ajouté pendant la visite se reprend au même endroit. Un compte qui a du
+  contenu privé voit aussi ses classes, ses sorts et le filtre « Sans liste de classe » ; un sort ou un objet privé ne
+  s'ajoute qu'en ligne ([D49](./decisions.md#d49)).
 - **Réglages** (`SheetSettingsView`) : préférences de jeu de la fiche (Compte / Oui / Non), accès à l'ancienne fiche, thème de fond
   (`DsThemePicker`, posé sur `<html>` par `index.vue` dès le rendu serveur), défauts du compte
   (`SheetAccountPreferencesWindow`, logique `useAccountPreferences` partagée avec `AccountPreferencesModal`) et

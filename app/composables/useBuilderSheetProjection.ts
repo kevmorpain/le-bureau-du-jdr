@@ -21,7 +21,7 @@ export function useBuilderSheetProjection() {
     backgroundSkills,
     variantHumanSkills,
     chosenValues,
-    chosenFeatIds,
+    heldFeatIds,
     invocationPickIds,
     getFeatById,
     finalAbilities,
@@ -31,7 +31,8 @@ export function useBuilderSheetProjection() {
   } = useCharacterBuilder()
   const { classProficienciesFor } = useBuilderEntities(() => state.value.ruleset)
 
-  const { data: invocations } = useFetch<BuilderInvocation[]>('/api/catalog/invocations', {
+  const { data: invocations } = useFetch<BuilderInvocation[]>(useCatalogUrl('invocations'), {
+    ...SHARED_REQUEST,
     query: useCatalogQuery(() => state.value.ruleset),
     default: () => [],
   })
@@ -60,7 +61,7 @@ export function useBuilderSheetProjection() {
     speciesEffects: computed(() => withoutAbilityIncreases(speciesEffects.value)),
     featureEffects: computed(() => withoutAbilityIncreases([
       ...classFeatureEffects.value,
-      ...chosenFeatIds.value.flatMap(id => resolveFeatEffects(getFeatById(id)?.effects ?? [], state.value.featChoices[id] ?? null)),
+      ...heldFeatIds.value.flatMap(id => resolveFeatEffects(getFeatById(id)?.effects ?? [], state.value.featChoices[id] ?? null)),
       ...selectedInvocations.value.flatMap(i => i.effects),
     ])),
     backgroundEffects: computed(() => skillEffects(backgroundSkills.value)),

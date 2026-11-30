@@ -39,13 +39,14 @@
       <button
         v-for="cc in charClasses"
         :key="cc.classId"
-        class="text-left rounded-xl p-3.5 transition-all border"
+        class="text-left rounded-xl p-3.5 transition-all border disabled:opacity-60 disabled:cursor-not-allowed"
         :class="isPickedContinue(cc.classId)
           ? `border-[${cc.color}] bg-[${cc.color}]/10`
           : 'border-(--ui-border) bg-(--ui-bg-elevated) hover:border-(--ui-border-strong)'"
         :style="isPickedContinue(cc.classId)
           ? { borderColor: cc.color, background: `${cc.color}18`, boxShadow: `0 0 12px ${cc.color}30` }
           : {}"
+        :disabled="!cc.isAvailable"
         @click="pickContinue(cc)"
       >
         <div class="flex items-center gap-3 mb-2">
@@ -62,7 +63,7 @@
             </div>
           </div>
           <UBadge
-            :color="cc.classId"
+            :color="getClassBadgeColor({ id: cc.classId })"
             variant="subtle"
             size="md"
           >
@@ -70,13 +71,19 @@
           </UBadge>
         </div>
 
+        <p
+          v-if="!cc.isAvailable && isCatalogLoaded"
+          class="text-xs text-rose-400/80 mb-1.5"
+        >
+          {{ $t('level_up.unavailable') }}
+        </p>
         <div class="text-xs text-muted leading-snug">
-          <template v-if="getFeaturesAt(cc.classId, cc.level + 1).length">
+          <template v-if="getFeaturesAt(cc).length">
             <span
               :style="{ color: cc.color }"
               class="font-semibold"
             >Débloque :</span>
-            {{ getFeaturesAt(cc.classId, cc.level + 1).join(' · ') }}
+            {{ getFeaturesAt(cc).join(' · ') }}
           </template>
           <span
             v-else
@@ -149,7 +156,7 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         <button
-          v-for="cls in otherClasses"
+          v-for="cls in joinableClasses"
           :key="cls.id"
           class="text-left rounded-xl p-3 transition-all border"
           :style="isPickedMulticlass(cls.id)
@@ -163,6 +170,7 @@
             <div class="flex-1 min-w-0">
               <div class="font-bold text-sm text-(--ui-text)">
                 {{ cls.name }}
+                <PrivateBadge v-if="cls.dbId" />
               </div>
               <div
                 v-if="hitDieOfClass(cls.id)"
@@ -230,17 +238,14 @@ const {
   expertiseDueForClassLevel,
   asiDueForClassLevel,
   selectClass,
-  CLASSES,
+  classCards,
+  joinableClasses,
+  isCatalogLoaded,
   hitDieOfClass,
 } = useLevelUp(injectLevelUpSheet())
 
-const currentClassIds = computed(() => new Set(charClasses.value.map(c => c.classId)))
-const otherClasses = computed(() => CLASSES.filter(c => !currentClassIds.value.has(c.id)))
-
-function getFeaturesAt(classId: string, level: number): string[] {
-  const cls = CLASSES.find(c => c.id === classId)
-  const text = cls?.levelMilestones?.[level]
-  return text ? text.split(/[,+]/).map(s => s.trim()).filter(Boolean) : []
+function getFeaturesAt({ classId, level, dbSubclassId }: { classId: string, level: number, dbSubclassId: number | null }): string[] {
+  return getNewFeatureNames(classCards.value.find(card => card.id === classId), level + 1, dbSubclassId)
 }
 
 function isSubclassDue(cc: { classId: string, level: number, subclassName: string | null }): boolean {

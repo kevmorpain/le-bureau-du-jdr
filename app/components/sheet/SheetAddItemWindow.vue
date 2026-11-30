@@ -53,7 +53,7 @@
               @click="focusedId = item.id"
             >
               <span class="result__name">{{ item.name }}</span>
-              <span class="result__kind">{{ itemKindLabel(item) }}</span>
+              <span class="result__kind">{{ itemKindLabel(item) }}<template v-if="item.packId"> · {{ $t('private_content.badge') }}</template></span>
             </button>
           </li>
           <li
@@ -401,6 +401,7 @@ import type { Effect, EffectType } from '~~/server/db/schema/effects'
 import type { WeaponProperties, ArmorProperties } from '~~/server/db/schema/items'
 import { weaponPropertyLabels } from '~~/shared/utils/item'
 import { TEMPORARY_EFFECT_TYPES } from '~~/shared/utils/temporary_effects'
+import { ConnectionRequiredError } from '~/composables/useOfflineMutation'
 import type { InventoryItem } from '~/composables/character/useCharacterInventory'
 import {
   ARMOR_TYPE_OPTIONS,
@@ -427,7 +428,7 @@ const { characterSheet, editItem = null } = defineProps<{
 const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
-const { query, typeFilter, filteredItems, isSearching, fetchItems, selection, isSelected, toggle, deselect, reset: resetSearch } = useItemCatalogSearch()
+const { query, typeFilter, filteredItems, isSearching, fetchItems, selection, isSelected, toggle, deselect, reset: resetSearch } = useItemCatalogSearch({ hasPrivateItems: true })
 const { form, buildItemBody, reset: resetForm, prefill } = useCustomItemForm()
 const { addSelection, createAndAdd, updateCustomItem } = useAddItems(toRef(() => characterSheet))
 
@@ -500,7 +501,7 @@ const submitLabel = computed(() => {
 })
 
 const isSubmitting = ref(false)
-const error = ref<AddItemsError | 'unknown' | null>(null)
+const error = ref<AddItemsError | 'unknown' | 'offline' | null>(null)
 
 const handleSubmit = async () => {
   if (!canSubmit.value || isSubmitting.value) return
@@ -511,8 +512,8 @@ const handleSubmit = async () => {
     else if (tab.value === 'search') await addSelection(selection.value)
     else error.value = await createAndAdd(buildItemBody(), form.value.quantity || 1)
     if (!error.value) open.value = false
-  } catch {
-    error.value = 'unknown'
+  } catch (cause) {
+    error.value = cause instanceof ConnectionRequiredError ? 'offline' : 'unknown'
   } finally {
     isSubmitting.value = false
   }

@@ -481,9 +481,10 @@ export const useCharacterInventory = (
     magicBonus?: number
     notes?: string
     item?: InventoryItem
+    isPrivate?: boolean
   } = {}) => {
     if (!characterId.value) return
-    const { item: optimisticItem, quantity = 1, equipped = false, magicBonus = 0, notes } = options
+    const { item: optimisticItem, quantity = 1, equipped = false, magicBonus = 0, notes, isPrivate = false } = options
 
     // Insertion optimiste avec id temporaire négatif (pas de collision avec les ids serveur).
     const tempId = -Date.now()
@@ -509,9 +510,13 @@ export const useCharacterInventory = (
       // dedupeKey unique par ajout : permet d'annuler l'ajout si l'objet est retiré avant synchro.
       dedupeKey: `inv-new:${tempId}`,
       label: 'Objet ajouté',
+      requiresConnection: isPrivate,
       onServerResponse: (res) => {
         inventoryData.value = inventoryData.value.map(e => e.id === tempId ? (res as InventoryEntry) : e)
       },
+    }).catch((error: unknown) => {
+      inventoryData.value = inventoryData.value.filter(entry => entry.id !== tempId)
+      throw error
     })
   }
 

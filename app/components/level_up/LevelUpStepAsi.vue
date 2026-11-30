@@ -103,27 +103,13 @@
       <p class="text-xs text-muted mb-4">
         Liste complète des dons du PHB. Effets mécaniques appliqués automatiquement quand disponibles.
       </p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <button
-          v-for="feat in feats"
-          :key="feat.id"
-          class="text-left px-4 py-3 rounded-xl border transition-all"
-          :class="state.featureId === feat.id
-            ? 'border-amber-500/60 bg-amber-500/10'
-            : 'border-(--ui-border) bg-(--ui-bg-elevated) hover:border-(--ui-border-strong)'"
-          @click="pickFeat(feat.id)"
-        >
-          <div
-            class="font-semibold text-sm"
-            :class="state.featureId === feat.id ? 'text-amber-400' : 'text-(--ui-text)'"
-          >
-            {{ feat.name }}
-          </div>
-          <div class="text-xs text-muted mt-0.5 leading-snug">
-            {{ feat.description }}
-          </div>
-        </button>
-      </div>
+      <FeatCards
+        :feats="feats"
+        :selected-id="state.featureId"
+        :requirements="details.featRequirements"
+        :get-unmet="unmetFeatRequirement"
+        @select="pickFeat"
+      />
 
       <div
         v-if="state.featureId != null && featNeedsAbility(state.featureId)"
@@ -175,6 +161,8 @@
     >
       Choisissez entre améliorer vos caractéristiques ou prendre un don.
     </div>
+
+    <LevelUpFeatChoices />
   </div>
 </template>
 
@@ -193,6 +181,8 @@ const {
   knownLanguages,
   proficientSkills,
   ownedTools,
+  details,
+  unmetFeatRequirement,
   ABILITIES,
   ABILITY_SHORT,
   ABILITY_LABELS,

@@ -140,28 +140,13 @@
         <p class="text-xs text-muted">
           Liste complète des dons. Effets mécaniques appliqués automatiquement quand disponibles.
         </p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            v-for="feat in feats"
-            :key="feat.id"
-            type="button"
-            class="text-left px-4 py-3 rounded-xl border transition-all"
-            :class="state.asiFeats[lvl] === feat.id
-              ? 'border-amber-500/60 bg-amber-500/10'
-              : 'border-(--ui-border) bg-(--ui-bg) hover:border-(--ui-border-strong)'"
-            @click="state.asiFeats = { ...state.asiFeats, [lvl]: feat.id }"
-          >
-            <div
-              class="font-semibold text-sm"
-              :class="state.asiFeats[lvl] === feat.id ? 'text-amber-400' : 'text-(--ui-text)'"
-            >
-              {{ feat.name }}
-            </div>
-            <div class="text-xs text-muted mt-0.5 leading-snug">
-              {{ feat.description }}
-            </div>
-          </button>
-        </div>
+        <FeatCards
+          :feats="feats"
+          :selected-id="state.asiFeats[lvl]"
+          :requirements="details.featRequirements"
+          :get-unmet="featureId => getUnmetRequirement(featureId, lvl)"
+          @select="state.asiFeats = { ...state.asiFeats, [lvl]: $event }"
+        />
 
         <div
           v-if="state.asiFeats[lvl] != null && featNeedsAbility(state.asiFeats[lvl])"
@@ -232,6 +217,11 @@
           title="Langues au choix"
           @update:model-value="setFeatChoiceList(state.asiFeats[lvl]!, 'languages', $event as string[])"
         />
+
+        <BuilderChoices
+          v-if="state.asiFeats[lvl] != null"
+          :choices="featChoicesOf(state.asiFeats[lvl])"
+        />
       </div>
 
       <div
@@ -270,6 +260,9 @@ const {
   featLanguageCount,
   ownedLanguagesForFeat,
   featChoiceComplete,
+  featChoicesOf,
+  getUnmetRequirement,
+  details,
   proficientSkills,
   ownedTools,
   ruleset,
@@ -280,7 +273,8 @@ const { feats, getById: getFeatById } = useFeats(ruleset)
 // Sorts éligibles au don Faveur des fées : niveau 1, école Divination ou Enchantement (en plus
 // de Foulée brumeuse, octroyée d'office). Le drapeau `extended` inclut le contenu gaté si actif.
 const catalogQuery = useCatalogQuery(ruleset)
-const { data: allSpellsForFeat } = useFetch<Spell[]>('/api/spells', {
+const { data: allSpellsForFeat } = useFetch<Spell[]>(useCatalogUrl('spells'), {
+  ...SHARED_REQUEST,
   query: catalogQuery,
   default: () => [],
 })

@@ -237,10 +237,10 @@ describe('rôle admin', () => {
   it('/api/account/permissions relit le rôle en base', async () => {
     const readPermissions = async (userId: number) => (await fetchApi('/api/account/permissions', { userId })).json()
     expect((await fetchApi('/api/account/permissions')).status).toBe(401)
-    expect(await readPermissions(MEMBER)).toEqual({ canManageAccess: false })
-    expect(await readPermissions(ADMIN)).toEqual({ canManageAccess: true })
+    expect(await readPermissions(MEMBER)).toEqual({ canManageAccess: false, hasPrivateContent: true })
+    expect(await readPermissions(ADMIN)).toEqual({ canManageAccess: true, hasPrivateContent: false })
     await removeAdminRole()
-    expect(await readPermissions(ADMIN)).toEqual({ canManageAccess: false })
+    expect(await readPermissions(ADMIN)).toEqual({ canManageAccess: false, hasPrivateContent: false })
   })
 
   it('seule la lecture du rôle nomme is_admin côté serveur : rien ne l\'écrit', async () => {

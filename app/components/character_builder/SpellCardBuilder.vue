@@ -183,6 +183,8 @@ const props = defineProps<{
     level: number
     castingTime: string | null
     range: number | null
+    isTouch?: boolean | null
+    rangeLabel?: string | null
     components: string[] | null
     material: string | null
     duration: string | null
@@ -222,12 +224,8 @@ const schoolName = computed(() => {
 })
 
 const rangeDisplay = computed(() => {
-  const r = props.spell.range
-  if (r == null) return ''
-  if (r === 0) return 'contact'
-  if (r === -1) return 'personnelle'
-  if (r >= 100000) return 'illimitée'
-  return `${r} m`
+  const { range, isTouch, rangeLabel } = props.spell
+  return range == null ? '' : formatSpellRange({ range, isTouch, rangeLabel })
 })
 
 const damageDisplays = computed(() => {

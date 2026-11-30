@@ -21,8 +21,8 @@ export interface BuildCatalogOptions {
   speciesIds?: number[]
   lineageIds?: number[]
   backgroundIds?: number[]
-  /** The choices of a feat are only read for a character who has or takes it. */
-  featIds?: number[]
+  /** The choices of a feat are only read for a character who has or takes it; `all` leaves that to `resolveChoices`. */
+  featIds?: number[] | 'all'
   extended?: boolean
   packIds?: PackIds
 }
@@ -86,13 +86,21 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
     for (const l of backgroundLinks) backgroundIdByFeature.set(l.featureId, l.backgroundId)
   }
 
+  const publicClasses = rows.some(r => (r.optionSource as OptionSource).type === 'spells')
+    ? await db
+        .select({ id: schema.classes.id, name: schema.classes.name, ruleset: schema.classes.ruleset })
+        .from(schema.classes)
+        .where(isNull(schema.classes.packId))
+    : []
+
   const progressions: CatalogProgression[] = []
+  const plans: { progression: CatalogProgression, query: OptionQuery }[] = []
   for (const r of rows) {
     const ownerClassId = r.ownerClassId
       ?? (r.ownerSubclassId != null ? classIdBySubclass.get(r.ownerSubclassId) : undefined)
     const ownerLineageId = ownerClassId == null ? r.ownerLineageId ?? undefined : undefined
     const ownerFeatId = r.ownerFeatureType === 'feat' ? r.featureId : undefined
-    if (ownerFeatId != null && !opts.featIds?.includes(ownerFeatId)) continue
+    if (ownerFeatId != null && opts.featIds !== 'all' && !opts.featIds?.includes(ownerFeatId)) continue
     const isOrphan = ownerClassId == null && ownerLineageId == null && ownerFeatId == null
     const ownerSpeciesId = isOrphan ? speciesIdByFeature.get(r.featureId) : undefined
     const ownerBackgroundId = isOrphan && ownerSpeciesId == null ? backgroundIdByFeature.get(r.featureId) : undefined
@@ -105,10 +113,10 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
     if (ownerBackgroundId != null && opts.backgroundIds && !opts.backgroundIds.includes(ownerBackgroundId)) continue
 
     const optionSource = r.optionSource as OptionSource
-    const options = await resolveOptions(db, optionSource, { ownerClassId, ownerSpeciesId, ownerBackgroundId, ownerFeatId, ownerPackId: r.ownerPackId, ruleset: r.ownerRuleset, extended: opts.extended ?? false, packIds })
+    const planned = planOptions(db, optionSource, { ownerClassId, ownerSpeciesId, ownerBackgroundId, ownerFeatId, ownerPackId: r.ownerPackId, ruleset: r.ownerRuleset, extended: opts.extended ?? false, packIds, publicClasses })
     const classGrant = ownerClassId != null ? CLASS_GRANT_BY_FEATURE_TYPE[r.ownerFeatureType] : undefined
 
-    progressions.push({
+    const progression: CatalogProgression = {
       progressionId: r.progressionId,
       ownerFeatureId: r.featureId,
       ...(ownerClassId != null ? { ownerClassId } : {}),
@@ -124,8 +132,18 @@ export async function buildCatalog(db: Db, opts: BuildCatalogOptions = {}): Prom
       count: r.count as Formula,
       optionSource,
       replaceable: r.replaceable,
-      ...(options !== undefined ? { options } : {}),
-    })
+      ...(Array.isArray(planned) ? { options: planned } : {}),
+    }
+    progressions.push(progression)
+    if (planned && !Array.isArray(planned)) plans.push({ progression, query: planned })
+  }
+
+  // One query for D1, which limits their number, however many choices there are.
+  const statements = plans.flatMap(({ query }) => query.statements)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const results: any[][] = statements.length ? await (db as any).batch(statements) : []
+  for (const { progression, query } of plans) {
+    progression.options = query.toOptions(results.splice(0, query.statements.length))
   }
 
   return { progressions }
@@ -140,11 +158,19 @@ interface OptionOwner {
   ruleset: Ruleset
   extended: boolean
   packIds: PackIds
+  publicClasses: { id: number, name: string, ruleset: Ruleset }[]
+}
+
+// In a batch, Drizzle reads D1 rows by column name: a statement cannot select two columns with the same name.
+interface OptionQuery {
+  statements: unknown[]
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  toOptions: (results: any[][]) => ResolvedOption[]
 }
 
 // Les sources globales (feats / feature_group / spells) sont filtrées sur le `ruleset` de l'owner :
 // un choix 2014 ne propose jamais une entité 5.5.
-async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner): Promise<ResolvedOption[] | undefined> {
+function planOptions(db: Db, source: OptionSource, owner: OptionOwner): ResolvedOption[] | OptionQuery | undefined {
   switch (source.type) {
     case 'feature_group': {
       // Restreint aussi à la classe propriétaire : les styles de combat sont dupliqués par classe (sous-ensembles différents).
@@ -174,7 +200,7 @@ async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner):
       } else if (owner.ownerClassId != null) {
         conds.push(or(eq(schema.features.classId, owner.ownerClassId), isNull(schema.features.classId))!)
       }
-      const feats = await db
+      const options = db
         .select({
           id: schema.features.id,
           subclassId: schema.features.subclassId,
@@ -183,17 +209,18 @@ async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner):
         })
         .from(schema.features)
         .where(and(...conds))
-      return feats.map(f => ({
+      type Option = Awaited<typeof options>[number]
+      return { statements: [options], toOptions: ([found]) => (found as Option[]).map(f => ({
         featureId: f.id,
         ...(source.group === 'class_option' && f.subclassId != null ? { requiredSubclassId: f.subclassId } : {}),
         ...(f.levelRequired != null ? { levelRequired: f.levelRequired } : {}),
         ...(f.prerequisites ? { prerequisites: f.prerequisites as FeaturePrerequisite } : {}),
-      }))
+      })) }
     }
 
     case 'subclasses': {
       if (owner.ownerClassId == null) return []
-      const subs = await db
+      const subs = db
         .select({ id: schema.subclasses.id })
         .from(schema.subclasses)
         .where(and(
@@ -201,12 +228,12 @@ async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner):
           isAccessible(schema.subclasses.packId, owner.packIds),
           ...(owner.extended ? [] : [eq(schema.subclasses.source, CORE_SOURCE)]),
         ))
-      return subs.map(s => ({ subclassId: s.id }))
+      return { statements: [subs], toOptions: ([found]) => found!.map(s => ({ subclassId: s.id })) }
     }
 
     case 'lineages': {
       if (owner.ownerSpeciesId == null) return []
-      const lineages = await db
+      const lineages = db
         .select({ id: schema.speciesLineages.id })
         .from(schema.speciesLineages)
         .where(and(
@@ -214,17 +241,13 @@ async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner):
           isAccessible(schema.speciesLineages.packId, owner.packIds),
           ...(owner.extended ? [] : [eq(schema.speciesLineages.source, CORE_SOURCE)]),
         ))
-      return lineages.map(l => ({ lineageId: l.id }))
+      return { statements: [lineages], toOptions: ([found]) => found!.map(l => ({ lineageId: l.id })) }
     }
 
     case 'spells': {
       const className = classNameFromSlug(source.spellClass)
       if (!className) return []
-      const [cls] = await db
-        .select({ id: schema.classes.id })
-        .from(schema.classes)
-        .where(and(eq(schema.classes.name, className), eq(schema.classes.ruleset, owner.ruleset), isNull(schema.classes.packId)))
-        .limit(1)
+      const cls = owner.publicClasses.find(c => c.name === className && c.ruleset === owner.ruleset)
       if (!cls) return []
       const conds = [
         eq(schema.spellClasses.classId, cls.id),
@@ -235,23 +258,22 @@ async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner):
       if (!owner.extended) conds.push(eq(schema.spells.source, CORE_SOURCE), eq(schema.spellClasses.source, CORE_SOURCE))
       if (source.cantripsOnly) conds.push(eq(schema.spells.level, 0))
       else if (source.maxLevel != null) conds.push(lte(schema.spells.level, source.maxLevel))
-      const spellRows = await db
+      const spells = db
         .select({ id: schema.spells.id })
         .from(schema.spellClasses)
         .innerJoin(schema.spells, eq(schema.spellClasses.spellId, schema.spells.id))
         .where(and(...conds))
-      return spellRows.map(s => ({ spellId: s.id }))
+      return { statements: [spells], toOptions: ([found]) => found!.map(s => ({ spellId: s.id })) }
     }
 
     case 'listed_spells': {
       const optionKeys = Object.keys(source.schoolsByOption)
-      const options = owner.ownerPackId == null
-        ? []
-        : await db
-            .select({ id: schema.features.id, contentKey: schema.features.contentKey })
-            .from(schema.features)
-            .where(and(eq(schema.features.packId, owner.ownerPackId), inArray(schema.features.contentKey, optionKeys)))
-      const spells = await db
+      if (owner.ownerPackId == null) return []
+      const keyedOptions = db
+        .select({ id: schema.features.id, contentKey: schema.features.contentKey })
+        .from(schema.features)
+        .where(and(eq(schema.features.packId, owner.ownerPackId), inArray(schema.features.contentKey, optionKeys)))
+      const spells = db
         .select({ id: schema.spells.id, school: schema.magicSchools.name })
         .from(schema.spells)
         .innerJoin(schema.magicSchools, eq(schema.magicSchools.id, schema.spells.schoolId))
@@ -261,26 +283,29 @@ async function resolveOptions(db: Db, source: OptionSource, owner: OptionOwner):
           isAccessible(schema.spells.packId, owner.packIds),
           inArray(schema.spells.id, db.select({ id: schema.spellClasses.spellId }).from(schema.spellClasses)),
         ))
-      return spells.flatMap(({ id, school }) => {
-        const requiredFeatureIds = options
-          .filter(({ contentKey }) => source.schoolsByOption[contentKey!]?.includes(school))
-          .map(option => option.id)
-        return requiredFeatureIds.length ? [{ spellId: id, requiredFeatureIds }] : []
-      })
+      return {
+        statements: [keyedOptions, spells],
+        toOptions: ([options, found]) => (found as Awaited<typeof spells>).flatMap(({ id, school }) => {
+          const requiredFeatureIds = (options as Awaited<typeof keyedOptions>)
+            .filter(({ contentKey }) => source.schoolsByOption[contentKey!]?.includes(school))
+            .map(option => option.id)
+          return requiredFeatureIds.length ? [{ spellId: id, requiredFeatureIds }] : []
+        }),
+      }
     }
 
     case 'feats': {
       const conds = [eq(schema.features.featureType, 'feat'), eq(schema.features.ruleset, owner.ruleset), isAccessible(schema.features.packId, owner.packIds)]
       if (!owner.extended) conds.push(eq(schema.features.source, CORE_SOURCE))
       if (source.category) conds.push(eq(schema.features.featCategory, source.category))
-      const feats = await db
+      const feats = db
         .select({ id: schema.features.id, prerequisites: schema.features.prerequisites })
         .from(schema.features)
         .where(and(...conds))
-      return feats.map(f => ({
+      return { statements: [feats], toOptions: ([found]) => (found as Awaited<typeof feats>).map(f => ({
         featureId: f.id,
         ...(f.prerequisites ? { prerequisites: f.prerequisites as FeaturePrerequisite } : {}),
-      }))
+      })) }
     }
 
     case 'enum':

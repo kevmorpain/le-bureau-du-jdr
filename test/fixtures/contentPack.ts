@@ -81,6 +81,7 @@ const createContent = (): PackContent => ({
   classes: [{
     key: 'fake-class',
     name: HOMONYM_CLASS,
+    description: 'Description de classe factice',
     hitDice: '1d10',
     subclassLevel: 2,
     spellcastingType: 'full',
@@ -127,7 +128,7 @@ const createContent = (): PackContent => ({
       publicSpells: [],
     },
   ],
-  species: [{ key: 'fake-species', name: 'Espèce factice', size: 'M', speed: 9, creatureTypes: ['humanoid'] }],
+  species: [{ key: 'fake-species', name: 'Espèce factice', description: 'Description d\'espèce factice', size: 'M', speed: 9, creatureTypes: ['humanoid'] }],
   lineages: [{ key: 'fake-lineage', species: { key: 'fake-species' }, name: 'Lignée factice', description: null }],
   backgrounds: [{
     key: 'fake-background',
@@ -208,7 +209,7 @@ export function createPack(edit: (content: PackContent) => void = () => {}, over
   const content = createContent()
   edit(content)
   const counts = Object.fromEntries(CONTENT_SECTIONS.map(section => [section, content[section].length])) as ContentPackInput['counts']
-  return { formatVersion: 4, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
+  return { formatVersion: 5, pack: { key: PACK_KEY, name: 'Paquet factice' }, counts, content, ...over }
 }
 
 export const removeByKey = <T extends { key: string }>(list: T[], ...keys: string[]) => {

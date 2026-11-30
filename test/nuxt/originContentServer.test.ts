@@ -423,6 +423,22 @@ describe('dons', () => {
       expect(keys).not.toContain('option-first')
     })
 
+    it('s\'échange aussi quand l\'historique a donné le don', async () => {
+      const loaded = await load(createOriginPack((content) => {
+        const given = content.features.find(feature => feature.key === 'given-feat')!
+        const { choices } = content.features.find(feature => feature.key === 'option-feat')!
+        given.choices = structuredClone(choices)
+        for (const { meta } of content.features) if (meta?.grantedSpells?.abilityFrom) meta.grantedSpells = { abilities: ['int'], castLevel: meta.grantedSpells.castLevel }
+      }), { allowRemovals: true })
+      expect(loaded.status).toBe('loaded')
+      const pickGiven = (key: string) => pickFeature('given-feat', key)
+      const id = await create({ backgroundId: await backgroundId(), featurePicks: [await pickGiven('option-first')] })
+      await levelUp(id, { asiChoice: 'asi', asiBonuses: { str: 2 }, featurePicks: [await pickGiven('option-second')], featureReplacements: [await pickGiven('option-first')] })
+      const keys = (await getFeatures(id)).map(row => row.key)
+      expect(keys).toEqual(expect.arrayContaining(['given-feat', 'option-second']))
+      expect(keys).not.toContain('option-first')
+    })
+
     it('rend ses points au repos long', async () => {
       const id = await create({ bonusFeatureId: await featureId('option-feat') })
       await db.update(schema.characterFeatures).set({ currentUses: RESERVED_POINTS })

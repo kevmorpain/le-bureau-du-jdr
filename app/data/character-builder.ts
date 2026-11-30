@@ -98,7 +98,7 @@ export interface RaceData {
   description: string
   abilityBonuses: Partial<Record<AbilityKey, number>>
   speed: number // en mètres
-  size: 'Petite' | 'Moyenne'
+  size: string
   darkvision?: number // portée en mètres
   traits: string[]
   languages: string[]

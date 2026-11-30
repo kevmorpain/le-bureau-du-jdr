@@ -270,6 +270,7 @@ const {
   charClasses,
   totalLevel,
   pickedClass,
+  pickedCharClass,
   hpGained,
   currentHpMax,
   finalAbilities,
@@ -309,12 +310,8 @@ const newAbilities = computed<Record<AbilityKey, number>>(() => {
   return result
 })
 
-const newFeatureNames = computed<string[]>(() => {
-  if (!pickedClass.value) return []
-  const lvl = state.value.toLevel
-  const text = pickedClass.value.levelMilestones?.[lvl]
-  return text ? text.split(/[,+]/).map((s: string) => s.trim()).filter(Boolean) : []
-})
+const newFeatureNames = computed(() =>
+  getNewFeatureNames(pickedClass.value, state.value.toLevel, state.value.newSubclassId ?? pickedCharClass.value?.dbSubclassId))
 
 const gains = computed(() => {
   const list: Array<{ label: string, detail: string }> = []

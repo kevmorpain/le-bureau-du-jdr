@@ -1399,7 +1399,11 @@
         "added": "Ajouté au grimoire.",
         "absent": "Pas encore dans le grimoire."
       },
-      "error": "L'ajout ou le retrait a échoué : réessaie.",
+      "unlisted": "Sans liste de classe",
+      "errors": {
+        "failed": "L'ajout ou le retrait a échoué : réessaie.",
+        "offline": "Ce sort ne s'ajoute qu'en ligne, une fois tes modifications envoyées."
+      },
       "added_count": "Aucun sort ajouté | {n} sort ajouté pendant cette visite | {n} sorts ajoutés pendant cette visite",
       "done": "Terminé"
     },
@@ -1464,7 +1468,8 @@
         "update": "La modification de l'objet a échoué.",
         "create": "La création de l'objet a échoué.",
         "add": "L'objet est créé, mais son ajout à l'inventaire a échoué.",
-        "unknown": "Une erreur est survenue : réessaie."
+        "unknown": "Une erreur est survenue : réessaie.",
+        "offline": "Un objet privé ne s'ajoute qu'en ligne, une fois tes modifications envoyées."
       }
     },
     "notes": {
@@ -2163,6 +2168,42 @@
     "fey": "fée"
   },
   "level_up": {
-    "multiclass_not_allowed": "Cette classe ne permet pas le multiclassage."
+    "multiclass_not_allowed": "Cette classe ne permet pas le multiclassage.",
+    "unavailable": "Ce contenu n'est plus disponible : ce niveau ne peut pas être pris ici.",
+    "feat_options": "Options de tes dons",
+    "new_spells": "Nouveaux sorts"
+  },
+  "builder": {
+    "background": {
+      "title": "Historique",
+      "description": "Ce que ton personnage a vécu avant l'aventure. Il peut changer les dons et les sorts proposés ensuite."
+    },
+    "spells": {
+      "off_list_rituals": "Rituels hors de ta liste",
+      "off_list_rituals_hint": "Ta classe peut les préparer. Ils comptent dans ta limite.",
+      "points": "Points",
+      "point_cost": "Coût d'un sort",
+      "point_cost_value": "niv. + {base}",
+      "max_level": "Niveau max."
+    }
+  },
+  "private_content": {
+    "badge": "Privé",
+    "subclass": "Sous-classe",
+    "choice": "Choix",
+    "no_option": "{choice} : fais d'abord les choix dont il dépend.",
+    "given_feat": "Don de l'historique",
+    "draft_pruned": "Certains choix ne sont plus disponibles et ont été retirés du brouillon.",
+    "ability_scores": {
+      "title": "Bonus de caractéristiques",
+      "hint": "Clique une caractéristique pour passer de +0 à +1, puis à +2."
+    },
+    "feat_needs": {
+      "given": "Seul un historique donne ce don.",
+      "level": "Niveau {level} requis",
+      "species": "Réservé à une autre espèce",
+      "background": "Réservé à un autre historique",
+      "feature": "Demande d'abord un autre don"
+    }
   }
 }

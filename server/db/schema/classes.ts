@@ -19,6 +19,8 @@ const classes = sqliteTable('classes', {
   packId: integer('pack_id').references(() => contentPacks.id),
   // Set by the loader of private content, which finds its rows by this key instead of their name.
   contentKey: text('content_key'),
+  // NULL for public classes, whose text is in `app/data/character-builder.ts`. Never in the public catalog.
+  description: text('description'),
   hitDice: text('hit_dice').$type<Die>().notNull(),
   spellcastingAbility: text('spellcasting_ability'),
   // Défaut 3 = le cas majoritaire en 2014 et la règle unique en 5.5.

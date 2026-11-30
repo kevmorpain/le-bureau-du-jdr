@@ -60,7 +60,7 @@
         :count="choice.count"
         :options="choice.options.map(optionPickValue).filter((v): v is string | number => v != null)"
         :owned="ownedFor(choice)"
-        :title="choiceTitle(choice)"
+        :title="getChoiceTitle(choice)"
       />
     </div>
 
@@ -107,6 +107,8 @@ const {
   ownedFor,
   SKILLS,
 } = useLevelUp(injectLevelUpSheet())
+
+const getChoiceTitle = useChoiceTitle()
 
 const needed = computed(() => multiclassSkills.value.count)
 const poolIsAll = computed(() => multiclassSkills.value.options.length === SKILL_KEYS.length)

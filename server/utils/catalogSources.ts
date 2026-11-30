@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, like, notInArray, or, sql } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import type { Effect } from '~~/server/db/schema/effects'
 import type { FeaturePrerequisite } from '~~/server/db/schema/features'
+import type { ItemType } from '~~/server/db/schema/items'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import { CORE_SOURCE } from '~~/shared/rules/source'
 import type { AbilityKey } from '~~/shared/rules/abilities'
@@ -11,14 +12,16 @@ import { isAccessible, PUBLIC_ONLY, type PackIds } from '~~/server/utils/content
 import type { Db } from '~~/server/utils/db'
 import { isPassiveGrant } from '~~/server/utils/features'
 
-type ClassRow = typeof schema.classes.$inferSelect
+const { description: _description, ...classColumns } = getTableColumns(schema.classes)
+
+type ClassRow = Omit<typeof schema.classes.$inferSelect, 'description'>
 type SubclassRow = typeof schema.subclasses.$inferSelect
 
 export type CatalogClass = ClassRow & { subclasses: SubclassRow[], proficiencies: ClassProficiencyGrants }
 
 export async function loadClasses(db: Db, ruleset: Ruleset = '5', extended = false, packIds: PackIds = PUBLIC_ONLY): Promise<CatalogClass[]> {
   const rows = await db
-    .select()
+    .select({ classes: classColumns, subclasses: schema.subclasses })
     .from(schema.classes)
     // Le filtre `source` des sous-classes va dans le ON (pas le WHERE) : une classe socle
     // n'ayant que des sous-classes gatées doit remonter quand même (leftJoin), sa liste vide.
@@ -44,9 +47,9 @@ export async function loadClasses(db: Db, ruleset: Ruleset = '5', extended = fal
   return [...byId.values()]
 }
 
-export async function loadSpecies(db: Db, ruleset: Ruleset = '5', extended = false, packIds: PackIds = PUBLIC_ONLY): Promise<{ id: number, name: string }[]> {
-  return await db
-    .select({ id: schema.characterSpecies.id, name: schema.characterSpecies.name })
+export async function loadSpecies(db: Db, ruleset: Ruleset = '5', extended = false, packIds: PackIds = PUBLIC_ONLY): Promise<{ id: number, name: string, packId?: number }[]> {
+  const rows = await db
+    .select({ id: schema.characterSpecies.id, name: schema.characterSpecies.name, packId: schema.characterSpecies.packId })
     .from(schema.characterSpecies)
     .where(and(
       eq(schema.characterSpecies.ruleset, ruleset),
@@ -54,6 +57,7 @@ export async function loadSpecies(db: Db, ruleset: Ruleset = '5', extended = fal
       ...(extended ? [] : [eq(schema.characterSpecies.source, CORE_SOURCE)]),
     ))
     .orderBy(asc(schema.characterSpecies.name))
+  return rows.map(({ packId, ...species }) => (packId === null ? species : { ...species, packId }))
 }
 
 // Classe résolue par `(name, ruleset)` : `subclasses` n'a pas de `ruleset` et les noms de classe seront partagés en 5.5.
@@ -225,7 +229,12 @@ export async function loadFeatureOptions(db: Db, ids: number[], packIds: PackIds
   return await db
     .select({ id: schema.features.id, name: schema.features.name, description: schema.features.description })
     .from(schema.features)
-    .where(and(inArray(schema.features.id, ids), isNotNull(schema.features.tag), isAccessible(schema.features.packId, packIds)))
+    .where(and(
+      // A single parameter: with the packs, 100 ids would not fit in a D1 statement.
+      sql`${schema.features.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+      isNotNull(schema.features.tag),
+      isAccessible(schema.features.packId, packIds),
+    ))
     .orderBy(asc(schema.features.name))
 }
 
@@ -255,8 +264,21 @@ export async function loadBackgrounds(db: Db, characterSheetId?: number, ruleset
 }
 
 // Un sort porte son propre `ruleset` (description/effets divergent entre 2014 et 2024).
-// `subclassId` adds to the class list the spells of a subclass; without `className`, the catalog has them all already.
-export async function loadSpells(db: Db, opts: { className?: string, subclassId?: number | null, ruleset?: Ruleset, extended?: boolean, packIds?: PackIds } = {}) {
+// `subclassId` and `backgroundId` add their spells to the class list; without a class, the catalog has them all already.
+// A private class may share its name with a public one: only `classId` tells them apart.
+interface SpellFilters {
+  className?: string
+  classId?: number
+  subclassId?: number | null
+  backgroundId?: number | null
+  /** Only the spells that are in no class list. */
+  isUnlisted?: boolean
+  ruleset?: Ruleset
+  extended?: boolean
+  packIds?: PackIds
+}
+
+export async function loadSpells(db: Db, opts: SpellFilters = {}) {
   const ruleset = opts.ruleset ?? '5'
   const packIds = opts.packIds ?? PUBLIC_ONLY
   const visibilityFilter = [
@@ -264,13 +286,13 @@ export async function loadSpells(db: Db, opts: { className?: string, subclassId?
     ...(opts.extended ? [] : [eq(schema.spells.source, CORE_SOURCE)]),
   ]
 
-  if (opts.className) {
+  if (opts.className || opts.classId != null) {
     const classSpellIds = db
       .select({ spellId: schema.spellClasses.spellId })
       .from(schema.spellClasses)
       .innerJoin(schema.classes, eq(schema.spellClasses.classId, schema.classes.id))
       .where(and(
-        eq(schema.classes.name, opts.className),
+        opts.classId != null ? eq(schema.classes.id, opts.classId) : eq(schema.classes.name, opts.className!),
         eq(schema.classes.ruleset, ruleset),
         eq(schema.spellClasses.ruleset, ruleset),
         ...(opts.extended ? [] : [eq(schema.spellClasses.source, CORE_SOURCE)]),
@@ -288,6 +310,13 @@ export async function loadSpells(db: Db, opts: { className?: string, subclassId?
             isAccessible(schema.subclasses.packId, packIds),
             isAccessible(schema.classes.packId, packIds),
           ))
+    const backgroundSpellIds = opts.backgroundId == null
+      ? null
+      : db
+          .select({ spellId: schema.spellBackgrounds.spellId })
+          .from(schema.spellBackgrounds)
+          .innerJoin(schema.backgrounds, eq(schema.spellBackgrounds.backgroundId, schema.backgrounds.id))
+          .where(and(eq(schema.backgrounds.id, opts.backgroundId), isAccessible(schema.backgrounds.packId, packIds)))
     const rows = await db
       .select({ spell: schema.spells, school: schema.magicSchools })
       .from(schema.spells)
@@ -296,6 +325,7 @@ export async function loadSpells(db: Db, opts: { className?: string, subclassId?
         or(
           inArray(schema.spells.id, classSpellIds),
           subclassSpellIds ? inArray(schema.spells.id, subclassSpellIds) : undefined,
+          backgroundSpellIds ? inArray(schema.spells.id, backgroundSpellIds) : undefined,
         ),
         eq(schema.spells.ruleset, ruleset),
         ...visibilityFilter,
@@ -304,6 +334,11 @@ export async function loadSpells(db: Db, opts: { className?: string, subclassId?
     return rows.map(r => ({ ...r.spell, school: r.school }))
   }
 
+  const listedSpellIds = db
+    .select({ spellId: schema.spellClasses.spellId })
+    .from(schema.spellClasses)
+    .innerJoin(schema.classes, eq(schema.spellClasses.classId, schema.classes.id))
+    .where(isAccessible(schema.classes.packId, packIds))
   const rows = await db
     .select({ spell: schema.spells, school: schema.magicSchools })
     .from(schema.spells)
@@ -311,9 +346,22 @@ export async function loadSpells(db: Db, opts: { className?: string, subclassId?
     .where(and(
       eq(schema.spells.ruleset, ruleset),
       ...visibilityFilter,
+      opts.isUnlisted ? notInArray(schema.spells.id, listedSpellIds) : undefined,
     ))
     .orderBy(asc(schema.spells.level), asc(schema.spells.name))
   return rows.map(r => ({ ...r.spell, school: r.school }))
+}
+
+export async function loadItems(db: Db, opts: { type?: ItemType, search?: string, packIds?: PackIds } = {}) {
+  return await db
+    .select()
+    .from(schema.items)
+    .where(and(
+      isAccessible(schema.items.packId, opts.packIds ?? PUBLIC_ONLY),
+      opts.type ? eq(schema.items.itemType, opts.type) : undefined,
+      opts.search ? like(schema.items.name, `%${opts.search}%`) : undefined,
+    ))
+    .orderBy(asc(schema.items.itemType), asc(schema.items.name))
 }
 
 export interface CatalogLineage {

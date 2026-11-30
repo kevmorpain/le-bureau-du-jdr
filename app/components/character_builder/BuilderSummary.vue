@@ -341,12 +341,13 @@ const selectedInvocationNames = computed(() => selectedInvocations.value.map(i =
 
 // Choix de la classe que la fiche affichera : ennemis jurés et terrains (libellés), puis options de feature (styles de
 // combat, Métamagie, manœuvres, disciplines élémentaires), dont le catalogue donne les noms. Le pacte et les manifestations ont leur encart.
+const getChoiceTitle = useChoiceTitle()
 const ownBlockKinds: ReadonlyArray<string> = ['pact_boon', 'invocations']
 const featurePickGroups = computed(() => featurePickChoices.value
   .filter(c => !ownBlockKinds.includes(c.kind))
-  .map(c => ({ title: choiceTitle(c) ?? 'Choix', ids: validFeaturePicks(c) }))
+  .map(c => ({ title: getChoiceTitle(c) ?? 'Choix', ids: validFeaturePicks(c) }))
   .filter(g => g.ids.length))
-const { data: pickedFeatures } = useFetch<Array<{ id: number, name: string }>>('/api/catalog/feature-options', {
+const { data: pickedFeatures } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('feature-options'), {
   query: { ids: computed(() => featurePickGroups.value.flatMap(g => g.ids).join(',')) },
   default: () => [],
 })

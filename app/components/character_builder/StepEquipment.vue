@@ -85,12 +85,13 @@
                     :key="candidate.id"
                     type="button"
                     class="px-2.5 py-1 rounded-lg border text-xs transition-colors cursor-pointer"
-                    :class="selection.picks[pickKey(section.source, g, chosenOptionIndex(group, selection, section.source, g), r)] === candidate.name
+                    :class="selection.picks[pickKey(section.source, g, chosenOptionIndex(group, selection, section.source, g), r)] === getPickValue(candidate)
                       ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400 font-medium'
                       : 'border-(--ui-border) bg-(--ui-bg) text-muted hover:border-emerald-500/40'"
-                    @click="setPick(pickKey(section.source, g, chosenOptionIndex(group, selection, section.source, g), r), candidate.name)"
+                    @click="setPick(pickKey(section.source, g, chosenOptionIndex(group, selection, section.source, g), r), getPickValue(candidate))"
                   >
                     {{ candidate.name }}
+                    <PrivateBadge v-if="candidate.packId" />
                   </button>
                 </div>
               </div>
@@ -111,7 +112,7 @@
         <div class="flex flex-wrap gap-1.5">
           <span
             v-for="line in startingEquipment.lines"
-            :key="line.name"
+            :key="`${line.name}-${line.packId}-${line.itemId}`"
             class="text-xs px-2.5 py-1 rounded-full border border-(--ui-border) bg-(--ui-bg-elevated) text-(--ui-text)"
           >
             {{ line.quantity > 1 ? `${line.name} ×${line.quantity}` : line.name }}
@@ -169,6 +170,7 @@ import {
   EQUIPMENT_PACKS,
   candidatesFor,
   chosenOptionIndex,
+  getPickValue,
   groupKey,
   groupOptions,
   optionLabel,

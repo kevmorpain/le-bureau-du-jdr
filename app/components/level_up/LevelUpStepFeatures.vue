@@ -46,7 +46,7 @@
     </div>
 
     <div
-      v-if="isSubclassLevel && subclasses.length"
+      v-if="isSubclassLevel && subclassOptions.length"
       class="mb-6"
     >
       <p class="text-xs font-bold uppercase tracking-widest text-muted mb-3">
@@ -54,7 +54,7 @@
       </p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <button
-          v-for="sub in subclasses"
+          v-for="sub in subclassOptions"
           :key="sub.id"
           class="text-left px-4 py-3 rounded-xl border transition-all"
           :class="state.newSubclassId === sub.id
@@ -64,6 +64,7 @@
         >
           <div class="font-semibold text-sm">
             {{ sub.name }}
+            <PrivateBadge v-if="sub.packId" />
           </div>
           <div
             v-if="sub.description"
@@ -86,13 +87,13 @@
         <FeaturePickPicker
           v-model="state.featurePicks[choice.progressionId]"
           v-model:replaced="state.featureReplacements[choice.progressionId]"
-          :title="choiceTitle(choice) ?? 'Choix'"
+          :title="getChoiceTitle(choice) ?? 'Choix'"
           :count="choice.count"
           :options="choice.options"
           :owner-level="choice.classLevel"
           :unlock-level="choice.ownerLevelRequired"
           :accent="choiceAccent(choice)"
-          :replaceable-ids="choice.replaceable ? ownedFeatureIds : []"
+          :replaceable-ids="replaceableIdsOf(choice)"
           :excluded-ids="featurePicksUnavailable(choice.progressionId)"
           :projection="eligibility"
         />
@@ -208,7 +209,10 @@ const {
   pickedClass,
   isSubclassLevel,
   newFeaturePickChoices,
-  ownedFeatureIds,
+  pickedCharClass,
+  subclassOptions,
+  replaceableIdsOf,
+  hasReplaceableOption,
   featurePicksUnavailable,
   needsExpertise,
   newExpertiseCount,
@@ -222,10 +226,9 @@ const {
   profBonusAtLevel,
   formatMod,
   totalLevel,
-  ruleset,
 } = useLevelUp(charSheet)
 
-const catalogQuery = useCatalogQuery(ruleset)
+const getChoiceTitle = useChoiceTitle()
 
 // L'état du personnage qui décide des prérequis des manifestations (pacte, sorts connus, manifestations déjà prises).
 const eligibility = computed(() => ({
@@ -236,7 +239,7 @@ const eligibility = computed(() => ({
 
 // Un point de choix sans option à prendre ne s'affiche que s'il permet d'échanger une option déjà portée.
 const visiblePickChoices = computed(() => newFeaturePickChoices.value.filter(c =>
-  c.count > 0 || (c.replaceable && c.options.some(o => o.featureId != null && ownedFeatureIds.value.includes(o.featureId)))))
+  c.count > 0 || hasReplaceableOption(c)))
 
 const meleeWeapons = computed(() => {
   // Le GET sert l'inventaire en `{ inventory, item }`, pas sous la forme que lui prête le type Drizzle de la fiche.
@@ -248,24 +251,14 @@ const meleeWeapons = computed(() => {
   })
 })
 
-const newFeatures = computed<string[]>(() => {
-  if (!pickedClass.value) return []
-  const lvl = state.value.toLevel
-  const text = pickedClass.value.levelMilestones?.[lvl]
-  return text ? text.split(/[,+]/).map((s: string) => s.trim()).filter(Boolean) : []
-})
+const newFeatures = computed(() =>
+  getNewFeatureNames(pickedClass.value, state.value.toLevel, state.value.newSubclassId ?? pickedCharClass.value?.dbSubclassId))
 
 const oldProfBonus = computed(() => profBonusAtLevel(totalLevel.value))
 const newProfBonus = computed(() => profBonusAtLevel(totalLevel.value + 1))
 const profBonusChange = computed(() =>
   newProfBonus.value > oldProfBonus.value ? newProfBonus.value : null,
 )
-
-const { data: subclassesData } = useFetch(
-  () => pickedClass.value ? `/api/catalog/classes/${encodeURIComponent(pickedClass.value!.dbName)}/subclasses` : '',
-  { query: catalogQuery, watch: [pickedClass, () => catalogQuery.value], immediate: true },
-)
-const subclasses = computed(() => (subclassesData.value ?? []) as Array<{ id: number, name: string, description?: string | null }>)
 
 const alreadyExpertLabels = computed(() => {
   const already = new Set(expertSkills.value)
