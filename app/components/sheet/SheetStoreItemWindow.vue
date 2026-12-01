@@ -20,7 +20,7 @@
         <template v-if="store.held > 0">
           <p>{{ $t('sheet.store_item.loses', store.held) }}</p>
           <p v-if="!store.canTransfer">
-            {{ $t('sheet.store_item.equip_first') }}
+            {{ $t('sheet.store_item.equip_first', store.held) }}
           </p>
           <DsButton
             v-else-if="takeable > 0"
@@ -30,7 +30,7 @@
             @click="handleTakeBack"
           />
           <p v-else>
-            {{ $t('sheet.store_item.pool_full') }}
+            {{ $t('sheet.store_item.pool_full', store.held) }}
           </p>
         </template>
       </div>

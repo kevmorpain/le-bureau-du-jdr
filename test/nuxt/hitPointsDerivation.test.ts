@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm'
 import * as schema from '../../server/db/schema'
 import { createCharacter, createCharacterSchema } from '../../server/utils/characterCreate'
 import { characterLevelUp, levelUpSchema } from '../../server/utils/characterLevelUp'
+import { characterRest, restSchema } from '../../server/utils/characterRest'
 import { loadCharacterSheet, loadSheetRelations, sheetHitPointsOf } from '../../server/utils/characterSheetLoader'
 import { useCharacterSheet } from '../../app/composables/useCharacterSheet'
 import { bootstrapGoldenDb, OWNER, CLASS, SPECIES, FEATURE } from './fixtures/goldenMaster'
@@ -123,6 +124,60 @@ describe('PV max dérivés — équivalence serveur / fiche', () => {
     expect(sheetHitPointsOf(payload).maxHp).toBe(30 + 5 * 4 + 2 * 4)
     payload.temporaryEffects = [{ ...potion, active: false }]
     expect(sheetHitPointsOf(payload).maxHp).toBe(EXPECTED_MAX)
+  })
+})
+
+describe('PV max dérivés — bonus de caractéristiques au choix', () => {
+  // Fighter 4, 30 HP from dice, CON 14 + 2 chosen = 16 (+3), against 14 (+2) without the choice.
+  const WITH_BONUS = 30 + 3 * 4
+  const PROGRESSION = 990001
+  const abilityScores = { str: 15, dex: 12, con: 14 }
+  const createChosen = async () => {
+    await db.insert(schema.features).values({ id: PROGRESSION, name: 'Bonus au choix', featureType: 'species_trait' }).onConflictDoNothing()
+    await db.insert(schema.speciesFeatures).values({ speciesId: SPECIES.human, featureId: PROGRESSION }).onConflictDoNothing()
+    await db.insert(schema.progression).values({
+      id: PROGRESSION, featureId: PROGRESSION, kind: 'ability_scores', count: { op: 'fixed', value: 1 },
+      optionSource: { type: 'abilities', from: ['str', 'con'], distributions: ['2+1'] },
+    }).onConflictDoNothing()
+    const { id } = await createCharacter(db, createCharacterSchema.parse({
+      name: 'Choix', hpBase: 30, classId: CLASS.fighter, level: 4, speciesId: SPECIES.human, abilityScores,
+      classSkills: [], classSavingThrows: [], backgroundSkills: [], spellIds: [],
+      abilityScoreChoices: [{ progressionId: PROGRESSION, payload: { con: 2, str: 1 } }],
+    }), OWNER)
+    for (const part of ['inventory', 'backgrounds', 'spells']) registerEndpoint(`/api/character_sheets/${id}/${part}`, () => [])
+    return id
+  }
+  const getCurrentHp = async (id: number) =>
+    (await db.select().from(schema.characterSheets).where(eq(schema.characterSheets.id, id)))[0].currentHp
+
+  it('comptent à la création, au repos long et en montant de niveau, côté serveur', async () => {
+    const id = await createChosen()
+    expect(await getCurrentHp(id)).toBe(WITH_BONUS)
+    expect(sheetHitPointsOf(await loadSheetRelations(db, id))).toMatchObject({ maxHp: WITH_BONUS, conMod: 3, naturalConMod: 3 })
+
+    await db.update(schema.characterSheets).set({ currentHp: 1 }).where(eq(schema.characterSheets.id, id))
+    await characterRest(db, id, restSchema.parse({ type: 'long' }))
+    expect(await getCurrentHp(id)).toBe(WITH_BONUS)
+
+    await characterLevelUp(db, id, levelUpSchema.parse({ classId: CLASS.fighter, isMulticlass: false, hpDie: 6 }))
+    expect(sheetHitPointsOf(await loadSheetRelations(db, id)).maxHp).toBe(WITH_BONUS + 6 + 3)
+  })
+
+  it('comptent une seule fois sur la fiche : scores, modificateurs, sauvegardes, compétences et PV', async () => {
+    const payload = clone(await loadCharacterSheet(db, await createChosen()))
+    let s!: ReturnType<typeof useCharacterSheet>
+    await mountSuspended(defineComponent({
+      setup() {
+        s = useCharacterSheet(ref(payload))
+        return () => h('div')
+      },
+    }))
+    expect(s.abilityScores.value.con).toMatchObject({ base: 14, species: 2, total: 16 })
+    expect(s.abilityScores.value.str).toMatchObject({ base: 15, species: 1, total: 16 })
+    expect(s.abilityModifiers.value).toMatchObject({ con: 3, str: 3, dex: 1 })
+    expect(s.savingThrows.value.con).toEqual({ modifier: 3, proficiency: 'none' })
+    expect(s.getSkillModifier('str', 'athletics')).toBe(3)
+    await vi.waitFor(() => expect(s.effectiveMaxHp.value).toBe(WITH_BONUS))
   })
 })
 

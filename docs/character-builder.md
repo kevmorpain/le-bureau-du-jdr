@@ -493,7 +493,7 @@ Mobile (<lg) :
 `server/api/character_sheets/index.post.ts` crée en séquence :
 1. `character_sheets` insert (name, speciesId, alignment, backgroundId)
 2. `character_classes` insert (classId, level, isMain, subclassId)
-3. `character_ability_scores` × 6 insert (scores de **base** — les bonus d'espèce sont dérivés sur la fiche via les `effects`, PAS stockés ici. Seuls les bonus d'espèce *au choix* (Demi-elfe, Humain variant, Fadette : `chosenRaceAbilityBonuses`) sont cuits dans la base.)
+3. `character_ability_scores` × 6 insert (scores de **base** — les bonus d'espèce sont dérivés sur la fiche via les `effects`, PAS stockés ici. Seuls les bonus d'espèce *au choix* (Demi-elfe, Humain variant, Fadette : `chosenRaceAbilityBonuses`) sont cuits dans la base. Ceux d'un point de choix `ability_scores` n'y sont jamais : ils sont enregistrés dans `character_choices`, et la fiche les ajoute à la lecture, avec ceux de l'espèce.)
 4. Compétences : choix de classe et d'expertise en `character_choices` ; compétences d'un historique personnalisé dans cet historique ; compétence et langues de l'Humain variant en `character_proficiency_overrides` ([D27](./decisions.md#d27))
 5. `character_spells` insert (isKnown: true, `classId` = la classe créée ; isPrepared: true, sauf grimoire du Magicien où seuls les sorts de `preparedSpellIds` le sont) — après `learnedSpellsError` (liste, niveau, nombre, écoles)
 6. `character_inventory` insert (`inventory: [{ itemId, quantity }]`, ids vérifiés au catalogue par `validateInventory` avant toute écriture)

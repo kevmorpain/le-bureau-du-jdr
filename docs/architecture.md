@@ -55,8 +55,8 @@ De même, `resolvedFeatures`, `classFeatureEffects` et `allEffects` sont constru
   effets temporaires, en `activeEffectSources`, via une forward-declaration car l'inventaire est instancié
   après la couche 2.
 - Ce que le serveur doit lire **comme la fiche** (PV max au repos, au level-up, à la création) vit dans `shared/rules/`,
-  pas dans un composable : `computeAbilityScores` et `shared/rules/characterEffects.ts` (effets d'espèce, de capacités,
-  d'ASI, objets actifs, effets temporaires) sont appelés par les composables **et** par `sheetHitPoints`
+  pas dans un composable : `computeAbilityScores` et `shared/rules/characterEffects.ts` (effets d'espèce et bonus de
+  caractéristiques choisis avec elle, effets de capacités, d'ASI, objets actifs, effets temporaires) sont appelés par les composables **et** par `sheetHitPoints`
   (`shared/rules/hitPoints.ts`), alimenté côté serveur par `server/utils/characterSheetLoader.ts` — le chargement du GET,
   partagé avec `characterRest`, `characterLevelUp` et `createCharacter` (cf. [D19](decisions.md#d19)).
 - Les constantes module-level (listes, maps) vont en tête de fichier, avant le composable.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, provide, ref, Suspense, type Component, type Ref } from 'vue'
+import { computed, defineComponent, h, provide, ref, Suspense, type Component, type Ref } from 'vue'
 import { createClient, type Client } from '@libsql/client'
 import { and, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
@@ -7,6 +7,7 @@ import { flushPromises } from '@vue/test-utils'
 import { createError, getQuery, readBody } from 'h3'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { clearNuxtData, clearNuxtState } from '#app'
+import FeatCards from '../../app/components/character_builder/FeatCards.vue'
 import SpellCardBuilder from '../../app/components/character_builder/SpellCardBuilder.vue'
 import StepBackground from '../../app/components/character_builder/StepBackground.vue'
 import StepClass from '../../app/components/character_builder/StepClass.vue'
@@ -18,7 +19,9 @@ import LevelUpStepClass from '../../app/components/level_up/LevelUpStepClass.vue
 import LevelUpStepFeatures from '../../app/components/level_up/LevelUpStepFeatures.vue'
 import LevelUpStepSpells from '../../app/components/level_up/LevelUpStepSpells.vue'
 import NewCharacterPage from '../../app/pages/characters/new.vue'
+import { useCharacterAbilities } from '../../app/composables/character/useCharacterAbilities'
 import { useCharacterBuilder } from '../../app/composables/useCharacterBuilder'
+import { useAbilityEffectInputs } from '../../app/composables/useCharacterSheet'
 import { useContentAccess } from '../../app/composables/useContentAccess'
 import { levelUpSheetKey, useLevelUp, type CharacterSheetWithASI } from '../../app/composables/useLevelUp'
 import * as schema from '../../server/db/schema'
@@ -42,6 +45,8 @@ import { createOriginPack } from '../fixtures/originPack'
 
 // The wizards against the real loaders and the real validations, with made-up content only. The private class, its
 // subclass and an item all share their name with public ones.
+
+const formattedText = (key: string) => `**Texte ${key}**\n\n- Point de Texte ${key}`
 
 const MEMBER = 1
 const PUBLIC_CLASS = 1
@@ -257,6 +262,9 @@ beforeEach(async () => {
       key: 'improvement', featureType: 'choice_carrier', levelRequired: 4,
       choices: [{ kind: 'asi_or_feat', count: { op: 'fixed', value: 1 }, optionSource: { type: 'abilities', from: ['str'], distributions: ['2+1'] }, replaceable: false }],
     }))
+    for (const feature of content.features) feature.description = formattedText(feature.key)
+    content.subclasses[0]!.description = formattedText('fake-subclass')
+    Object.assign(content.backgrounds[0]!, { featureName: 'Aptitude', featureDescription: formattedText('fake-background') })
   })
   const preview = await previewContentPack(db, pack)
   if (preview.status !== 'ready') throw new Error(JSON.stringify(preview.issues))
@@ -444,6 +452,8 @@ describe('character creation with private content', () => {
       const incomplete = builder.activeSteps.value.filter(step => !builder.isStepComplete.value(step.id)).map(step => step.id)
       expect(incomplete).toEqual([])
     })
+    const announced = { ...builder.finalAbilities.value }
+    expect(announced).toMatchObject({ str: 12, con: 11 })
     await wrapper.find('.finish').trigger('click')
     const findSubmit = () => wrapper.findAll('button').find(button => button.text().includes('Créer le personnage'))
     await vi.waitFor(() => expect(findSubmit()).toBeDefined())
@@ -457,6 +467,13 @@ describe('character creation with private content', () => {
     const [{ id }] = await db.select().from(schema.characterSheets)
     const sheet = await loadCharacterSheet(db, id)
     expect(sheet!.originAbilityBonuses).toEqual({ str: 2, con: 1 })
+    let abilities!: ReturnType<typeof useCharacterAbilities>
+    await mount(null, () => {
+      const created = ref(JSON.parse(JSON.stringify(sheet)))
+      abilities = useCharacterAbilities(created, { ...useAbilityEffectInputs(created), proficiencyBonus: computed(() => 2) })
+    })
+    // The sheet shows what the wizard announced.
+    expect(Object.fromEntries(Object.entries(abilities.abilityScores.value).map(([key, score]) => [key, score.total]))).toEqual(announced)
     expect(sheet!.classes).toMatchObject([{ classId: await findId(schema.classes, 'fake-class'), subclassId: await findId(schema.subclasses, 'fake-subclass') }])
     const keys = sheet!.features.map((row: { feature: { contentKey: string } }) => row.feature.contentKey)
     expect(keys).toEqual(expect.arrayContaining([
@@ -528,6 +545,54 @@ describe('draft and access', () => {
   })
 })
 
+describe('texts of the content', () => {
+  const expectFormatted = async (wrapper: Awaited<ReturnType<typeof mountBuilder>>['wrapper'], bold: string) => {
+    await vi.waitFor(() => expect(wrapper.text()).toContain(bold))
+    expect(wrapper.text()).not.toContain('**')
+    expect(wrapper.findAll('span.font-semibold').map(element => element.text())).toContain(bold)
+    expect(wrapper.findAll('li').map(element => element.text())).toContain(`Point de ${bold}`)
+  }
+
+  it('shows the features and the options of the class with their formatting', async () => {
+    const { wrapper } = await mountBuilder(StepClass, { level: 2, classId: await getCard(schema.classes, 'fake-class') })
+    await expectFormatted(wrapper, 'Texte passive')
+    await expectFormatted(wrapper, 'Texte option-first')
+  })
+
+  it('shows the background, its options and the feat it gives with their formatting', async () => {
+    const { wrapper, click } = await mountBuilder(StepBackground, { raceId: 'human' })
+    await click('Historique factice')
+    for (const bold of ['Texte path-first', 'Texte given-feat', 'Texte fake-background']) await expectFormatted(wrapper, bold)
+  })
+
+  it('shows the subclasses and the options with their formatting when leveling up', async () => {
+    const { id } = await createCharacter(db, createCharacterSchema.parse({
+      name: 'Fiche', hpBase: 10, classId: await findId(schema.classes, 'fake-class'), level: 1, speciesId: 1,
+      abilityScores: ABILITIES, classSkills: [], spellIds: [],
+    }), MEMBER)
+    const sheet = ref(JSON.parse(JSON.stringify(await loadCharacterSheet(db, id)))) as Ref<CharacterSheetWithASI | null>
+    let levelUp!: ReturnType<typeof useLevelUp>
+    await useContentAccess().loadAccess()
+    const wrapper = await mount(LevelUpStepFeatures, () => {
+      provide(levelUpSheetKey, sheet)
+      levelUp = useLevelUp(sheet)
+      levelUp.resetWizard()
+    })
+    await vi.waitFor(() => expect(levelUp.isCatalogLoaded.value).toBe(true))
+    levelUp.selectClass(await getCard(schema.classes, 'fake-class'), 1)
+    await expectFormatted(wrapper, 'Texte fake-subclass')
+    await expectFormatted(wrapper, 'Texte option-first')
+  })
+
+  it('shows the feats with their formatting', async () => {
+    const feat = { id: 1, name: 'Don', description: '**Gras**\n\n- Un point', effects: [] } as unknown as Feat
+    const wrapper = await mountSuspended(FeatCards, { props: { feats: [feat], selectedId: null, requirements: {}, getUnmet: () => null } })
+    expect(wrapper.find('span.font-semibold').text()).toBe('Gras')
+    expect(wrapper.find('li').text()).toBe('Un point')
+    expect(wrapper.text()).not.toContain('**')
+  })
+})
+
 describe('account without access', () => {
   it('only asks for the public catalog, and sees nothing private', async () => {
     await revokeAccess()
@@ -596,6 +661,17 @@ describe('level-up with private content', () => {
     await features.levelUp.submit()
     expect(payloads.at(-1)).toMatchObject({ classId: await findId(schema.classes, 'fake-class'), subclassId: await findId(schema.subclasses, 'fake-subclass') })
     expect((await loadCharacterSheet(db, id))!.classes).toMatchObject([{ level: 2 }])
+  })
+
+  it('counts the ability bonuses chosen with the species, in the scores and in the hit points', async () => {
+    const id = await createSheet({
+      speciesId: await findId(schema.characterSpecies, 'fake-species'),
+      selectedLineageId: await findId(schema.speciesLineages, 'fake-lineage'),
+      abilityScoreChoices: [{ progressionId: await progressionId('species-scores'), payload: { con: 2, str: 1 } }],
+    })
+    const { levelUp } = await mountLevelUp(id)
+    expect(levelUp.finalAbilities.value).toMatchObject({ con: 12, str: 11, dex: 10 })
+    expect(levelUp.currentHpMax.value).toBe(10 + 1)
   })
 
   it('shows how the points change instead of the slots', async () => {

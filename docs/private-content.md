@@ -49,7 +49,10 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
 - **Références** : `{ "key": "…" }` pour un élément du paquet, `{ "publicName": "…" }` pour un élément public.
 - **Listes de sorts** : un sort du paquet cite ses classes et ses sous-classes. Les sorts publics d'une classe ou d'une
   sous-classe du paquet vont dans son champ `publicSpells`.
-- **`description`** d'une classe ou d'une espèce : le texte de sa carte dans l'assistant (`null` possible).
+- **`description`** d'une classe, d'une espèce, d'une lignée ou d'un historique : le texte simple de sa carte dans
+  l'assistant (`null` possible, sauf pour un historique). Celle d'une sous-classe ou d'une capacité, don et option compris,
+  et le `featureDescription` d'un historique acceptent le Markdown léger ([D24](decisions.md#d24)), que les assistants
+  mettent en forme.
 - **Classe** : elle a besoin d'une capacité `proficiency_grant` et, si elle a des sous-classes, d'une capacité qui
   donne ce choix au niveau `subclassLevel`. `allowsMulticlass: false` interdit de la combiner avec une autre.
 - **Sort** : `isTouch` dit s'il se lance au contact (`range` vaut alors 1,5). À `false`, une portée de 1,5 est une vraie

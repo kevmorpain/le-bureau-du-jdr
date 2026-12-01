@@ -20,9 +20,11 @@
       >
         {{ feat.name }}
       </div>
-      <div class="text-xs text-muted mt-0.5 leading-snug">
-        {{ feat.description }}
-      </div>
+      <LightMarkdown
+        v-if="feat.description"
+        :source="feat.description"
+        class="text-xs text-muted mt-0.5 leading-snug"
+      />
       <div
         v-if="unmetLabel"
         class="text-xs text-rose-400/80 mt-1.5 italic"
