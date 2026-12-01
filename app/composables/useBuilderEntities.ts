@@ -59,23 +59,23 @@ type DbItem = CatalogItem
 export function useBuilderEntities(ruleset: MaybeRefOrGetter<Ruleset>) {
   const query = useCatalogQuery(ruleset)
   const { data: classes } = useFetch<DbClass[]>(useCatalogUrl('classes'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query: computed(() => ({ ...query.value, v: CLASSES_RESPONSE_VERSION })),
     default: () => [],
   })
   const { data: species } = useFetch<DbSpecies[]>(useCatalogUrl('species'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query,
     default: () => [],
   })
   const { data: backgrounds } = useFetch<DbBackground[]>(useCatalogUrl('backgrounds'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query,
     default: () => [],
   })
   // `/api/items` n'a pas (encore) de filtre `source` côté serveur → pas de query extended ici.
   const { data: items } = useFetch<DbItem[]>(useCatalogUrl('items'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     default: () => [],
   })
 

@@ -27,7 +27,7 @@ export function useFeats(ruleset: MaybeRefOrGetter<Ruleset>) {
   // Pas de `key` fixe : l'auto-clé (URL + query) sépare les entrées de cache par édition et socle / étendu.
   const query = useCatalogQuery(ruleset)
   const { data, refresh, pending } = useFetch<Feat[]>(useCatalogUrl('feats'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query,
     default: () => [],
   })

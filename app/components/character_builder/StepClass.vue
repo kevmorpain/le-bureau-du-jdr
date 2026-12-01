@@ -461,7 +461,7 @@ const savingThrowsLabel = (card: ClassCard) => classProficienciesFor(getDbId(car
   .join('+')
 
 const { data: allSpells } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('spells'), {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: useCatalogQuery(ruleset),
 })
 const getChoiceTitle = useChoiceTitle()

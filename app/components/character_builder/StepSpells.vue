@@ -549,7 +549,7 @@ function mergeSpellNames(spells: Spell[] | null | undefined) {
 watch(allSpells, mergeSpellNames, { immediate: true })
 
 const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>(spellsUrl, {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
@@ -751,13 +751,13 @@ function toggleArcanumSpell(level: number, id: number) {
 // Livre des secrets anciens : sorts rituels niv 1 toutes classes
 
 const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>(spellsUrl, {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
 
 const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('invocations'), {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   default: () => [],
 })

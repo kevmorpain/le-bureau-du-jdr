@@ -67,7 +67,7 @@ const { ruleset } = useCharacterBuilder()
 const catalogQuery = useCatalogQuery(ruleset)
 const isSpellChoice = computed(() => (SPELL_CHOICE_KINDS as readonly ChoiceKind[]).includes(props.kind))
 const { data: spells } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('spells'), {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   default: () => [],
   immediate: isSpellChoice.value,

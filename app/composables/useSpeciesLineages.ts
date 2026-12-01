@@ -36,7 +36,7 @@ export function useSpeciesLineages(base: MaybeRefOrGetter<string | number | null
   const { hasPrivateContent } = useContentAccess()
   const speciesQuery = useCatalogQuery(ruleset)
   const { data: species, status: speciesStatus } = useFetch<{ id: number, name: string, packId?: number }[]>(useCatalogUrl('species'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query: speciesQuery,
     default: () => [],
   })

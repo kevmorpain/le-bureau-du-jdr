@@ -274,7 +274,7 @@ const { feats, getById: getFeatById } = useFeats(ruleset)
 // de Foulée brumeuse, octroyée d'office). Le drapeau `extended` inclut le contenu gaté si actif.
 const catalogQuery = useCatalogQuery(ruleset)
 const { data: allSpellsForFeat } = useFetch<Spell[]>(useCatalogUrl('spells'), {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   default: () => [],
 })
