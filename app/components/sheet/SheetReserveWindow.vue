@@ -57,13 +57,10 @@
       </template>
 
       <SheetPointStore
-        v-for="store in stores"
+        v-for="store in groupStores"
         :key="store.featureId"
+        :character-sheet="characterSheet"
         :store="store"
-        :spent="group.spent"
-        :pool-max="group.max ?? 0"
-        @transfer="transferToStore(group, store, $event)"
-        @empty="setFeatureSpent(store.featureId, 0)"
       />
 
       <template v-if="payments.length">
@@ -162,6 +159,7 @@
 <script lang="ts" setup>
 import type { SlotsByType } from '~/composables/character/useCharacterSpellcasting'
 import { useClassResources } from '~/composables/character/useClassResources'
+import { usePointStores } from '~/composables/character/usePointStores'
 import { saveDcOf, type ResourceKey } from '~~/shared/rules/classResources'
 import { metamagicCost, slotCreationCost } from '~~/shared/rules/sorcery'
 
@@ -173,16 +171,15 @@ const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
 const characterSheetRef = toRef(() => characterSheet)
 const spellSlots = inject<Ref<SlotsByType> | undefined>('spellSlots', undefined)
-const { resourceGroups, resolvedFeatures, classTraits, proficiencyBonus, abilityModifiers } = useCharacterSheet(characterSheetRef)
-const { remaining, canSpend, spend, regain, setSpent, setFeatureSpent, transferToStore, convertSlotToPoints, createSlot } = useClassResources(characterSheetRef, spellSlots)
+const sheet = useCharacterSheet(characterSheetRef)
+const { resourceGroups, classTraits, proficiencyBonus, abilityModifiers } = sheet
+const { stores } = usePointStores(sheet)
+const { remaining, canSpend, spend, regain, setSpent, convertSlotToPoints, createSlot } = useClassResources(characterSheetRef, spellSlots)
 
 const group = computed(() => resourceGroups.value.find(({ key }) => key === resource))
 const left = computed(() => (group.value ? remaining(group.value) : null))
 const saveDc = computed(() => saveDcOf(group.value?.saveDcAbility, proficiencyBonus.value, abilityModifiers.value))
-// What a store holds is its `currentUses`.
-const stores = computed(() => resolvedFeatures.value
-  .filter(feature => feature.meta?.pointStore && feature.meta.pointStore.resource === group.value?.key && feature.maxUses !== null)
-  .map(feature => ({ featureId: feature.id, name: feature.name, held: feature.currentUses, max: feature.maxUses! })))
+const groupStores = computed(() => stores.value.filter(store => store.resource === group.value?.key))
 const isSorcery = computed(() => group.value?.key === 'sorcery_points')
 const beastShape = computed(() => (group.value?.key === 'wild_shape' ? classTraits.value.beastShape : null))
 

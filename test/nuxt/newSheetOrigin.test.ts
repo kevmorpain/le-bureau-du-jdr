@@ -28,7 +28,6 @@ let creatureTypes: string[] | null
 let hasMinimum: boolean
 let refusedFeature: number | null
 let featurePuts: { featureId: number, currentUses: number }[]
-let swaps: unknown[]
 
 const trait = feature(FEATURE.trait, 'Trait factice', { featureType: 'species_trait', maxUsesFormula: fixed(2), meta: { grantedSpells: {} } })
 const optionOver = {
@@ -89,14 +88,6 @@ registerEndpoint(`${URL}/backgrounds`, () => [{
   featureName: '', featureDescription: '', characterSheetId: null, prerequisite: { creatureType: 'fey', isExcluded: false },
 }])
 registerEndpoint(`${URL}/roll-tables/60`, () => ({ name: 'Table factice', die: 6, entries: [{ min: 1, max: 6, text: 'Résultat factice' }] }))
-registerEndpoint(`${URL}/option-swaps`, () => [{ progressionId: 80, featureId: FEATURE.tool, options: [{ id: 99, name: 'Autre outil', description: null }] }])
-registerEndpoint(`${URL}/option-swaps`, {
-  method: 'POST',
-  handler: async (event) => {
-    swaps.push(await readBody(event))
-    return { success: true }
-  },
-})
 registerEndpoint(`${URL}/spell-slots`, { method: 'PUT', handler: async event => readBody(event) })
 for (const part of ['inventory', 'spell_slots']) registerEndpoint(`${URL}/${part}`, () => [])
 registerEndpoint('/api/items', () => [])
@@ -112,7 +103,6 @@ beforeEach(() => {
   hasMinimum = false
   refusedFeature = null
   featurePuts = []
-  swaps = []
   useState('dice-toasts').value = []
 })
 afterEach(() => {
@@ -245,15 +235,5 @@ describe('points réservés', () => {
     const wrapper = await mountSheet()
     await clickText(wrapper, '.play-card', 'Option payante')
     expect(wrapper.findAll('aside.drawer button').find(button => clean(button.text()).startsWith('Utiliser'))!.attributes('disabled')).toBeDefined()
-  })
-})
-
-describe('option que l\'on peut changer', () => {
-  it('envoie le changement', async () => {
-    const wrapper = await mountSheet('?view=character')
-    await clickText(wrapper, '.accordion', 'Outil factice')
-    expect(clean(wrapper.text())).toContain('Autre outil')
-    await clickText(wrapper, '.swap button', 'Choisir')
-    expect(swaps).toEqual([{ progressionId: 80, fromFeatureId: FEATURE.tool, toFeatureId: 99 }])
   })
 })

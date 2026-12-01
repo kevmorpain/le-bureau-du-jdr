@@ -10,7 +10,7 @@ export interface PackPreview {
   hasChanges: boolean
   /** Removed rows and choices: they need `allowRemovals`. */
   removals: number
-  /** Removed rows that sheets still use: the load is refused. */
+  /** Removed rows, or objects a feature no longer creates, that sheets still use: the load is refused. */
   inUse: { kind: RemovableKind, key: string, sheets: number }[]
   /** Identifies this preview: the pack, its revision, the files and the changes. */
   digest: string
@@ -57,7 +57,8 @@ async function prepare(db: Db, payload: unknown): Promise<Invalid | { status: 'r
     pack: { key: parsed.pack.pack.key, revision: state.pack?.revision ?? 0 },
     changes: plan.changes,
     hasChanges: plan.hasChanges,
-    removals: plan.removedIds.reduce((sum, { ids }) => sum + ids.length, 0),
+    // Nothing is deleted for `storeItems`: the change of the feature shows it.
+    removals: plan.removedIds.reduce((sum, { kind, ids }) => sum + (kind === 'storeItems' ? 0 : ids.length), 0),
     inUse,
   }
   const digest = await getDigest({ summary, packId: state.pack?.id, payload: parsed.pack })

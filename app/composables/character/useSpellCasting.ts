@@ -20,7 +20,11 @@ type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
 type SpellCastingDeps = Pick<CharacterSheetApi,
   'characterLevel' | 'statsForSpell' | 'statsForGrant' | 'spellDamageBonus' | 'abilityModifiers' | 'activateSpell'
   | 'setSelectedCaster' | 'characterSpells'
-> & { spellSlots: Ref<SlotsByType> }
+> & {
+  spellSlots: Ref<SlotsByType>
+  /** Called before the rolls of every cast, cantrips apart. */
+  onCast?: (characterSpell: CharacterSpellWithSpell, castLevel: number) => void
+}
 
 const ARCANUM_FEATURE_NAME_BY_LEVEL: Record<number, string> = {
   6: 'Arcanum mystique (niveau 6)',
@@ -214,6 +218,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     lastCastGrant.value = { ...lastCastGrant.value, [cs.spellId]: grant }
     castsWithReducedDice.value = { ...castsWithReducedDice.value, [cs.spellId]: reducesDice }
     rememberCastLevel(cs.spellId, slotLevel)
+    deps.onCast?.(cs, slotLevel)
     if (isAttackSpell(cs)) rollSpellAttack(cs)
     else rollSpellEffect(cs, slotLevel)
   }

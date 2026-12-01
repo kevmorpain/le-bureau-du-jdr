@@ -149,6 +149,10 @@
             >{{ entryWeightG(entry) ? formatWeightKg(entryWeightG(entry)) : '—' }}</span>
             <span class="item-row__state">
               <DsBadge
+                v-if="getItemStatus(entry)"
+                :label="$t(`sheet.inventory.store_status.${getItemStatus(entry)}`)"
+              />
+              <DsBadge
                 :variant="inventoryStateOf(entry)"
                 :label="$t(`sheet.inventory.states.${inventoryStateOf(entry)}`)"
               />
@@ -178,11 +182,25 @@
         />
       </template>
 
-      <template v-if="selectedEntry.item.effects?.length">
+      <SheetPointStore
+        v-if="selectedStore"
+        :key="selectedStore.featureId"
+        :character-sheet="characterSheet"
+        :store="selectedStore"
+      />
+      <p
+        v-else-if="getItemStatus(selectedEntry) === 'inert'"
+        class="effects__state"
+        role="note"
+      >
+        {{ $t('sheet.inventory.inert') }}
+      </p>
+
+      <template v-if="selectedEffects.length">
         <DsGroupTitle :label="$t('sheet.inventory.effects')" />
         <ul class="effects">
           <li
-            v-for="effect in selectedEntry.item.effects"
+            v-for="effect in selectedEffects"
             :key="JSON.stringify(effect)"
           >
             {{ effectLabel(effect) }}
@@ -212,7 +230,10 @@
           />
         </dd>
         <dt>{{ $t('sheet.inventory.columns.quantity') }}</dt>
-        <dd>
+        <dd v-if="selectedStore">
+          {{ selectedEntry.quantity }}
+        </dd>
+        <dd v-else>
           <DsNumberField
             :model-value="selectedEntry.quantity"
             :label="$t('sheet.inventory.columns.quantity')"
@@ -274,6 +295,9 @@
       @confirm="handleConfirmRemove"
     >
       <p>{{ $t('sheet.inventory.remove.body', { name: selectedEntry?.item?.name ?? '', n: selectedEntry?.quantity ?? 1 }, selectedEntry?.quantity ?? 1) }}</p>
+      <p v-if="selectedStore?.held">
+        {{ $t('sheet.store_item.loses', selectedStore.held) }}
+      </p>
     </DsConfirmModal>
 
     <ClientOnly>
@@ -295,6 +319,7 @@ import type { SlotsByType } from '~/composables/character/useCharacterSpellcasti
 import type { InventoryEntry, InventoryItem } from '~/composables/character/useCharacterInventory'
 import { useInventoryActions } from '~/composables/character/useInventoryActions'
 import { useInventoryDetails } from '~/composables/character/useInventoryDetails'
+import { usePointStores } from '~/composables/character/usePointStores'
 import { usePurse } from '~/composables/character/usePurse'
 import { useDebounceFn } from '@vueuse/core'
 import { useSpellCasting } from '~/composables/character/useSpellCasting'
@@ -327,6 +352,7 @@ const spellCasting = useSpellCasting(characterSheet, { ...sheet, spellSlots })
 const { getCard, getInventoryDetail } = useInventoryDetails({ ...sheet, spellSlots, spellCasting, equippedWeaponStats })
 const { toggleEquippedEntry, setQuantity, setCharges, recharge, setNotes } = useInventoryActions({ inventory, updateInventoryEntry, toggleEquipped })
 const { purse } = usePurse(characterSheet)
+const { stores, getItemStatus } = usePointStores(sheet)
 
 const entries = computed(() => (inventory.value ?? []).filter((entry): entry is InventoryEntry & { item: InventoryItem } => !!entry.item))
 
@@ -356,6 +382,9 @@ const loadPercent = computed(() => Math.min(100, (encumbrance.value.weightG / Ma
 
 const selectedId = ref<number | null>(null)
 const selectedEntry = computed(() => entries.value.find(entry => entry.id === selectedId.value) ?? null)
+const selectedStore = computed(() => stores.value.find(({ entry }) => entry && entry.id === selectedId.value) ?? null)
+// The others follow the store, not what is worn: `SheetPointStore` shows them.
+const selectedEffects = computed(() => (selectedEntry.value?.item.effects ?? []).filter(({ type }) => type !== 'store_item_bonus'))
 const selectedCard = computed(() => (selectedEntry.value ? getCard(selectedEntry.value) : null))
 const selectedDetail = computed(() => (selectedEntry.value && selectedCard.value ? getInventoryDetail(selectedEntry.value, selectedCard.value) : null))
 
@@ -380,8 +409,11 @@ const isAttunementBlocked = computed(() =>
 
 type InventoryActionKey = 'equip' | 'attune' | 'use' | 'edit' | 'remove'
 
-const canEquip = (entry: InventoryEntry & { item: InventoryItem }) =>
-  entry.item.itemType === 'weapon' || entry.item.itemType === 'armor' || isMagicEntry(entry)
+const canEquip = (entry: InventoryEntry & { item: InventoryItem }) => {
+  const status = getItemStatus(entry)
+  if (status) return status === 'active' || entry.equipped
+  return entry.item.itemType === 'weapon' || entry.item.itemType === 'armor' || isMagicEntry(entry)
+}
 
 const selectedActions = computed(() => {
   const entry = selectedEntry.value
@@ -640,6 +672,8 @@ const handleSetRemaining = (remaining: number) => {
 
 .item-row__state {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   justify-content: flex-end;
 }
 

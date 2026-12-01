@@ -83,9 +83,8 @@ export type OptionSource
     | { type: 'subclasses' }
     | { type: 'lineages' } // sous-races 2014 / lignées 2024 de l'espèce propriétaire (D17)
     // `key`: required by `class_option` and `origin_option`, and only by them. The options belong to the class, to one of
-    // its subclasses, or to the background; a feat offers those of a class of its pack. `isSwappable`: the sheet may
-    // replace the option at any time.
-    | { type: 'feature_group', group: FeatureTag, key?: string, isSwappable?: boolean }
+    // its subclasses, or to the background; a feat offers those of a class of its pack.
+    | { type: 'feature_group', group: FeatureTag, key?: string }
     | { type: 'skills', from: SkillKey[] | 'all' }
     | { type: 'proficient_skills' }
     | { type: 'proficient_weapons' } // maîtrise d'armes 5.5 : N armes parmi celles déjà maîtrisées

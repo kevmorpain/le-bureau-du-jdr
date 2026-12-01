@@ -167,6 +167,12 @@ const EFFECT_VALUES = {
     hoursDivisor: positiveIntSchema,
   }).strict(),
   beast_shape_challenge: z.object({ maxChallenge: formulaSchema }).strict(),
+  store_item_bonus: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('healing') }).strict(),
+    z.object({ kind: z.literal('damage'), sides: positiveIntSchema, damageType: damageTypeSchema }).strict(),
+    z.object({ kind: z.literal('summon_armor_class') }).strict(),
+    z.object({ kind: z.literal('no_material'), spellName: textSchema }).strict(),
+  ]),
 } satisfies { [T in SupportedEffectType]: z.ZodType<ExtractEffect<T>['value']> }
 
 type EffectOption = z.ZodObject<{ type: z.ZodLiteral<string>, value: z.ZodTypeAny }, 'strict'>

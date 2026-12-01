@@ -67,8 +67,11 @@ export interface FeatureMeta {
   freeCast?: { spellLevel: number }
   /** Spells may be cast for fewer points with a lesser effect. The app applies the cost and the smaller dice only. */
   reducedCasting?: { reduction: Formula, minCost: number, ignoresOneFromClassLevel?: number }
-  /** Keeps points of this pool, rests included: `currentUses` counts what it HOLDS, up to `maxUsesFormula`. */
-  pointStore?: { resource: ResourceKey }
+  /**
+   * Keeps points of this pool, rests included: `currentUses` counts what it HOLDS, up to `maxUsesFormula`. With `items`
+   * (keys of the same pack), it needs one of these objects, which only the feature creates.
+   */
+  pointStore?: { resource: ResourceKey, items?: string[] }
   /**
    * How the spells this feature gives are cast: with the best of `abilities`, or with the ability chosen on the feature
    * of the same pack that has the `abilityFrom` key. `castLevel`: they are only cast with the uses of this feature, at

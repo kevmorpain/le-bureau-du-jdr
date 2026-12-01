@@ -139,10 +139,18 @@
       @set-remaining="handleSetRemaining"
     >
       <template
-        v-if="selectedSource?.kind === 'spell' && reduction && canReduce(selectedSource.characterSpell)"
+        v-if="selectedSource?.kind === 'spell'"
         #options
       >
+        <SheetStoreSpellBonus
+          :bonuses="getSpellBonuses(selectedSource.characterSpell, selectedSlot?.level ?? spellCasting.getCastLevel(selectedSource.characterSpell))"
+          :level="selectedSlot?.level ?? spellCasting.getCastLevel(selectedSource.characterSpell)"
+          :last-cast="getLastCast(selectedSource.characterSpell)"
+          :items-without-material="getItemsWithoutMaterial(selectedSource.characterSpell)"
+          @roll="rollBonusDamage(selectedSource.characterSpell)"
+        />
         <SheetReducedCasting
+          v-if="reduction && canReduce(selectedSource.characterSpell)"
           v-model:is-reduced="isReduced"
           v-model:keeps-dice="keepsDice"
           :reduction="reduction"
@@ -164,6 +172,16 @@
           @two-handed="isTwoHanded => setUsingTwoHanded(selectedCard!.id, isTwoHanded)"
           @extra="dice => rollExtraDice(selectedCard!.id, dice)"
           @smite="rollSlotDamage"
+        />
+      </template>
+      <template
+        v-else-if="selectedStore"
+        #options
+      >
+        <SheetPointStore
+          :key="selectedStore.featureId"
+          :character-sheet="characterSheet"
+          :store="selectedStore"
         />
       </template>
     </SheetPlayDrawer>
@@ -191,10 +209,12 @@ import { usePlayCards } from '~/composables/character/usePlayCards'
 import { splitPayment } from '~~/shared/rules/classResources'
 import { useGrantedCasting } from '~/composables/character/useGrantedCasting'
 import { usePointCasting } from '~/composables/character/usePointCasting'
+import { usePointStores } from '~/composables/character/usePointStores'
 import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
 import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { useSlotDamage } from '~/composables/character/useSlotDamage'
 import { useSpellCasting } from '~/composables/character/useSpellCasting'
+import { useStoreSpellBonuses } from '~/composables/character/useStoreSpellBonuses'
 import { useWeaponAttacks } from '~/composables/character/useWeaponAttacks'
 import { ACTION_COSTS, type ActionCost } from '~~/shared/rules/actionCost'
 import { conditionMechanics } from '~~/shared/utils/condition-effects'
@@ -223,14 +243,16 @@ const {
   resourceGroups, spellcastingBlockedWarning, armorSpellcastingWarning, updateInventoryEntry, blockingConditions, disabledConditions, setConditionDisabled,
   isDying, setThrowing, setRangeChoice, setUsingTwoHanded,
 } = sheet
-const spellCasting = useSpellCasting(characterSheetRef, { ...sheet, spellSlots })
+const { roll } = useDiceRoller()
+const { stores, getStore } = usePointStores(sheet)
+const { getSpellBonuses, getItemsWithoutMaterial, recordCast, getLastCast, rollBonusDamage } = useStoreSpellBonuses({ stores, roll })
+const spellCasting = useSpellCasting(characterSheetRef, { ...sheet, spellSlots, onCast: recordCast })
 const pointCasting = usePointCasting(characterSheetRef, sheet)
 const grantedCasting = useGrantedCasting(characterSheetRef, { ...sheet, spellSlots })
 const { pool: spellPointPool, reduction, isReduced, keepsDice, canReduce, resetReduction } = pointCasting
 const { getFacts: getFeatureFacts } = useFeatureFacts(characterSheetRef)
 const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting, pointCasting, grantedCasting })
 const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites } = usePlayCardDetails({ ...sheet, getFeatureFacts, spellSlots, spellCasting, pointCasting, grantedCasting })
-const { roll } = useDiceRoller()
 const { rollAttack, rollDamage, rollOffhandDamage, rollExtraDice } = useWeaponAttacks({ ...sheet, roll })
 const { slots, rollSlotDamage } = useSlotDamage({ spellSlots, roll })
 const { remaining, spend, spendParts, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
@@ -292,6 +314,7 @@ const selectedSlotKey = ref<string | null>(null)
 
 const selectedCard = computed(() => cards.value.find(card => card.key === selectedKey.value) ?? null)
 const selectedSource = computed(() => (selectedKey.value ? getSource(selectedKey.value) : undefined))
+const selectedStore = computed(() => (selectedSource.value?.kind === 'feature' ? getStore(selectedSource.value.feature.id) : null))
 const selectedDetail = computed(() => (selectedCard.value && selectedSource.value ? getDetail(selectedCard.value, selectedSource.value) : null))
 const selectedSlot = computed(() => selectedDetail.value?.slotOptions.find(slot => slot.key === selectedSlotKey.value) ?? null)
 const selectedActions = computed(() => (selectedCard.value && selectedSource.value

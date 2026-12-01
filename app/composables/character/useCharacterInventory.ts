@@ -36,6 +36,8 @@ export interface InventoryItem {
   rechargeType: 'short_rest' | 'long_rest' | 'dawn' | null
   rechargeDice: string | null
   isCustom: boolean
+  packId?: number | null
+  contentKey?: string | null
   rarity: Rarity | null
   requiresAttunement: boolean
   attunementNote: string | null
@@ -56,6 +58,7 @@ export interface InventoryEntry {
   usingTwoHanded: boolean
   attuned: boolean
   isPactWeapon: boolean
+  storeFeatureId?: number | null
   item: InventoryItem | null
 }
 

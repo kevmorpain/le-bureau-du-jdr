@@ -29,7 +29,7 @@ section. Une section absente compte 0 élément :
 
 ```json
 {
-  "formatVersion": 5,
+  "formatVersion": 6,
   "pack": { "key": "fake-pack", "name": "Paquet factice" },
   "files": ["classes.json", "spells.json"],
   "counts": {
@@ -75,12 +75,15 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
     objets publics ; le contenu d'un sac est toujours public.
 - **Nom d'une capacité qui porte un choix d'options** : c'est le titre que voit le joueur, même pour un `choice_carrier`.
 - **Options propres à une classe** : elles ont le tag `class_option`, un `optionKey` et un propriétaire. Le choix qui
-  les propose a la même clé dans son `optionSource`. Avec `isSwappable`, on peut
-  changer d'option depuis la fiche, à tout moment.
+  les propose a la même clé dans son `optionSource`.
+- **Objet créé par une capacité** ([D50](decisions.md#d50)) : `meta.pointStore.items` cite les clés des objets que la
+  capacité crée, et qui gardent ses points. Un objet n'a qu'une capacité. Il est de type `equipment`, sans charges, sans
+  harmonisation et sans autre effet que `store_item_bonus`, réservé à ces objets. Ses formes (`kind`) : `healing`,
+  `damage` (dé et type), `summon_armor_class` et `no_material` (nom du sort). Une fois créé, il ne peut plus quitter la liste tant qu'il est actif sur une fiche.
 
 ### Commandes
 
-L'instance visée doit déjà avoir le chargeur et la migration 0194. Donner le secret par l'environnement, jamais dans
+L'instance visée doit déjà avoir le chargeur et la migration 0195. Donner le secret par l'environnement, jamais dans
 l'URL, et éviter qu'il reste dans l'historique du terminal :
 
 ```bash
