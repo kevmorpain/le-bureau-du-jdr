@@ -4,7 +4,7 @@ import { createPointPack } from './pointPack'
 
 // Made-up values, on purpose unlike any published content.
 export const ORIGIN_GROUP = 'fake-paths'
-export const SWAP_GROUP = 'fake-tools'
+export const TOOL_GROUP = 'fake-tools'
 export const FEAT_LEVEL = 3
 export const RESERVED_POINTS = 3
 export const TABLE_ENTRIES = [{ min: 1, max: 2, text: 'Résultat bas' }, { min: 3, max: 6, text: 'Résultat haut' }]
@@ -127,14 +127,14 @@ export const createOriginPack = (edit: (content: PackContent) => void = () => {}
       choices: [{ kind: 'class_options', count: fixed(1), optionSource: { type: 'feature_group', group: 'class_option', key: 'fake-options' }, replaceable: true }],
     }),
 
-    // Options that may change at any time.
+    // A second group of options.
     createFeature({
       key: 'tools',
       featureType: 'choice_carrier',
       levelRequired: 2,
-      choices: [{ kind: 'class_options', count: fixed(1), optionSource: { type: 'feature_group', group: 'class_option', key: SWAP_GROUP, isSwappable: true }, replaceable: false }],
+      choices: [{ kind: 'class_options', count: fixed(1), optionSource: { type: 'feature_group', group: 'class_option', key: TOOL_GROUP }, replaceable: false }],
     }),
-    ...['first', 'second'].map(key => createFeature({ key: `tool-${key}`, name: `Outil ${key}`, levelRequired: null, tag: 'class_option', optionKey: SWAP_GROUP })),
+    ...['first', 'second'].map(key => createFeature({ key: `tool-${key}`, name: `Outil ${key}`, levelRequired: null, tag: 'class_option', optionKey: TOOL_GROUP })),
   )
   content.spells.push(
     ...['first', 'second'].map(key => createSpell({ key: `trick-${key}`, name: `Tour ${key}`, level: 0, classes: [] })),

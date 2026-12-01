@@ -2,7 +2,8 @@ import { sql, type SQL } from 'drizzle-orm'
 import type { Db } from '~~/server/utils/db'
 import type { ContentSection } from '~~/shared/content-packs/pack'
 
-export type RemovableKind = ContentSection | 'choices'
+/** `storeItems`: objects that a feature no longer creates. */
+export type RemovableKind = ContentSection | 'choices' | 'storeItems'
 
 const choiceCondition = (column: 'selected_subclass_id' | 'selected_lineage_id' | 'selected_spell_id' | 'progression_id', id: SQL) => sql`
   EXISTS (SELECT 1 FROM character_choices ch WHERE ch.character_sheet_id = cs.id AND ch.${sql.raw(column)} = ${id})`
@@ -11,6 +12,7 @@ const choiceCondition = (column: 'selected_subclass_id' | 'selected_lineage_id' 
 // ones are options: a sheet only has those it picked.
 const featureCondition = (id: SQL) => sql`(
   EXISTS (SELECT 1 FROM character_features cf WHERE cf.character_sheet_id = cs.id AND cf.feature_id = ${id})
+  OR EXISTS (SELECT 1 FROM character_inventory si WHERE si.character_sheet_id = cs.id AND si.store_feature_id = ${id})
   OR EXISTS (
     SELECT 1 FROM character_choices ch WHERE ch.character_sheet_id = cs.id
       AND (ch.selected_feature_id = ${id} OR ch.progression_id IN (SELECT pr.id FROM progression pr WHERE pr.feature_id = ${id}))
@@ -86,6 +88,9 @@ const USAGE_CONDITIONS: Record<RemovableKind, (id: SQL) => SQL> = {
     EXISTS (SELECT 1 FROM character_inventory ci WHERE ci.character_sheet_id = cs.id AND ci.item_id = ${id})
   )`,
   choices: id => sql`(${choiceCondition('progression_id', id)})`,
+  storeItems: id => sql`EXISTS (
+    SELECT 1 FROM character_inventory ci WHERE ci.character_sheet_id = cs.id AND ci.item_id = ${id} AND ci.store_feature_id IS NOT NULL
+  )`,
 }
 
 // The ids travel in one JSON parameter: a list would pass the 100 parameters of D1.

@@ -1,58 +1,89 @@
 <template>
   <div class="store">
     <DsGroupTitle :label="store.name" />
-    <p class="store__held">
-      {{ $t('sheet.resources.store.held', { held: store.held, max: store.max }) }}
+    <template v-if="isUsable">
+      <p class="store__held">
+        <b v-if="store.entry?.item">{{ store.entry.item.name }}</b>
+        {{ $t('sheet.resources.store.held', { held: store.held, max: store.max }) }}
+      </p>
+      <div
+        v-if="group"
+        class="store__actions"
+      >
+        <DsNumberField
+          v-model="amount"
+          :label="$t('sheet.resources.amount')"
+          :min="1"
+          :max="Math.max(1, store.max, store.held)"
+        />
+        <DsButton
+          variant="secondary"
+          :label="$t('sheet.resources.store.put')"
+          :disabled="!canMove(validAmount)"
+          @click="transferToStore(group, store, validAmount)"
+        />
+        <DsButton
+          variant="secondary"
+          :label="$t('sheet.resources.store.take')"
+          :disabled="!canMove(-validAmount)"
+          @click="transferToStore(group, store, -validAmount)"
+        />
+        <DsLinkButton
+          v-if="store.held > 0"
+          :label="$t('sheet.resources.store.empty')"
+          @click="setFeatureSpent(store.featureId, 0)"
+        />
+      </div>
+      <p
+        v-if="!store.canTransfer"
+        class="store__note"
+        role="note"
+      >
+        {{ $t('sheet.resources.store.not_equipped') }}
+      </p>
+      <p class="store__note">
+        {{ $t('sheet.resources.store.note') }}
+      </p>
+    </template>
+    <p
+      v-else
+      class="store__note"
+    >
+      {{ $t('sheet.resources.store.no_item') }}
     </p>
-    <div class="store__actions">
-      <DsNumberField
-        v-model="amount"
-        :label="$t('sheet.resources.amount')"
-        :min="1"
-        :max="Math.max(1, store.max, store.held)"
-      />
-      <DsButton
-        variant="secondary"
-        :label="$t('sheet.resources.store.put')"
-        :disabled="!canMove(validAmount)"
-        @click="emit('transfer', validAmount)"
-      />
-      <DsButton
-        variant="secondary"
-        :label="$t('sheet.resources.store.take')"
-        :disabled="!canMove(-validAmount)"
-        @click="emit('transfer', -validAmount)"
-      />
-      <DsLinkButton
-        v-if="store.held > 0"
-        :label="$t('sheet.resources.store.empty')"
-        @click="emit('empty')"
-      />
-    </div>
-    <p class="store__note">
-      {{ $t('sheet.resources.store.note') }}
-    </p>
+    <DsButton
+      v-if="store.needsItem"
+      variant="secondary"
+      :label="$t(`sheet.resources.store.${store.entry ? 'replace_item' : 'create_item'}`)"
+      class="store__create"
+      @click="openStoreItem(store.featureId)"
+    />
   </div>
 </template>
 
 <script lang="ts" setup>
+import { useClassResources } from '~/composables/character/useClassResources'
+import type { PointStore } from '~/composables/character/usePointStores'
+import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { transferPoints } from '~~/shared/rules/spellPoints'
 
-const { store, spent, poolMax } = defineProps<{
-  store: { featureId: number, name: string, held: number, max: number }
-  spent: number
-  poolMax: number
-}>()
+const { characterSheet, store } = defineProps<{ characterSheet: CharacterSheet, store: PointStore }>()
 
-const emit = defineEmits<{ transfer: [amount: number], empty: [] }>()
+const characterSheetRef = toRef(() => characterSheet)
+const { resourceGroups } = useCharacterSheet(characterSheetRef)
+const { transferToStore, setFeatureSpent } = useClassResources(characterSheetRef)
+const { openStoreItem } = useSheetWindows(characterSheetRef)
+
+const group = computed(() => resourceGroups.value.find(({ key }) => key === store.resource))
+const isUsable = computed(() => !store.needsItem || !!store.entry)
 
 const amount = ref<number | null>(1)
 const validAmount = computed(() => (amount.value && amount.value > 0 ? Math.round(amount.value) : 0))
 
 // All of it or nothing: the button says how much moves.
 const canMove = (moved: number): boolean => {
-  if (moved === 0) return false
-  const after = transferPoints({ spent, poolMax, held: store.held, storeMax: store.max }, moved)
+  if (moved === 0 || !store.canTransfer || !group.value) return false
+  const after = transferPoints({ spent: group.value.spent, poolMax: group.value.max ?? 0, held: store.held, storeMax: store.max }, moved)
   return after.held - store.held === moved
 }
 </script>
@@ -77,4 +108,6 @@ const canMove = (moved: number): boolean => {
   font-size: 12px;
   color: var(--color-ds-mute);
 }
+
+.store__create { align-self: flex-start; }
 </style>

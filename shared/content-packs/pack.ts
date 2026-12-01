@@ -25,7 +25,7 @@ import {
 } from './effects'
 
 // To increase when a file written for the previous format can no longer be read as is.
-export const PACK_FORMAT_VERSION = 5
+export const PACK_FORMAT_VERSION = 6
 
 export const CONTENT_SECTIONS = ['classes', 'subclasses', 'species', 'lineages', 'backgrounds', 'rollTables', 'features', 'spells', 'items'] as const
 export type ContentSection = (typeof CONTENT_SECTIONS)[number]
@@ -143,7 +143,7 @@ const optionSourceSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('enum'), values: z.array(textSchema).min(1) }).strict(),
   z.object({ type: z.literal('subclasses') }).strict(),
   z.object({ type: z.literal('lineages') }).strict(),
-  z.object({ type: z.literal('feature_group'), group: featureTagEnum, key: contentKeySchema.optional(), isSwappable: z.boolean().optional() }).strict(),
+  z.object({ type: z.literal('feature_group'), group: featureTagEnum, key: contentKeySchema.optional() }).strict(),
   z.object({ type: z.literal('skills'), from: z.union([z.array(skillEnum).min(1), z.literal('all')]) }).strict(),
   z.object({ type: z.literal('proficient_skills') }).strict(),
   z.object({ type: z.literal('languages'), from: z.array(textSchema).min(1).optional() }).strict(),
@@ -223,8 +223,6 @@ export const choiceSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['optionSource', 'group'], message: 'Not the group of this kind of choice' })
   } else if (optionSource.type === 'feature_group' && (optionSource.key !== undefined) !== KEYED_KINDS.includes(kind)) {
     ctx.addIssue({ code: 'custom', path: ['optionSource', 'key'], message: 'Required for `class_options` and `origin_options`, and only for them' })
-  } else if (optionSource.type === 'feature_group' && optionSource.isSwappable && kind !== 'class_options') {
-    ctx.addIssue({ code: 'custom', path: ['optionSource', 'isSwappable'], message: 'Only for `class_options`' })
   }
 })
 
@@ -255,7 +253,7 @@ export const featureMetaSchema = z.object({
   reducedCasting: z.object({
     reduction: formulaSchema, minCost: z.number().int().min(0), ignoresOneFromClassLevel: classLevelSchema.optional(),
   }).strict().optional(),
-  pointStore: z.object({ resource: resourceKeySchema }).strict().optional(),
+  pointStore: z.object({ resource: resourceKeySchema, items: z.array(contentKeySchema).min(1).optional() }).strict().optional(),
   hitDiceExchange: z.object({ resource: resourceKeySchema }).strict().optional(),
   grantedSpells: z.object({
     abilities: z.array(abilityEnum).min(1).optional(), abilityFrom: contentKeySchema.optional(), castLevel: formulaSchema.optional(),
@@ -638,6 +636,7 @@ function checkKeys(content: PackContent, addIssue: AddIssue) {
     check('backgrounds', prerequisites?.requiredBackgroundKey, ['features', i, 'prerequisites', 'requiredBackgroundKey'])
     check('features', prerequisites?.requiredFeatureKey, ['features', i, 'prerequisites', 'requiredFeatureKey'])
     check('features', meta?.grantedSpells?.abilityFrom, ['features', i, 'meta', 'grantedSpells', 'abilityFrom'])
+    meta?.pointStore?.items?.forEach((key, j) => check('items', key, ['features', i, 'meta', 'pointStore', 'items', j]))
   })
   content.spells.forEach((spell, i) => {
     spell.classes.forEach((ref, j) => check('classes', ref.key, ['spells', i, 'classes', j, 'key']))
@@ -765,6 +764,21 @@ function checkOrigins(content: PackContent, addIssue: AddIssue) {
   })
 }
 
+function checkPointStores(content: PackContent, addIssue: AddIssue) {
+  const creators = new Set<string>()
+  content.features.forEach(({ meta }, i) => meta?.pointStore?.items?.forEach((key, j) => {
+    const path: Path = ['features', i, 'meta', 'pointStore', 'items', j]
+    if (creators.has(key)) addIssue(path, 'Another store, or this one, already creates this item')
+    creators.add(key)
+    const item = content.items.find(candidate => candidate.key === key)
+    if (!item) return
+    // Its points are counted on the feature, and an object no longer in use must give nothing.
+    if (item.itemType !== 'equipment' || item.maxUses !== null || item.requiresAttunement || item.effects.length) {
+      addIssue(path, 'This item must be equipment, without charges, attunement or effects')
+    }
+  }))
+}
+
 export const contentPackSchema = z.object({
   formatVersion: z.literal(PACK_FORMAT_VERSION),
   pack: z.object({ key: contentKeySchema, name: textSchema }).strict(),
@@ -787,6 +801,7 @@ export const contentPackSchema = z.object({
   checkClasses(content, addIssue)
   checkOptionGroups(content, addIssue)
   checkOrigins(content, addIssue)
+  checkPointStores(content, addIssue)
 })
 
 export type ContentPackInput = z.infer<typeof contentPackSchema>

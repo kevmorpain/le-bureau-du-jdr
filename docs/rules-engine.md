@@ -96,7 +96,7 @@ progression {
 type OptionSource =
   | { type: 'enum';            values: string[] }
   | { type: 'subclasses' }
-  | { type: 'feature_group';   group: FeatureTag; key?: string; isSwappable?: boolean } // key : groupe de class_option ou d'origin_option
+  | { type: 'feature_group';   group: FeatureTag; key?: string } // key : groupe de class_option ou d'origin_option
   | { type: 'skills';          from: SkillKey[] | 'all' }
   | { type: 'proficient_skills' }
   | { type: 'languages';       from?: string[] }
@@ -213,7 +213,7 @@ Les capacités liées se déclarent dans `features.meta` :
 |---|---|
 | `reducedCasting` | lancer moins cher avec des dés plus petits, sauf un sort de contact (`isTouchSpell`) |
 | `freeCast` | lancer sans points, une fois par niveau de lancement. Au-dessus de ce que les points payent, `loadFreeCastSpells` dérive les sorts de la liste, ajoutés au GET `/spells` avec `freeCast: true` |
-| `pointStore` | réserve secondaire : `currentUses` est ce qu'elle **contient**, et aucun repos ne la change |
+| `pointStore` | réserve secondaire : `currentUses` est ce qu'elle **contient**, et aucun repos ne la change. Avec `items`, elle a besoin d'un objet que la capacité crée ([D50](./decisions.md#d50)) : `shared/rules/pointStore.ts` donne l'objet actif et ce qu'il contient, `server/utils/pointStore.ts` le crée |
 | `hitDiceExchange` | dés de vie échangés contre des points au repos court (`characterRest`) |
 
 ### Sorts toujours préparés (domaine, serment, cercle)
@@ -298,7 +298,7 @@ celles d'une sous-classe ne sont proposées qu'avec elle (`requiredSubclassId`).
 
 Un don peut porter `class_options`, `granted_spell` ou `spellcasting_ability`. `buildCatalog` ne lit ses choix que pour les dons
 de `featIds`, et `getFeatChoices` les ajoute à la montée de niveau. `requiredFeatureIds` réserve une option à qui en a pris
-une autre. Une option `isSwappable` se change depuis la fiche (`swapOption`).
+une autre.
 
 ---
 

@@ -11,7 +11,8 @@
 | `concentratingSpellId`, `concentratingOn` | DB (`character_sheets`) | Sort du catalogue (clé étrangère) ou libellé libre, jamais les deux |
 | `spellSlots` | DB (`character_spell_slots`) | Persistance cross-session |
 | `currentHitDie` (dés de vie restants) | DB (`character_sheets`, JSON) | Persistance cross-session ; rendus par le repos long (`shared/rules/hitDice.ts`) |
-| Points de sort, lancements gratuits et options à coût d'une classe à points | DB (`character_features.currentUses`, dépensé) | Réserves de classe ordinaires ; **exception** : pour une réserve secondaire (`meta.pointStore`), c'est ce qu'elle contient ([D46](decisions.md#d46)) |
+| Points de sort, lancements gratuits et options à coût d'une classe à points | DB (`character_features.currentUses`, dépensé) | Réserves de classe ordinaires ; **exception** : pour une réserve secondaire (`meta.pointStore`), c'est ce qu'elle contient ([D46](decisions.md#d46)), lu comme 0 si l'objet qu'elle demande manque ([D50](decisions.md#d50)) |
+| Objet actif d'une réserve secondaire | DB (`character_inventory.store_feature_id`, un par fiche et par capacité) | Suit l'objet : le retirer retire le lien. Un objet inerte n'est pas enregistré, il se déduit ([D50](decisions.md#d50)) |
 | Capacités et sorts donnés par l'espèce, l'historique ou un don | computed (serveur) | Suivent le niveau, les choix et l'historique ; `character_features` ne garde que les utilisations ([D47](decisions.md#d47)) |
 | Lancements d'un sort donné (Magie drow, *Faveur des fées*…) | DB (`character_spell_uses`, dépensé) | Un compteur par capacité et par sort, servi avec la fiche et remis à zéro au repos long ; chaque envoi contient le total, sans double décompte hors ligne ([D48](decisions.md#d48)) |
 | `notes` (notes de session) | DB (`character_sheets`) | Persistance cross-device, cross-session |

@@ -339,10 +339,10 @@
                 :roll-table-id="feature.rollTableId"
                 :character-sheet-id="characterSheet.id"
               />
-              <SheetOptionSwap
-                v-if="feature.tag === 'class_option'"
-                :character-sheet-id="characterSheet.id"
-                :feature-id="feature.id"
+              <SheetPointStore
+                v-if="getStore(feature.id)"
+                :character-sheet="characterSheet"
+                :store="getStore(feature.id)!"
               />
             </template>
           </div>
@@ -356,6 +356,7 @@
 import type { ProficiencyLevel } from '~/composables/character/useCharacterAbilities'
 import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
 import { usePassiveFeatures } from '~/composables/character/usePlayCards'
+import { usePointStores } from '~/composables/character/usePointStores'
 import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
 import { meetsBackgroundPrerequisite } from '~~/shared/rules/creatureTypes'
@@ -401,6 +402,7 @@ const {
 } = sheet
 const { open: openWindow } = useSheetWindows(characterSheet)
 const { getFacts } = useFeatureFacts(characterSheet)
+const { getStore } = usePointStores(sheet)
 
 const isDetailed = ref(false)
 

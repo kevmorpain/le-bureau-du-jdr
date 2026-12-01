@@ -166,6 +166,16 @@
           @smite="rollSlotDamage"
         />
       </template>
+      <template
+        v-else-if="selectedStore"
+        #options
+      >
+        <SheetPointStore
+          :key="selectedStore.featureId"
+          :character-sheet="characterSheet"
+          :store="selectedStore"
+        />
+      </template>
     </SheetPlayDrawer>
 
     <SheetSpellDamageWindow
@@ -191,6 +201,7 @@ import { usePlayCards } from '~/composables/character/usePlayCards'
 import { splitPayment } from '~~/shared/rules/classResources'
 import { useGrantedCasting } from '~/composables/character/useGrantedCasting'
 import { usePointCasting } from '~/composables/character/usePointCasting'
+import { usePointStores } from '~/composables/character/usePointStores'
 import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
 import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { useSlotDamage } from '~/composables/character/useSlotDamage'
@@ -236,6 +247,7 @@ const { slots, rollSlotDamage } = useSlotDamage({ spellSlots, roll })
 const { remaining, spend, spendParts, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
 const { isActive: isInCombat, spendAction, recordAttack } = useCombatTracker(characterSheet.id)
 const { openReserve } = useSheetWindows(characterSheetRef)
+const { getStore } = usePointStores(sheet)
 
 const liftedConditions = computed(() => disabledConditions.value.filter(condition => conditionMechanics[condition]?.incapacitating))
 const blockedBy = computed(() => blockingConditions.value.map(condition => conditionLabels[condition]).join(', ') || null)
@@ -292,6 +304,7 @@ const selectedSlotKey = ref<string | null>(null)
 
 const selectedCard = computed(() => cards.value.find(card => card.key === selectedKey.value) ?? null)
 const selectedSource = computed(() => (selectedKey.value ? getSource(selectedKey.value) : undefined))
+const selectedStore = computed(() => (selectedSource.value?.kind === 'feature' ? getStore(selectedSource.value.feature.id) : null))
 const selectedDetail = computed(() => (selectedCard.value && selectedSource.value ? getDetail(selectedCard.value, selectedSource.value) : null))
 const selectedSlot = computed(() => selectedDetail.value?.slotOptions.find(slot => slot.key === selectedSlotKey.value) ?? null)
 const selectedActions = computed(() => (selectedCard.value && selectedSource.value

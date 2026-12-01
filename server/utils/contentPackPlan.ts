@@ -3,6 +3,7 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core'
 import * as schema from '~~/server/db/schema'
 import type { Effect } from '~~/server/db/schema/effects'
+import type { FeatureMeta } from '~~/server/db/schema/features'
 import { PACK_RULESET, SECTION_TABLES, type ContentRow, type EffectLink, type PackState, type PublicContent } from '~~/server/utils/contentPackState'
 import { isAnyUsed, type RemovableKind } from '~~/server/utils/contentPackUsage'
 import type { Db } from '~~/server/utils/db'
@@ -343,6 +344,7 @@ export function planContentPack(
 
   planFeatureParents()
   planChoices()
+  planStoreItems()
   planEffects('features', desired.featureEffects, state.featureEffects)
   planEffects('items', desired.itemEffects, state.itemEffects)
   planSpellLinks('classes', desired.spellClasses, state.spellClasses)
@@ -400,6 +402,22 @@ export function planContentPack(
     changes.choices.removed = [...labels.values()]
     removedIds.push({ kind: 'choices', ids, labels })
     deletions.unshift(db => db.delete(progression).where(sql`${progression.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`))
+  }
+
+  // An object in use would become an ordinary one, and its points would be lost.
+  function planStoreItems() {
+    const labels = new Map<number, string>()
+    for (const row of state.rows.features) {
+      const wanted = content.features.find(feature => feature.key === row.contentKey)
+      // A removed feature or item has its own check.
+      if (!wanted) continue
+      const stored = (row.meta as FeatureMeta | null)?.pointStore?.items ?? []
+      for (const key of stored.filter(itemKey => !wanted.meta?.pointStore?.items?.includes(itemKey))) {
+        const item = rowsByKey.items.get(key)
+        if (item && isKept('items', item.id)) labels.set(item.id, `${row.contentKey}/${key}`)
+      }
+    }
+    if (labels.size) removedIds.push({ kind: 'storeItems', ids: [...labels.keys()], labels })
   }
 
   // An `effects` row is shared by everything that has the same effect, public content included: only the links change.

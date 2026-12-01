@@ -151,8 +151,8 @@ export default defineNuxtConfig({
         },
         {
           // Fiches de perso + sous-ressources : frais en ligne, dernière version connue hors-ligne.
-          // `option-swaps` lists private options that the sheet does not have: they must not outlive the access.
-          urlPattern: ({ url }) => url.pathname.startsWith('/api/character_sheets') && !url.pathname.endsWith('/option-swaps'),
+          // `point-stores` lists private items that the sheet does not have: they must not outlive the access.
+          urlPattern: ({ url }) => url.pathname.startsWith('/api/character_sheets') && !url.pathname.includes('/point-stores/'),
           handler: 'NetworkFirst',
           options: {
             cacheName: 'api-character',

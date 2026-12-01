@@ -1,6 +1,7 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { relations } from 'drizzle-orm'
 import characterSheets from './character_sheets'
+import features from './features'
 import items from './items'
 
 const characterInventory = sqliteTable(
@@ -19,10 +20,14 @@ const characterInventory = sqliteTable(
     isPactWeapon: integer('is_pact_weapon', { mode: 'boolean' }).default(false).notNull(),
     // État par instance ; `items.requiresAttunement` dit si l'objet l'exige.
     attuned: integer('attuned', { mode: 'boolean' }).default(false).notNull(),
+    // Feature whose points this object holds (`meta.pointStore.items`). The points stay on the feature.
+    storeFeatureId: integer('store_feature_id').references(() => features.id, { onDelete: 'set null' }),
   },
   table => [
     index('idx_character_inventory_sheet').on(table.characterSheetId),
     index('idx_character_inventory_item').on(table.itemId),
+    // SQLite allows any number of NULL in a unique index.
+    uniqueIndex('character_inventory_store_feature_idx').on(table.characterSheetId, table.storeFeatureId),
   ],
 )
 

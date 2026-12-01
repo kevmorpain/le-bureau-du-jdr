@@ -13,13 +13,13 @@ describe('routeRules', () => {
     expect(config.routeRules?.['/characters/*/level-up']).toEqual({ ssr: false })
   })
 
-  it('the service worker keeps no response of the private catalog, nor the options that a sheet does not have', () => {
+  it('the service worker keeps no response of the private catalog, nor the items that a sheet does not have', () => {
     const { runtimeCaching } = (config as { pwa: { workbox: { runtimeCaching: { urlPattern: (context: object) => boolean }[] } } }).pwa.workbox
     const isCached = (path: string) => runtimeCaching
       .some(({ urlPattern }) => urlPattern({ request: { mode: 'cors' }, url: new URL(path, 'https://example.test') }))
     for (const path of [
       '/api/private-catalog/classes', '/api/private-catalog/spells?classId=1', '/api/private-catalog/species/1',
-      '/api/character_sheets/1/option-swaps', '/api/account/permissions', '/api/_auth/session',
+      '/api/character_sheets/1/point-stores/2', '/api/account/permissions', '/api/_auth/session',
     ]) expect(isCached(path), path).toBe(false)
     // Controls: these stay available offline.
     for (const path of ['/api/catalog/classes', '/api/spells', '/api/items', '/api/character_sheets/1', '/api/character_sheets/1/spells']) {

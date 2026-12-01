@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createClient, type Client } from '@libsql/client'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../server/db/schema'
 import { loadFeats, loadRollTable } from '../../server/utils/catalogSources'
@@ -13,7 +13,6 @@ import { deleteBackgroundChoicePicks } from '../../server/utils/choicePicks'
 import { loadContentPack, previewContentPack } from '../../server/utils/contentPackLoader'
 import { countSheetsUsing } from '../../server/utils/contentPackUsage'
 import { getSheetContentError } from '../../server/utils/contentPacks'
-import { loadOptionSwaps, swapOption } from '../../server/utils/optionSwap'
 import { loadSheetRollTable } from '../../server/utils/sheetRollTable'
 import { loadSheetSpells } from '../../server/utils/sheetSpells'
 import type { PackContent } from '../../shared/content-packs/pack'
@@ -458,47 +457,6 @@ describe('dons', () => {
   })
 })
 
-describe('option que l\'on peut changer à tout moment', () => {
-  const createWithTool = async () => create({
-    classId: await findId(schema.classes, 'fake-class'), level: 2, hpBase: 12, subclassId: await findId(schema.subclasses, 'fake-subclass'),
-    featurePicks: [await pickFeature('tools', 'tool-first'), await pickFeature('options', 'option-first')],
-  })
-  const swap = async (id: number, owner: string, from: string, to: string) => swapOption(db, id, {
-    progressionId: await progressionId(owner), fromFeatureId: await featureId(from), toFeatureId: await featureId(to),
-  })
-
-  it('propose les autres, et remplace celle de la fiche', async () => {
-    const id = await createWithTool()
-    expect(await loadOptionSwaps(db, id)).toMatchObject([{ featureId: await featureId('tool-first'), options: [{ name: 'Outil second' }] }])
-    await swap(id, 'tools', 'tool-first', 'tool-second')
-    expect(await loadOptionSwaps(db, id)).toMatchObject([{ featureId: await featureId('tool-second'), options: [{ name: 'Outil first' }] }])
-    const picks = await db.select().from(schema.characterChoices).where(and(
-      eq(schema.characterChoices.characterSheetId, id), eq(schema.characterChoices.progressionId, await progressionId('tools')),
-    ))
-    expect(picks).toHaveLength(1)
-    const keys = (await getFeatures(id)).map(row => row.key)
-    expect(keys).toContain('tool-second')
-    expect(keys).not.toContain('tool-first')
-  })
-
-  it('refuse une option ordinaire, une option d\'un autre groupe ou qu\'on n\'a pas', async () => {
-    const id = await createWithTool()
-    await expect(swap(id, 'options', 'option-first', 'option-second')).rejects.toThrow(/ne peut pas être changée/)
-    await expect(swap(id, 'tools', 'tool-first', 'option-second')).rejects.toThrow(/n'est pas proposée/)
-    await expect(swap(id, 'tools', 'option-first', 'tool-second')).rejects.toThrow(/n'a pas été choisie/)
-    await expect(swap(await create(), 'tools', 'tool-first', 'tool-second')).rejects.toThrow(/ne peut pas être changée/)
-    expect((await getFeatures(id)).map(row => row.key)).toContain('tool-first')
-  })
-
-  it('sans accès, garde l\'option mais ne la change plus', async () => {
-    const id = await createWithTool()
-    await revokeAccess()
-    expect(await loadOptionSwaps(db, id)).toEqual([])
-    await expect(swap(id, 'tools', 'tool-first', 'tool-second')).rejects.toThrow(/ne peut pas être changée/)
-    expect((await getFeatures(id)).map(row => row.key)).toContain('tool-first')
-  })
-})
-
 describe('chargement', () => {
   it('recharger les mêmes fichiers ne change rien', async () => {
     expect((await previewContentPack(db, createOriginPack()) as { preview: { hasChanges: boolean } }).preview.hasChanges).toBe(false)
@@ -551,10 +509,6 @@ describe('format d\'un paquet', () => {
     ['un don qui propose un groupe inconnu', (c) => {
       const source = sourceOf(c, 'option-feat')
       if (source.type === 'feature_group') source.key = 'unknown'
-    }],
-    ['un choix modifiable ailleurs que sur des options de classe', (c) => {
-      const source = sourceOf(c, 'paths')
-      if (source.type === 'feature_group') source.isSwappable = true
     }],
     ['des écoles liées à autre chose qu\'une option d\'historique', (c) => {
       const source = sourceOf(c, 'next-feat')

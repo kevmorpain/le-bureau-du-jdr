@@ -1,6 +1,6 @@
 import type { ResourceKey } from '~~/shared/rules/classResources'
 
-export type SheetWindow = 'rail' | 'hitPoints' | 'deathSaves' | 'rest' | 'effects' | 'combatStart' | 'reserve' | 'concentration' | 'proficiencies'
+export type SheetWindow = 'rail' | 'hitPoints' | 'deathSaves' | 'rest' | 'effects' | 'combatStart' | 'reserve' | 'concentration' | 'proficiencies' | 'storeItem'
 
 export type HitPointsMode = 'damage' | 'heal'
 
@@ -13,6 +13,8 @@ export const useSheetWindows = (characterSheet: Ref<CharacterSheet>) => {
   const hitPointsMode = useState<HitPointsMode>(`sheet-windows-hp-mode-${characterSheet.value.id}`, () => 'damage')
 
   const reserveKey = useState<ResourceKey | null>(`sheet-windows-reserve-${characterSheet.value.id}`, () => null)
+
+  const storeFeatureId = useState<number | null>(`sheet-windows-store-${characterSheet.value.id}`, () => null)
 
   const openModel = (window: SheetWindow) => computed({
     get: () => active.value === window,
@@ -36,10 +38,25 @@ export const useSheetWindows = (characterSheet: Ref<CharacterSheet>) => {
     open('reserve')
   }
 
+  const openStoreItem = (featureId: number) => {
+    storeFeatureId.value = featureId
+    open('storeItem')
+  }
+
   const openVitals = () => {
     if (isDying.value && !isDead.value) open('deathSaves')
     else openHitPoints('damage')
   }
 
-  return { openModel, open, openHitPoints, openReserve, openVitals, hitPointsMode: readonly(hitPointsMode), reserveKey: readonly(reserveKey) }
+  return {
+    openModel,
+    open,
+    openHitPoints,
+    openReserve,
+    openStoreItem,
+    openVitals,
+    hitPointsMode: readonly(hitPointsMode),
+    reserveKey: readonly(reserveKey),
+    storeFeatureId: readonly(storeFeatureId),
+  }
 }

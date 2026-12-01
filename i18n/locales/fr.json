@@ -1054,13 +1054,6 @@
       "background_type_required": "Cet historique demande le type {type}. Voyez avec votre MJ.",
       "background_type_excluded": "Cet historique n'est pas prévu pour le type {type}. Voyez avec votre MJ.",
       "background_type_unknown": "Cet historique dépend du type {type}, et celui de votre espèce n'est pas renseigné. Voyez avec votre MJ.",
-      "swap": {
-        "title": "Changer pour",
-        "choose": "Choisir",
-        "choose_option": "Choisir {name}",
-        "offline": "Ce changement demande une connexion.",
-        "error": "Le changement n'a pas pu être enregistré."
-      },
       "abilities": "Caractéristiques et sauvegardes",
       "proficiency_bonus": "Bonus de maîtrise",
       "score": "score {n}",
@@ -1124,7 +1117,25 @@
       "increase": "Caractéristique augmentée",
       "on_sheet": "Sur la fiche"
     },
+    "store_item": {
+      "description": "Choisis l'objet à créer. Il est ajouté à l'inventaire, vide et équipé.",
+      "replaces": "{name} restera dans l'inventaire, mais deviendra inerte.",
+      "loses": "Le point stocké sera perdu. | Les {n} points stockés seront perdus.",
+      "equip_first": "Pour les reprendre, équipe d'abord cet objet.",
+      "take_back": "Reprendre 1 point | Reprendre {n} points",
+      "pool_full": "Ta réserve est pleine : elle ne peut pas les reprendre.",
+      "create": "Créer",
+      "create_named": "Créer : {name}",
+      "load_error": "Les objets n'ont pas pu être chargés. Il faut une connexion et l'accès à ce contenu.",
+      "offline": "Cette création demande une connexion, sans modification en attente.",
+      "error": "L'objet n'a pas pu être créé."
+    },
     "inventory": {
+      "store_status": {
+        "active": "Actif",
+        "inert": "Inerte"
+      },
+      "inert": "Cet objet est inerte : il ne stocke rien et ne peut pas être équipé.",
       "load": "Charge",
       "load_of": "sur {capacity}",
       "purse": "Bourse",
@@ -1984,7 +1995,11 @@
         "put": "Stocker",
         "take": "Reprendre",
         "empty": "Vider",
-        "note": "Son contenu est gardé pendant les repos. Les deux maximums limitent les transferts."
+        "note": "Son contenu est gardé pendant les repos. Les deux maximums limitent les transferts.",
+        "no_item": "Aucun objet actif : crées-en un pour stocker des points.",
+        "not_equipped": "Équipe cet objet pour transférer des points.",
+        "create_item": "Créer un objet",
+        "replace_item": "Remplacer l'objet"
       },
       "points_new_sheet_only": "Cette classe lance ses sorts avec des points : seule la nouvelle fiche permet de les lancer."
     },
