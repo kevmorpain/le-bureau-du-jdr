@@ -34,7 +34,7 @@ export const useCharacterProficiencyOverrides = (characterSheet?: Ref<CharacterS
     await offlineMutate({
       endpoint: `/api/character_sheets/${characterId.value}/proficiency-overrides`,
       method: 'DELETE',
-      body: { proficiencyType, value },
+      query: { proficiencyType, value },
       dedupeKey: `prof:${proficiencyType}:${value}`,
       label: 'Maîtrises',
     })

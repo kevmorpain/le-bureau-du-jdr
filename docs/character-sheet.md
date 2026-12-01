@@ -171,7 +171,7 @@ de classe, remplacement d'une maîtrise en double) arrivent dérivées dans `cho
 Libellés (jetons d'armure et de catégorie d'arme) : `proficiencyEffectLabel` et les tables de `shared/utils/item.ts` ;
 langues : `languageLabel` (`shared/rules/languages.ts`, libellés AideDD), qui affiche tel quel un ancien ajout
 manuel stocké par son libellé.
-**API overrides :** `GET/PUT/DELETE /api/character_sheets/{id}/proficiency-overrides`
+**API overrides :** `PUT /api/character_sheets/{id}/proficiency-overrides` et `DELETE /api/character_sheets/{id}/proficiency-overrides?proficiencyType=…&value=…` ; la lecture passe par le GET de la fiche.
 
 ---
 
@@ -265,7 +265,7 @@ Les sorts de domaine (Clerc), de serment (Paladin) et de cercle (Druide, selon l
 | Action | API |
 |---|---|
 | Ajouter un sort | `PUT /api/character_sheets/{id}/spells` |
-| Supprimer un sort | `DELETE /api/character_sheets/{id}/spells` |
+| Supprimer un sort | `DELETE /api/character_sheets/{id}/spells?spellId=…` |
 | Lancer un sort donné (nouvelle fiche) | `PUT /api/character_sheets/{id}/spell-uses` (total, file hors ligne) ; `PUT …/features` pour une réserve commune |
 | Toggle "Préparé" | `PUT /api/character_sheets/{id}/spells` (optimiste, revert on error) |
 | Lancer (consommer emplacement) | Décrémente `spellSlots` localement → sync DB via debounce |

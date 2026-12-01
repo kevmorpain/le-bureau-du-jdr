@@ -1,9 +1,10 @@
 import { db, schema } from '~~/server/utils/db'
+import { requireRouteId } from '~~/server/utils/routeId'
 import { proficiencyOverrideDeleteSchema } from '~~/shared/utils/proficiency_overrides'
 
 export default defineEventHandler(async (event) => {
-  const { id } = getRouterParams(event)
-  const result = await readValidatedBody(event, proficiencyOverrideDeleteSchema.safeParse)
+  const characterSheetId = requireRouteId(event, 'id')
+  const result = await getValidatedQuery(event, proficiencyOverrideDeleteSchema.safeParse)
   if (!result.success) {
     throw createError({ statusCode: 422, data: result.error })
   }
@@ -13,12 +14,12 @@ export default defineEventHandler(async (event) => {
     .delete(schema.characterProficiencyOverrides)
     .where(
       and(
-        eq(schema.characterProficiencyOverrides.characterSheetId, Number(id)),
+        eq(schema.characterProficiencyOverrides.characterSheetId, characterSheetId),
         eq(schema.characterProficiencyOverrides.proficiencyType, proficiencyType),
         eq(schema.characterProficiencyOverrides.value, value),
       ),
     )
 
-  await touchCharacterSheet(event, Number(id))
+  await touchCharacterSheet(event, characterSheetId)
   return { success: true }
 })
