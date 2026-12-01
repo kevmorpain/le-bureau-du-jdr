@@ -213,7 +213,7 @@ Les capacités liées se déclarent dans `features.meta` :
 |---|---|
 | `reducedCasting` | lancer moins cher avec des dés plus petits, sauf un sort de contact (`isTouchSpell`) |
 | `freeCast` | lancer sans points, une fois par niveau de lancement. Au-dessus de ce que les points payent, `loadFreeCastSpells` dérive les sorts de la liste, ajoutés au GET `/spells` avec `freeCast: true` |
-| `pointStore` | réserve secondaire : `currentUses` est ce qu'elle **contient**, et aucun repos ne la change. Avec `items`, elle a besoin d'un objet que la capacité crée ([D50](./decisions.md#d50)) : `shared/rules/pointStore.ts` donne l'objet actif et ce qu'il contient, `server/utils/pointStore.ts` le crée |
+| `pointStore` | réserve secondaire : `currentUses` est ce qu'elle **contient**, et aucun repos ne la change. Avec `items`, elle a besoin d'un objet que la capacité crée ([D50](./decisions.md#d50)) : `shared/rules/pointStore.ts` donne l'objet actif, ce qu'il contient et ses bonus (`store_item_bonus`, lus nulle part ailleurs), `server/utils/pointStore.ts` le crée |
 | `hitDiceExchange` | dés de vie échangés contre des points au repos court (`characterRest`) |
 
 ### Sorts toujours préparés (domaine, serment, cercle)

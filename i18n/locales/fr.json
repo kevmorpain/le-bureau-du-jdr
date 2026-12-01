@@ -1117,6 +1117,19 @@
       "increase": "Caractéristique augmentée",
       "on_sheet": "Sur la fiche"
     },
+    "store_bonus": {
+      "healing_per_level": "Soins : +{n} PV par niveau du sort, à une seule créature",
+      "healing": "+{n} PV à une seule créature",
+      "damage": "{dice}, une fois par sort, à une créature touchée ou qui rate sa sauvegarde",
+      "summon_armor_class": "+{n} à la CA des créatures que tu convoques ou invoques",
+      "spell_without_material": "{spell} : sans composante matérielle",
+      "without_material": "Sans composante matérielle : {name} est en main.",
+      "at_level": "{name}, au niveau {level}",
+      "last_cast": "{name}, dernier lancement au niveau {level}",
+      "roll": "Lancer {dice}",
+      "roll_label": "{spell} — {name}",
+      "rolled": "Dégâts supplémentaires déjà lancés."
+    },
     "store_item": {
       "description": "Choisis l'objet à créer. Il est ajouté à l'inventaire, vide et équipé.",
       "replaces": "{name} restera dans l'inventaire, mais deviendra inerte.",

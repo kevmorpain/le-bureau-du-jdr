@@ -49,6 +49,16 @@ export const choiceOptions = <K extends string>(
   all: readonly K[],
 ): K[] => (from === undefined || from === 'all' ? [...all] : from)
 
+export type StoreItemBonus
+  // Hit points equal to the points times the level of the spell, for one creature.
+  = | { kind: 'healing' }
+    // One die per point, once per spell of level 1 or more, for one creature hit or that failed its saving throw.
+    | { kind: 'damage', sides: number, damageType: DamageType }
+    // Armor class of the summoned creatures: one per point.
+    | { kind: 'summon_armor_class' }
+    // Whatever it holds, but only while it is equipped.
+    | { kind: 'no_material', spellName: string }
+
 export type Effect
   // `max` : plafond propre à la source (Pierre de Ioun : « pour un total maximum de 20 ») ; absent → le
   // maximum du personnage (20 + `ability_max_increase`). Règle appliquée par `shared/rules/abilityScores`.
@@ -153,6 +163,8 @@ export type Effect
     | { type: 'beast_shape', value: { tiers: { fromClassLevel: number, maxChallenge: number, flying: boolean, swimming: boolean }[], hoursDivisor: number } }
     // Remplace la colonne FP du tableau des paliers (Cercle de la lune) ; les autres restrictions demeurent.
     | { type: 'beast_shape_challenge', value: { maxChallenge: Formula } }
+    // Only read from the object in use of a point store (`shared/rules/pointStore.ts`), never as worn equipment.
+    | { type: 'store_item_bonus', value: StoreItemBonus }
 
 export type EffectType = Effect['type']
 export type EffectValue = Effect['value']

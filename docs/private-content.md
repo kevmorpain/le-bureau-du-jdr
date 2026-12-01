@@ -78,7 +78,8 @@ plusieurs fichiers. Les champs sont dans `shared/content-packs/pack.ts` et les e
   les propose a la même clé dans son `optionSource`.
 - **Objet créé par une capacité** ([D50](decisions.md#d50)) : `meta.pointStore.items` cite les clés des objets que la
   capacité crée, et qui gardent ses points. Un objet n'a qu'une capacité. Il est de type `equipment`, sans charges, sans
-  harmonisation et sans effets. Une fois créé, il ne peut plus quitter la liste tant qu'il est actif sur une fiche.
+  harmonisation et sans autre effet que `store_item_bonus`, réservé à ces objets. Ses formes (`kind`) : `healing`,
+  `damage` (dé et type), `summon_armor_class` et `no_material` (nom du sort). Une fois créé, il ne peut plus quitter la liste tant qu'il est actif sur une fiche.
 
 ### Commandes
 

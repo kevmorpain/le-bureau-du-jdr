@@ -34,6 +34,17 @@
           @click="setFeatureSpent(store.featureId, 0)"
         />
       </div>
+      <ul
+        v-if="bonusLines.length"
+        class="store__held"
+      >
+        <li
+          v-for="line in bonusLines"
+          :key="line"
+        >
+          {{ line }}
+        </li>
+      </ul>
       <p
         v-if="!store.canTransfer"
         class="store__note"
@@ -69,6 +80,7 @@ import { transferPoints } from '~~/shared/rules/spellPoints'
 
 const { characterSheet, store } = defineProps<{ characterSheet: CharacterSheet, store: PointStore }>()
 
+const { t } = useI18n()
 const characterSheetRef = toRef(() => characterSheet)
 const { resourceGroups } = useCharacterSheet(characterSheetRef)
 const { transferToStore, setFeatureSpent } = useClassResources(characterSheetRef)
@@ -76,6 +88,18 @@ const { openStoreItem } = useSheetWindows(characterSheetRef)
 
 const group = computed(() => resourceGroups.value.find(({ key }) => key === store.resource))
 const isUsable = computed(() => !store.needsItem || !!store.entry)
+
+const bonusLines = computed(() => {
+  if (!store.bonuses) return []
+  const { healingPerLevel, damages, summonArmorClass, spellsWithoutMaterial } = store.bonuses
+  return [
+    ...(healingPerLevel ? [t('sheet.store_bonus.healing_per_level', { n: healingPerLevel })] : []),
+    ...damages.map(({ count, sides, damageType }) =>
+      t('sheet.store_bonus.damage', { dice: `${count}d${sides} ${t(`damage_types.${damageType}`, 1)}` })),
+    ...(summonArmorClass ? [t('sheet.store_bonus.summon_armor_class', { n: summonArmorClass })] : []),
+    ...spellsWithoutMaterial.map(spell => t('sheet.store_bonus.spell_without_material', { spell })),
+  ]
+})
 
 const amount = ref<number | null>(1)
 const validAmount = computed(() => (amount.value && amount.value > 0 ? Math.round(amount.value) : 0))

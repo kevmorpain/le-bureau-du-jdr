@@ -196,11 +196,11 @@
         {{ $t('sheet.inventory.inert') }}
       </p>
 
-      <template v-if="selectedEntry.item.effects?.length">
+      <template v-if="selectedEffects.length">
         <DsGroupTitle :label="$t('sheet.inventory.effects')" />
         <ul class="effects">
           <li
-            v-for="effect in selectedEntry.item.effects"
+            v-for="effect in selectedEffects"
             :key="JSON.stringify(effect)"
           >
             {{ effectLabel(effect) }}
@@ -383,6 +383,8 @@ const loadPercent = computed(() => Math.min(100, (encumbrance.value.weightG / Ma
 const selectedId = ref<number | null>(null)
 const selectedEntry = computed(() => entries.value.find(entry => entry.id === selectedId.value) ?? null)
 const selectedStore = computed(() => stores.value.find(({ entry }) => entry && entry.id === selectedId.value) ?? null)
+// The others follow the store, not what is worn: `SheetPointStore` shows them.
+const selectedEffects = computed(() => (selectedEntry.value?.item.effects ?? []).filter(({ type }) => type !== 'store_item_bonus'))
 const selectedCard = computed(() => (selectedEntry.value ? getCard(selectedEntry.value) : null))
 const selectedDetail = computed(() => (selectedEntry.value && selectedCard.value ? getInventoryDetail(selectedEntry.value, selectedCard.value) : null))
 

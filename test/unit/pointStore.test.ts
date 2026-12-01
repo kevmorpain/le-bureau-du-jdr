@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getPointStoreState, getStoreItemStatus } from '../../shared/rules/pointStore'
+import type { Effect, StoreItemBonus } from '../../server/db/schema/effects'
+import { getPointStoreState, getStoreItemBonuses, getStoreItemStatus, getStoreSpellBonus } from '../../shared/rules/pointStore'
 
 const STORE = 7
 const PACK = 3
@@ -35,6 +36,57 @@ describe('getPointStoreState', () => {
   it('un objet ajouté à la main, ou lié à une autre capacité, ne sert pas', () => {
     const entries = [createEntry({ storeFeatureId: null }), createEntry({ storeFeatureId: STORE + 1 })]
     expect(getPointStoreState(createStore(), entries)).toMatchObject({ entry: null, held: 0, canTransfer: false })
+  })
+})
+
+describe('bonus de l\'objet', () => {
+  const BONUSES: StoreItemBonus[] = [
+    { kind: 'healing' }, { kind: 'damage', sides: 6, damageType: 'fire' }, { kind: 'summon_armor_class' }, { kind: 'no_material', spellName: 'Sort factice' },
+  ]
+  const effects: Effect[] = BONUSES.map(value => ({ type: 'store_item_bonus', value }))
+  const getBonuses = (held: number, over: object = {}, values: Effect[] = effects) => getStoreItemBonuses(getPointStoreState(
+    createStore({ currentUses: held }),
+    [createEntry({ item: { packId: PACK, contentKey: 'first', name: 'Objet factice', effects: values }, ...over })],
+  ))
+  const NOTHING = { healingPerLevel: 0, damages: [], summonArmorClass: 0 }
+
+  it.each([1, 4])('suivent les points : %i', (held) => {
+    expect(getBonuses(held)).toEqual({
+      name: 'Objet factice', healingPerLevel: held, damages: [{ count: held, sides: 6, damageType: 'fire' }], summonArmorClass: held,
+      spellsWithoutMaterial: ['Sort factice'],
+    })
+  })
+
+  it('sans points, il ne reste que la composante matérielle', () => {
+    expect(getBonuses(0)).toMatchObject({ ...NOTHING, spellsWithoutMaterial: ['Sort factice'] })
+  })
+
+  it('non équipé, il ne manque que la composante matérielle', () => {
+    expect(getBonuses(2, { equipped: false })).toMatchObject({ healingPerLevel: 2, summonArmorClass: 2, spellsWithoutMaterial: [] })
+  })
+
+  it('rien pour un objet inerte, une réserve sans objet, ni un effet d\'un autre type', () => {
+    expect(getBonuses(2, { storeFeatureId: null })).toBeNull()
+    expect(getStoreItemBonuses(getPointStoreState(createStore({ meta: { pointStore: { resource: 'spell_points' } } }), []))).toBeNull()
+    expect(getBonuses(2, {}, [{ type: 'armor_class_bonus', value: { amount: 1 } }])).toMatchObject({ ...NOTHING, spellsWithoutMaterial: [] })
+  })
+
+  it('soins : points fois le niveau de lancement, pour des points de vie seulement', () => {
+    const bonuses = getBonuses(3, {}, effects.slice(0, 1))!
+    const heal = { heal_type: 'hit_points' }
+    expect(getStoreSpellBonus(bonuses, { level: 1, heal }, 1)).toMatchObject({ healing: 3 })
+    expect(getStoreSpellBonus(bonuses, { level: 1, heal }, 4)).toMatchObject({ healing: 12, damages: [] })
+    expect(getStoreSpellBonus(bonuses, { level: 1, heal: { heal_type: 'temporary_hit_points' } }, 4)).toBeNull()
+    expect(getStoreSpellBonus(bonuses, { level: 1, heal: null }, 4)).toBeNull()
+    expect(getStoreSpellBonus(bonuses, { level: 0, heal }, 4)).toBeNull()
+  })
+
+  it('dégâts : le même nombre de dés à tout niveau, même sans dégâts propres, jamais pour un sort mineur', () => {
+    const bonuses = getBonuses(2, {}, effects.slice(1, 2))!
+    for (const castLevel of [1, 5]) {
+      expect(getStoreSpellBonus(bonuses, { level: 1 }, castLevel)).toMatchObject({ healing: 0, damages: [{ count: 2, sides: 6 }] })
+    }
+    expect(getStoreSpellBonus(bonuses, { level: 0 }, 5)).toBeNull()
   })
 })
 

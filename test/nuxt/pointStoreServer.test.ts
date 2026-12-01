@@ -3,8 +3,10 @@ import { createClient, type Client } from '@libsql/client'
 import { and, asc, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../server/db/schema'
+import type { Effect } from '../../server/db/schema/effects'
 import { createCharacter, createCharacterSchema } from '../../server/utils/characterCreate'
 import { characterRest, restSchema } from '../../server/utils/characterRest'
+import { loadSheetRelations } from '../../server/utils/characterSheetLoader'
 import { loadContentPack, previewContentPack } from '../../server/utils/contentPackLoader'
 import { createStoreItem, loadStoreItems } from '../../server/utils/pointStore'
 import { getPointStoreState } from '../../shared/rules/pointStore'
@@ -268,13 +270,43 @@ describe('chargement d\'un paquet', () => {
     }],
     ['un objet à charges', content => editItem(content, { maxUses: 3 })],
     ['un objet à harmoniser', content => editItem(content, { requiresAttunement: true })],
-    ['un objet qui a des effets', content => editItem(content, { effects: createItem('other').effects })],
+    ['un bonus de réserve sur un objet qu\'aucune capacité ne crée', (content) => {
+      content.items.find(item => item.key === 'plain')!.effects = [{ type: 'store_item_bonus', value: { kind: 'healing' } }]
+    }],
+    ['un bonus de réserve sur une capacité', (content) => {
+      content.features.find(feature => feature.key === 'object-store')!.effects = [{ type: 'store_item_bonus', value: { kind: 'healing' } }]
+    }],
+    ['un bonus de réserve sur une capacité active', (content) => {
+      content.features.find(feature => feature.key === 'passive')!.meta = { whileActive: [{ type: 'store_item_bonus', value: { kind: 'healing' } }] }
+    }],
+    ['un bonus de réserve inconnu', content => editItem(content, { effects: [{ type: 'store_item_bonus', value: { kind: 'other' } }] as unknown as Effect[] })],
+    ['un bonus de dégâts sans dé', content => editItem(content, { effects: [{ type: 'store_item_bonus', value: { kind: 'damage', damageType: 'fire' } }] as unknown as Effect[] })],
+    ['un sort inconnu sans composante', content => editItem(content, { effects: [{ type: 'store_item_bonus', value: { kind: 'no_material', spellName: 'Inconnu' } }] })],
+    ['un objet qui a d\'autres effets', content => editItem(content, { effects: createItem('other').effects })],
     ['un objet d\'un autre type', content => editItem(content, { itemType: 'tool', properties: { tool_type: 'other', category: 'Divers' } } as Partial<PackItem>)],
     ['un choix que l\'on peut changer à tout moment', (content) => {
       Object.assign(content.features.find(feature => feature.key === 'options')!.choices[0]!.optionSource, { isSwappable: true })
     }],
   ])('refuse %s', async (_, edit) => {
     expect(await previewContentPack(db, createStorePack(edit))).toMatchObject({ status: 'invalid' })
+  })
+})
+
+describe('bonus d\'un objet', () => {
+  it('se chargent, se relisent avec l\'inventaire et ne changent pas au rechargement', async () => {
+    const effects: Effect[] = [
+      { type: 'store_item_bonus', value: { kind: 'damage', sides: 6, damageType: 'fire' } },
+      { type: 'store_item_bonus', value: { kind: 'no_material', spellName: 'Sort public' } },
+    ]
+    const pack = createStorePack((content) => {
+      content.items.find(item => item.key === 'token-a')!.effects = effects
+    })
+    expect(await load(pack)).toMatchObject({ status: 'loaded' })
+    expect(await load(pack)).toMatchObject({ status: 'unchanged' })
+    const sheet = await createSheet()
+    await createObject(sheet, 'token-a')
+    const { inventory } = await loadSheetRelations(db, sheet)
+    expect(inventory[0].item.effects.map(({ type, value }: Effect) => ({ type, value }))).toEqual(effects)
   })
 })
 

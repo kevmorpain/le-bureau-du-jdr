@@ -43,7 +43,7 @@ montre ses conséquences (trois lignes, puis « Tout voir ») et se désactive s
 Fenêtres de jeu de la nouvelle fiche (`app/components/sheet/Sheet*Window.vue`, montées une fois par `SheetWindows` et
 ouvertes depuis le rail ou l'en-tête du téléphone par `useSheetWindows`, qui n'en laisse qu'une ouverte) : points de
 vie (dégâts par source et par type, soins, PV temporaires, maximum), jets contre la mort, jet de concentration, concentration
-(rompre, commencer), réserve (`SheetReserveWindow` : quantité, dépenses nommées et leurs versions plus chères, métamagie, emplacements, transferts avec la réserve secondaire par `SheetPointStore`, partagé avec la capacité et l'inventaire), création de l'objet d'une réserve (`SheetStoreItemWindow`, `usePointStores`), maîtrises, repos (court,
+(rompre, commencer), réserve (`SheetReserveWindow` : quantité, dépenses nommées et leurs versions plus chères, métamagie, emplacements, transferts avec la réserve secondaire par `SheetPointStore`, partagé avec la capacité et l'inventaire), création de l'objet d'une réserve (`SheetStoreItemWindow`, `usePointStores`), bonus de cet objet sur un sort (`SheetStoreSpellBonus`, `useStoreSpellBonuses`), maîtrises, repos (court,
 long, aube, avec le récapitulatif de `useRestRecap` ; au repos court, les dés de vie se partagent entre les soins et leur échange contre des points), états et effets ; plus la fenêtre de dégâts d'un sort (depuis le
 tiroir) et le panneau de jets (`SheetRollPanel` : mode, situations, critique, historique, notifications). Leur logique
 est partagée avec l'ancienne fiche : `useHitPointActions` et `useConcentrationCheck` (`HitPointsSection`),

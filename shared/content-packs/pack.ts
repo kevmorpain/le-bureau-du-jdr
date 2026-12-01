@@ -10,6 +10,7 @@ import { backgroundPrerequisiteSchema, creatureTypeEnum } from '~~/shared/rules/
 import { COUNTED_DURATION_UNITS, durationText, SPELL_DURATION_UNITS } from '~~/shared/rules/durations'
 import { featCategoryEnum } from '~~/shared/rules/featCategories'
 import { featureTagEnum, type FeatureTag } from '~~/shared/rules/featureTags'
+import type { Effect } from '~~/server/db/schema/effects'
 import { RARITIES } from '~~/shared/rules/itemRarity'
 import { skillEnum } from '~~/shared/rules/skills'
 import { SPELL_POINTS } from '~~/shared/rules/spellPoints'
@@ -764,6 +765,8 @@ function checkOrigins(content: PackContent, addIssue: AddIssue) {
   })
 }
 
+const isStoreItemBonus = ({ type }: Effect): boolean => type === 'store_item_bonus'
+
 function checkPointStores(content: PackContent, addIssue: AddIssue) {
   const creators = new Set<string>()
   content.features.forEach(({ meta }, i) => meta?.pointStore?.items?.forEach((key, j) => {
@@ -773,10 +776,16 @@ function checkPointStores(content: PackContent, addIssue: AddIssue) {
     const item = content.items.find(candidate => candidate.key === key)
     if (!item) return
     // Its points are counted on the feature, and an object no longer in use must give nothing.
-    if (item.itemType !== 'equipment' || item.maxUses !== null || item.requiresAttunement || item.effects.length) {
-      addIssue(path, 'This item must be equipment, without charges, attunement or effects')
+    if (item.itemType !== 'equipment' || item.maxUses !== null || item.requiresAttunement || !item.effects.every(isStoreItemBonus)) {
+      addIssue(path, 'This item must be equipment, without charges, attunement or effects other than `store_item_bonus`')
     }
   }))
+  content.items.forEach(({ key, effects }, i) => {
+    if (!creators.has(key) && effects.some(isStoreItemBonus)) addIssue(['items', i, 'effects'], 'No store creates this item')
+  })
+  content.features.forEach(({ effects, meta }, i) => {
+    if ([...effects, ...meta?.whileActive ?? []].some(isStoreItemBonus)) addIssue(['features', i], '`store_item_bonus` is only for items')
+  })
 }
 
 export const contentPackSchema = z.object({

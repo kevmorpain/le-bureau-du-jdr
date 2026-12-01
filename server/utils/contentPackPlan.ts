@@ -106,6 +106,8 @@ export function resolveContent(content: PackContent, publicContent: PublicConten
   const checkEffects = (effects: readonly Effect[] | undefined, path: PackIssue['path']) => effects?.forEach((effect, i) => {
     if (effect.type === 'spell_grant' || effect.type === 'always_prepared_spell') {
       checkSpellName(effect.value.spellName, [...path, i, 'value', 'spellName'])
+    } else if (effect.type === 'store_item_bonus' && effect.value.kind === 'no_material') {
+      checkSpellName(effect.value.spellName, [...path, i, 'value', 'spellName'])
     }
   })
   const publicSpellLinks = (names: readonly string[], target: Target, path: PackIssue['path']): DesiredLink[] => names.flatMap((name, i) => {
