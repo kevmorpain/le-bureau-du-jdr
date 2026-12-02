@@ -646,7 +646,7 @@ const spellsTabLabel = computed(() => {
 const catalogQuery = useCatalogQuery(ruleset)
 
 const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>(useCatalogUrl('spells'), {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
@@ -689,13 +689,13 @@ function toggleArcanumSpell(id: number) {
 // Livre des anciens secrets : sorts rituels de niveau 1 toutes classes
 
 const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>(useCatalogUrl('spells'), {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
 
 const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('invocations'), {
-  ...SHARED_REQUEST,
+  ...useSharedRequest(),
   query: catalogQuery,
   default: () => [],
 })

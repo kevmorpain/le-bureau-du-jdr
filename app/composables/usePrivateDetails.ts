@@ -2,12 +2,13 @@ import { NO_PRIVATE_DETAILS, type PrivateCatalogDetails } from '~~/shared/utils/
 
 export function usePrivateDetails() {
   const { hasPrivateContent } = useContentAccess()
+  const { $fetch: fetchShared } = useSharedRequest()
   const { data, status } = useAsyncData<PrivateCatalogDetails>(
     () => `private-details-${hasPrivateContent.value}`,
     () => hasPrivateContent.value
-      ? $fetch<PrivateCatalogDetails>('/api/private-catalog/details')
+      ? fetchShared<PrivateCatalogDetails>('/api/private-catalog/details')
       : Promise.resolve(NO_PRIVATE_DETAILS),
-    { ...SHARED_REQUEST, server: false, default: () => NO_PRIVATE_DETAILS },
+    { server: false, default: () => NO_PRIVATE_DETAILS },
   )
   const details = computed(() => data.value ?? NO_PRIVATE_DETAILS)
   const areDetailsReady = computed(() => !hasPrivateContent.value || status.value === 'success')

@@ -406,8 +406,7 @@ describe('character creation with private content', () => {
     await mountBuilder(StepClass)
     const counts = Object.fromEntries(['classes', 'species', 'backgrounds', 'items', 'feats', 'progressions', 'details']
       .map(path => [path, requests.filter(request => request === `/api/private-catalog/${path}`).length]))
-    // Two places of the code read the species: Nuxt only shares the request of one place.
-    expect(counts).toEqual({ classes: 1, species: 2, backgrounds: 1, items: 1, feats: 1, progressions: 1, details: 1 })
+    expect(counts).toEqual({ classes: 1, species: 1, backgrounds: 1, items: 1, feats: 1, progressions: 1, details: 1 })
   })
 
   it('shows points instead of slots, and the rituals of the other class lists only', async () => {

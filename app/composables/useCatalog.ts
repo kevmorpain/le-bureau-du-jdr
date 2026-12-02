@@ -5,7 +5,7 @@ import { resolveChoices, type Catalog, type CharacterProjection, type ResolvedCh
 export function useCatalog() {
   const { extendedQuery } = useExtendedContent()
   const { data: catalog } = useFetch<Catalog>(useCatalogUrl('progressions'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query: extendedQuery,
     default: () => ({ progressions: [] }),
   })

@@ -32,7 +32,7 @@ export function useBuilderSheetProjection() {
   const { classProficienciesFor } = useBuilderEntities(() => state.value.ruleset)
 
   const { data: invocations } = useFetch<BuilderInvocation[]>(useCatalogUrl('invocations'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query: useCatalogQuery(() => state.value.ruleset),
     default: () => [],
   })

@@ -7,7 +7,7 @@ export interface FeatureOptionDetail {
 // Le catalogue des progressions ne porte que les identifiants des options : leurs noms et descriptions viennent d'ici.
 export function useFeatureOptions(ids: MaybeRefOrGetter<number[]>) {
   const { data } = useFetch<FeatureOptionDetail[]>(useCatalogUrl('feature-options'), {
-    ...SHARED_REQUEST,
+    ...useSharedRequest(),
     query: { ids: computed(() => [...new Set(toValue(ids))].join(',')) },
     default: () => [],
   })
