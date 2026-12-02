@@ -1,5 +1,6 @@
 import type { Effect } from '~~/server/db/schema/effects'
 import type { FeatChoices } from '~~/server/db/schema/character_features'
+import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
 import type { EffectSource } from '~~/shared/rules/effectBonuses'
 import type { SkillKey } from '~~/shared/rules/skills'
 import type { TemporaryEffect } from '~~/shared/utils/temporary_effects'
@@ -62,6 +63,8 @@ interface FeatureWithEffects {
 
 export interface EffectInputsSheet {
   species?: { speciesFeatures?: { feature?: FeatureWithEffects | null }[] } | null
+  /** Ability bonuses chosen with the species: saved as a choice, never in the base scores. */
+  originAbilityBonuses?: Partial<Record<AbilityKey, number>>
   features?: { feature?: FeatureWithEffects | null, choices?: FeatChoices | null }[]
   classes?: { classId: number, level: number, subclass?: { id: number } | null }[]
   abilityScoreImprovements?: { classId: number, classLevel: number, ability: Extract<Effect, { type: 'ability_increase' }>['value']['ability'], amount: number }[]
@@ -70,8 +73,13 @@ export interface EffectInputsSheet {
 const effectsOf = (feature: FeatureWithEffects): Effect[] =>
   (feature.featureEffects ?? []).flatMap(fe => (fe.effect ? [fe.effect as Effect] : []))
 
-export const speciesEffectsOf = (sheet: EffectInputsSheet | null | undefined): Effect[] =>
-  (sheet?.species?.speciesFeatures ?? []).flatMap(sf => (sf.feature ? effectsOf(sf.feature) : []))
+export const speciesEffectsOf = (sheet: EffectInputsSheet | null | undefined): Effect[] => [
+  ...(sheet?.species?.speciesFeatures ?? []).flatMap(sf => (sf.feature ? effectsOf(sf.feature) : [])),
+  ...ABILITY_KEYS.flatMap((ability): Effect[] => {
+    const amount = sheet?.originAbilityBonuses?.[ability]
+    return amount ? [{ type: 'ability_increase', value: { ability, amount } }] : []
+  }),
+]
 
 export const featureEffectsOf = (sheet: EffectInputsSheet | null | undefined): Effect[] => {
   const classes = sheet?.classes ?? []

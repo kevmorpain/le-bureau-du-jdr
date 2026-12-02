@@ -60,9 +60,11 @@
             <div class="text-xs font-semibold text-amber-400 mb-0.5">
               {{ bg.featureName }}
             </div>
-            <div class="text-xs text-muted leading-relaxed">
-              {{ bg.featureDescription }}
-            </div>
+            <LightMarkdown
+              v-if="bg.featureDescription"
+              :source="bg.featureDescription"
+              class="text-xs text-muted leading-relaxed"
+            />
           </div>
         </button>
       </div>
@@ -178,12 +180,11 @@
         <p class="text-sm font-semibold text-amber-400">
           {{ feat.name }}
         </p>
-        <p
+        <LightMarkdown
           v-if="feat.description"
+          :source="feat.description"
           class="text-xs text-muted leading-relaxed mt-1"
-        >
-          {{ feat.description }}
-        </p>
+        />
       </div>
       <BuilderChoices :choices="featChoicesOf(feat.id)" />
     </div>

@@ -251,6 +251,18 @@ describe('remplacement', () => {
     expect(getButton(getDialog(), 'Reprendre 2 points')).toBeUndefined()
   })
 
+  it.each([
+    [1, 3, 'Pour le reprendre, équipe', false], [2, 3, 'Pour les reprendre, équipe', false],
+    [1, 0, 'elle ne peut pas le reprendre', true], [2, 0, 'elle ne peut pas les reprendre', true],
+  ])('accorde le texte : %i point(s) stocké(s), %i dépensé(s) : « %s »', async (count, spentPoints, text, equipped) => {
+    held = count
+    spent = spentPoints
+    inventory[0]!.equipped = equipped
+    const { element: drawer } = await openStore()
+    await click(drawer, 'Remplacer l\'objet')
+    expect(clean(getDialog().textContent)).toContain(text)
+  })
+
   it('un refus du serveur garde l\'objet et ses points', async () => {
     isCreationRefused = true
     const { element: drawer } = await openStore()

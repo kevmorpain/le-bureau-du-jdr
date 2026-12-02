@@ -66,12 +66,11 @@
             {{ sub.name }}
             <PrivateBadge v-if="sub.packId" />
           </div>
-          <div
+          <LightMarkdown
             v-if="sub.description"
+            :source="sub.description"
             class="text-xs text-muted mt-0.5 leading-snug line-clamp-2"
-          >
-            {{ sub.description }}
-          </div>
+          />
         </button>
       </div>
     </div>

@@ -90,12 +90,11 @@
             Sort · {{ entry.option.prerequisites.requiredSpellName }}
           </span>
         </div>
-        <div
+        <LightMarkdown
           v-if="entry.description"
+          :source="entry.description"
           class="text-xs text-muted mt-1 leading-snug"
-        >
-          {{ entry.description }}
-        </div>
+        />
         <div
           v-if="entry.unmet && !picks.includes(entry.id)"
           class="text-xs text-rose-400/80 mt-1.5 italic"

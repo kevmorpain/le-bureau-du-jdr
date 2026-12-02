@@ -103,6 +103,7 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
     features: await deriveSheetFeatures(db, characterSheet, speciesWithLineage?.speciesFeatures ?? []),
     // `lineageName` ajouté ici (littéral frais → pas de contrôle d'excès sur le type de `species`).
     species: speciesWithLineage ? { ...speciesWithLineage, lineageName } : speciesWithLineage,
+    originAbilityBonuses: await deriveAbilityScoreChoices(db, id),
     inventory: inventoryWithItems,
   }
 }
@@ -111,8 +112,6 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
 export async function loadCharacterSheet(db: Db, id: number): Promise<Loaded | null> {
   const sheet = await loadSheetRelations(db, id)
   if (!sheet) return null
-
-  const originAbilityBonuses = await deriveAbilityScoreChoices(db, id)
 
   const weaponMasteries = await deriveWeaponMasteries(db, id)
 
@@ -139,7 +138,6 @@ export async function loadCharacterSheet(db: Db, id: number): Promise<Loaded | n
   return {
     ...sheet,
     owner: owner ?? null,
-    originAbilityBonuses,
     weaponMasteries,
     backgroundEffects,
     classEffects,

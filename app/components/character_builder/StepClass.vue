@@ -134,9 +134,11 @@
             <div class="font-bold text-sm text-(--ui-text) mb-1">
               {{ feat.name }}
             </div>
-            <div class="text-xs text-muted leading-relaxed">
-              {{ feat.description }}
-            </div>
+            <LightMarkdown
+              v-if="feat.description"
+              :source="feat.description"
+              class="text-xs text-muted leading-relaxed"
+            />
           </li>
         </ul>
       </div>

@@ -27,6 +27,14 @@ describe('speciesEffectsOf', () => {
     expect(speciesEffectsOf(sheet)).toEqual([conUp(2), conUp(1)])
   })
 
+  it('ajoute les bonus de caractéristiques choisis, même sans trait', () => {
+    expect(speciesEffectsOf({
+      species: { speciesFeatures: [{ feature: withEffects('species_trait', [conUp(1)]) }] },
+      originAbilityBonuses: { con: 2, wis: 1 },
+    })).toEqual([conUp(1), conUp(2), { type: 'ability_increase', value: { ability: 'wis', amount: 1 } }])
+    expect(speciesEffectsOf({ originAbilityBonuses: { con: 2 } })).toEqual([conUp(2)])
+  })
+
   it('ignore une fiche sans espèce', () => {
     expect(speciesEffectsOf({ species: null })).toEqual([])
     expect(speciesEffectsOf(undefined)).toEqual([])
