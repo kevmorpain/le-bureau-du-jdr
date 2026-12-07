@@ -1038,6 +1038,7 @@
     },
     "header": {
       "expand": "Déplier la fiche : caractéristiques, magie, effets, repos et combat",
+      "skills": "Compétences : lancer un jet",
       "rail_title": "Fiche"
     },
     "views": {
@@ -1609,7 +1610,8 @@
       "disabled": "Désactivé",
       "expand": "Tout voir",
       "expand_count": "Tout voir (+{n})",
-      "collapse": "Réduire"
+      "collapse": "Réduire",
+      "skills_show": "Afficher les compétences"
     },
     "save": {
       "titles": {

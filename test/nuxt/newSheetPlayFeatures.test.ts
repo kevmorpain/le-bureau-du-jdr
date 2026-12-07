@@ -4,6 +4,7 @@ import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-uti
 import { readBody } from 'h3'
 import { clearNuxtData } from '#app'
 import NewSheetPage from '../../app/pages/characters/[id]/index.vue'
+import { useCombatTracker } from '../../app/composables/character/useCombatTracker'
 import { barbareFeatures } from '../../server/db/seeds/data/barbare'
 import { warlockFeatures } from '../../server/db/seeds/data/warlock'
 import { abilityScores, featureRow, named } from '../fixtures/classSheet'
@@ -63,6 +64,7 @@ registerEndpoint('/api/items', () => [])
 beforeEach(() => {
   clearNuxtData()
   featurePuts.length = 0
+  localStorage.clear()
 })
 
 describe('nouvelle fiche — vue En jeu, capacités', () => {
@@ -87,5 +89,19 @@ describe('nouvelle fiche — vue En jeu, capacités', () => {
       [{ featureId: rage.featureId, active: true }],
     ]))
     expect(wrapper.get('aside.drawer').findAll('button').some(button => button.text().startsWith('Mettre fin'))).toBe(true)
+  })
+
+  it('en combat, l\'action bonus dépensée grise la carte et « Disponibles » l\'écarte', async () => {
+    useCombatTracker(SHEET_ID).start({ total: 12, natural: 10 })
+    const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
+    await flushPromises()
+    expect(wrapper.get('button.play-card').classes()).not.toContain('play-card--spent')
+
+    await wrapper.get('button.play-card').trigger('click')
+    await wrapper.get('aside.drawer').findAll('button').find(button => button.text().startsWith('Activer'))!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('button.play-card').classes()).toContain('play-card--spent'))
+
+    await wrapper.findAll('button').find(button => button.text() === 'Disponibles')!.trigger('click')
+    expect(wrapper.findAll('.play-card__name')).toEqual([])
   })
 })

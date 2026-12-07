@@ -63,9 +63,8 @@
               :aria-label="$t('sheet.character.roll_save', { ability: ability.name })"
               @click="rollSave(ability.key)"
             >
-              <span
-                class="mark"
-                :class="`mark--${ability.saveProficiency}`"
+              <SheetProficiencyMark
+                :level="ability.saveProficiency"
                 :title="$t(`sheet.character.proficiency.${ability.saveProficiency}`)"
               />
               {{ $t('sheet.character.save') }}
@@ -98,10 +97,7 @@
               v-for="level in PROFICIENCY_LEVELS"
               :key="level"
             >
-              <span
-                class="mark"
-                :class="`mark--${level}`"
-              />
+              <SheetProficiencyMark :level="level" />
               {{ $t(`sheet.character.proficiency.${level}`) }}
             </span>
           </p>
@@ -111,41 +107,12 @@
             @click="areSkillsDetailed = !areSkillsDetailed"
           />
         </div>
-        <ul class="skills">
-          <li
-            v-for="skill in skillRows"
-            :key="skill.key"
-          >
-            <button
-              type="button"
-              class="skill"
-              :disabled="!rollsEnabled"
-              :aria-label="$t('sheet.character.roll_skill', { skill: skill.name, modifier: formatModifier(skill.modifier) })"
-              @click="rollSkill(skill.ability, skill.key, skill.name)"
-            >
-              <span
-                class="mark"
-                :class="`mark--${skill.proficiency}`"
-                :title="$t(`sheet.character.proficiency.${skill.proficiency}`)"
-              />
-              <span class="skill__name">
-                {{ skill.name }}
-                <small
-                  v-if="skill.key === 'stealth' && armorStealthDisadvantage"
-                  class="warning"
-                >{{ $t('sheet.character.stealth_disadvantage') }}</small>
-              </span>
-              <span class="ds-label skill__ability">{{ $t(`sheet.rail.abilities.${skill.ability}`) }}</span>
-              <b class="ds-number skill__value">{{ formatModifier(skill.modifier) }}</b>
-            </button>
-            <p
-              v-if="areSkillsDetailed && skill.origins.length"
-              class="skill__origin"
-            >
-              {{ skill.origins.join(', ') }}
-            </p>
-          </li>
-        </ul>
+        <SheetSkillList
+          :character-sheet="characterSheet"
+          :columns="2"
+          :has-check-warning="false"
+          :origins="areSkillsDetailed ? skillOrigins : undefined"
+        />
       </DsBlock>
     </section>
 
@@ -411,9 +378,8 @@ const {
   abilityModifiers,
   abilityCheckModifiers,
   abilitySkillKeys,
-  savingThrows,
   getEffectiveProficiency,
-  getSkillModifier,
+  savingThrows,
   senses,
   visionRange,
   passivePerception,
@@ -430,7 +396,6 @@ const {
   saveStatuses,
   savingThrowBonuses,
   skillDisadvantageReasons,
-  armorStealthDisadvantage,
   flyingSpeed,
   swimmingSpeed,
   climbingSpeed,
@@ -478,7 +443,7 @@ const movements = computed(() => ([
   .map(movement => ({ ...movement, origins: originsOf(effect => effect.type === `${movement.key}_speed`) })))
 
 const backgroundSkills = computed(() => (selectedBackground.value?.skillProficiencies ?? [])
-  .map(skill => skillRows.value.find(row => row.key === skill)?.name ?? skill)
+  .map(skill => skillNames.value.get(skill) ?? skill)
   .join(', '))
 const backgroundText = computed(() => {
   const background = selectedBackground.value
@@ -511,18 +476,12 @@ const abilityRows = computed(() => ABILITY_KEYS.map(key => ({
   detail: [getScoreDetail(key), ...saveOriginOf(key), ...(savingThrowBonuses.value[key] ?? []).map(part => t('sheet.character.save_bonus', { label: part.label, amount: formatModifier(part.amount) }))],
 })))
 
-const skillRows = computed(() => ABILITY_KEYS
-  .flatMap(ability => (abilitySkillKeys[ability] ?? []).map(key => ({
-    key,
-    ability,
-    name: t(`skills.${ability}.${key}`),
-    modifier: getSkillModifier(ability, key),
-    proficiency: getEffectiveProficiency(key),
-    origins: getEffectiveProficiency(key) === 'none'
-      ? []
-      : originsOf(effect => (effect.type === 'skill_proficiency' || effect.type === 'skill_expertise') && effect.value.skill === key, { type: 'skill', value: key }),
-  })))
-  .sort((a, b) => a.name.localeCompare(b.name, 'fr')))
+const skillNames = computed(() => new Map(ABILITY_KEYS
+  .flatMap(ability => (abilitySkillKeys[ability] ?? []).map(key => [key, t(`skills.${ability}.${key}`)] as const))))
+
+const skillOrigins = computed(() => Object.fromEntries([...skillNames.value.keys()]
+  .filter(key => getEffectiveProficiency(key) !== 'none')
+  .map(key => [key, originsOf(effect => (effect.type === 'skill_proficiency' || effect.type === 'skill_expertise') && effect.value.skill === key, { type: 'skill', value: key })])))
 
 const withOrigins = (values: string[], label: (value: string) => string, type: Effect['type'], overrideType: string) =>
   values.map(value => ({
@@ -610,9 +569,6 @@ const rollCheck = (ability: AbilityKey) =>
 
 const rollSave = (ability: AbilityKey) =>
   roll(t('sheet.character.save_label', { ability: t(`ability_scores.${ability}`) }), savingThrows.value[ability]?.modifier ?? 0, 20, 1, { d20: { type: 'save', ability } })
-
-const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
-  roll(name, getSkillModifier(ability, skill), 20, 1, { d20: { type: 'check', ability, skill } })
 </script>
 
 <style scoped>
@@ -690,8 +646,7 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
 
 .origin-line { font-size: 12px; }
 
-.origin,
-.skill__origin {
+.origin {
   display: block;
   font-size: 10.5px;
   font-weight: 400;
@@ -699,8 +654,6 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   text-transform: none;
   color: var(--color-ds-faint);
 }
-
-.skill__origin { padding: 0 2px 4px 18px; }
 
 .defense-origins {
   flex-basis: 100%;
@@ -746,8 +699,7 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
 }
 
 .tile__check,
-.tile__save,
-.skill {
+.tile__save {
   display: flex;
   align-items: center;
   width: 100%;
@@ -782,12 +734,10 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
 }
 
 .tile__check:enabled:hover .tile__mod,
-.tile__save:enabled:hover .tile__save-value,
-.skill:enabled:hover .skill__value { color: var(--color-ds-gold); }
+.tile__save:enabled:hover .tile__save-value { color: var(--color-ds-gold); }
 
 .tile__check:disabled,
-.tile__save:disabled,
-.skill:disabled { cursor: default; }
+.tile__save:disabled { cursor: default; }
 
 .legend {
   display: flex;
@@ -801,59 +751,6 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.mark {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid var(--color-ds-faint);
-  transform: rotate(45deg);
-}
-
-.mark--proficient {
-  background: var(--color-ds-gold);
-  border-color: var(--color-ds-gold);
-}
-
-.mark--expert {
-  padding: 1.5px;
-  background: var(--color-ds-gold);
-  background-clip: content-box;
-  border-color: var(--color-ds-gold);
-}
-
-.skills {
-  display: grid;
-  grid-template-rows: repeat(9, auto);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: column;
-  column-gap: 22px;
-}
-
-.skill {
-  gap: 7px;
-  padding: 4px 2px;
-  font-size: 12.5px;
-  border-bottom: 1px solid var(--color-ds-line);
-}
-
-.skill__name {
-  flex: 1;
-  min-width: 0;
-}
-
-.skill__ability {
-  width: 30px;
-  font-size: 9.5px;
-  color: var(--color-ds-faint);
-}
-
-.skill__value {
-  width: 26px;
-  font-size: 14px;
-  text-align: right;
 }
 
 .state-row {
@@ -877,12 +774,6 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   .manage__side {
     flex: none;
     min-width: 0;
-  }
-
-  .skills {
-    grid-template-rows: none;
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: row;
   }
 }
 </style>

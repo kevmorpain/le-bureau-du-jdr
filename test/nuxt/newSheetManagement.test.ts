@@ -134,7 +134,7 @@ describe('nouvelle fiche — vue Personnage', () => {
     expect(strength.get('.tile__save-value').text()).toBe('+5')
     expect(strength.get('.tile__save .mark').classes()).toContain('mark--proficient')
 
-    const skills = wrapper.findAll('.skill')
+    const skills = wrapper.findAll('.manage .skill')
     expect(skills).toHaveLength(18)
     expect(skills[0]!.text()).toContain('Acrobaties')
     const stealth = skills.find(skill => skill.text().includes('Discrétion'))!
@@ -188,9 +188,10 @@ describe('nouvelle fiche — vue Personnage', () => {
     await buttonNamed('Voir les choix niveau par niveau').trigger('click')
     expect(wrapper.text()).toContain('Niv. 3 · Voie primitive')
 
-    ;(wrapper.get('ul.skills').element.previousElementSibling!.querySelector('button') as HTMLButtonElement).click()
+    const skillsToggle = wrapper.findAll('.skill-list').map(list => list.element.previousElementSibling?.querySelector('button')).find(Boolean)!
+    skillsToggle.click()
     await flushPromises()
-    expect(wrapper.get('ul.skills').text()).toContain('Barbare, Ajout manuel')
+    expect(wrapper.text()).toContain('Barbare, Ajout manuel')
   })
 
   it('les dés de vie restants se règlent et s\'enregistrent', async () => {

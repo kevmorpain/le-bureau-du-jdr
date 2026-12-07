@@ -41,6 +41,10 @@
     v-model:open="isProficienciesOpen"
     v-model:character-sheet="characterSheet"
   />
+  <SheetSkillsWindow
+    v-model:open="isSkillsOpen"
+    :character-sheet="characterSheet"
+  />
 </template>
 
 <script lang="ts" setup>
@@ -59,4 +63,5 @@ const isReserveOpen = openModel('reserve')
 const isStoreItemOpen = openModel('storeItem')
 const isConcentrationOpen = openModel('concentration')
 const isProficienciesOpen = openModel('proficiencies')
+const isSkillsOpen = openModel('skills')
 </script>
