@@ -74,6 +74,7 @@ const { card, facts, usesLabel = null, isSelected = false, isBlocked = false } =
 
 const FACT_ICONS: Partial<Record<PlayFactIcon, DsIconName>> = {
   range: 'range',
+  area: 'area',
   attack: 'attack',
   save: 'save',
   concentration: 'concentration',

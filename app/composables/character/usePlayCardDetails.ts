@@ -26,7 +26,7 @@ type PlayCardDetailsDeps = Pick<CharacterSheetApi, 'statsForSpell' | 'statsForGr
 
 type TaggedCost = Exclude<ActionCost, 'other'>
 
-export type PlayFactIcon = 'range' | 'attack' | 'save' | 'damage' | 'concentration' | 'ritual' | 'recharge' | 'note'
+export type PlayFactIcon = 'range' | 'area' | 'attack' | 'save' | 'damage' | 'concentration' | 'ritual' | 'recharge' | 'note'
 
 export interface PlayFact {
   icon: PlayFactIcon
@@ -101,7 +101,7 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
   const getSpellRange = (characterSpell: CharacterSpellWithSpell): string => {
     const { spell } = characterSpell
     if (spellCasting.isEldritchBlast(characterSpell) && spellCasting.eldritchBlastMods.value.rangeExtended) return t('sheet.play.eldritch_blast.range')
-    return spell.areaOfEffect ? areaLabel(spell.areaOfEffect) : formatSpellRange(spell)
+    return formatSpellRange(spell)
   }
 
   const getEldritchBlastNotes = (characterSpell: CharacterSpellWithSpell): string[] =>
@@ -189,6 +189,7 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
         const check = getSpellCheck(source.characterSpell)
         return [
           { icon: 'range', text: getSpellRange(source.characterSpell) },
+          ...(spell.areaOfEffect ? [{ icon: 'area' as const, text: areaLabel(spell.areaOfEffect) }] : []),
           ...(check ? [check] : []),
           ...(spell.concentration ? [{ icon: 'concentration' as const, text: t('sheet.play.concentration') }] : []),
           ...getSpellEffects(source.characterSpell, levels),
@@ -301,7 +302,8 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
       subtitle: school ? t(`schools.${school}`) : '',
       tiles: [
         { label: t('sheet.play.tiles.casting_time'), value: spell.castingTime, cost: getCostTag(card) },
-        { label: spell.areaOfEffect ? t('sheet.play.tiles.area') : t('sheet.play.tiles.range'), value: getSpellRange(characterSpell) },
+        { label: t('sheet.play.tiles.range'), value: getSpellRange(characterSpell) },
+        ...(spell.areaOfEffect ? [{ label: t('sheet.play.tiles.area'), value: areaLabel(spell.areaOfEffect) }] : []),
         { label: t('sheet.play.tiles.duration'), value: spell.duration },
         ...(spell.concentration ? [{ label: t('sheet.play.concentration'), value: t('sheet.play.yes') }] : []),
         ...(check?.icon === 'attack' ? [{ label: t('sheet.play.tiles.attack'), value: check.text }] : []),

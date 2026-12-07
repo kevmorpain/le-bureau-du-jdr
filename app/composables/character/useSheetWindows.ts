@@ -1,6 +1,6 @@
 import type { ResourceKey } from '~~/shared/rules/classResources'
 
-export type SheetWindow = 'rail' | 'hitPoints' | 'deathSaves' | 'rest' | 'effects' | 'combatStart' | 'reserve' | 'concentration' | 'proficiencies' | 'storeItem'
+export type SheetWindow = 'rail' | 'hitPoints' | 'deathSaves' | 'rest' | 'effects' | 'combatStart' | 'reserve' | 'concentration' | 'proficiencies' | 'skills' | 'storeItem'
 
 export type HitPointsMode = 'damage' | 'heal'
 
