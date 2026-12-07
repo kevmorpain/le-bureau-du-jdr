@@ -63,21 +63,11 @@ const projectFeatures = (features: PlayFeature[], resourceGroups: ResourceGroup[
     }
   })
 
-export interface PassiveFeatureGroup {
-  label: string
-  features: PlayFeature[]
-}
-
-// What the play view leaves out: features with nothing to do during play, grouped by where they come from.
+// What the play view leaves out: features with nothing to do during play.
 export const usePassiveFeatures = ({ allCharacterFeatures, resourceGroups }: Pick<CharacterSheetApi, 'allCharacterFeatures' | 'resourceGroups'>) =>
-  computed<PassiveFeatureGroup[]>(() => {
-    const groups = new Map<string, PlayFeature[]>()
-    for (const { feature, projected } of projectFeatures(allCharacterFeatures.value, resourceGroups.value)) {
-      if (isPlayableFeature(projected)) continue
-      groups.set(feature.origin.label, [...(groups.get(feature.origin.label) ?? []), feature])
-    }
-    return [...groups].map(([label, features]) => ({ label, features }))
-  })
+  computed<PlayFeature[]>(() => projectFeatures(allCharacterFeatures.value, resourceGroups.value)
+    .filter(({ projected }) => !isPlayableFeature(projected))
+    .map(({ feature }) => feature))
 
 export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGroups, equippedWeaponStats, inventory, spellSlots, spellCasting, pointCasting, grantedCasting }: PlayCardsDeps) => {
   const entryById = computed(() => new Map((inventory.value ?? []).map(entry => [entry.id, entry])))

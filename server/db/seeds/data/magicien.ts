@@ -390,6 +390,7 @@ export const magicienSubclasses: SubclassDef[] = [
         effects: [
           { type: 'damage_resistance', value: { damageType: 'necrotic' } },
         ],
+        meta: { sheetDisplay: 'reminder' },
       },
       {
         name: 'Contrôle des morts-vivants',

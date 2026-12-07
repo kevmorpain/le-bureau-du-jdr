@@ -35,6 +35,12 @@
           <span class="ds-label skill__ability">{{ $t(`sheet.rail.abilities.${skill.ability}`) }}</span>
           <b class="ds-number skill__value">{{ formatModifier(skill.modifier) }}</b>
         </button>
+        <p
+          v-if="origins?.[skill.key]?.length"
+          class="skill__origin"
+        >
+          {{ origins[skill.key]!.join(', ') }}
+        </p>
       </li>
     </ul>
   </div>
@@ -43,10 +49,11 @@
 <script lang="ts" setup>
 import { ABILITY_KEYS } from '~~/shared/rules/abilities'
 
-const { characterSheet, columns = 1, hasCheckWarning = true } = defineProps<{
+const { characterSheet, columns = 1, hasCheckWarning = true, origins } = defineProps<{
   characterSheet: CharacterSheet
   columns?: 1 | 2
   hasCheckWarning?: boolean
+  origins?: Partial<Record<string, string[]>>
 }>()
 
 const emit = defineEmits<{ roll: [] }>()
@@ -127,6 +134,12 @@ const handleRoll = ({ ability, key, name }: SkillRow) => {
   width: 26px;
   font-size: 14px;
   text-align: right;
+}
+
+.skill__origin {
+  padding: 0 2px 4px 18px;
+  font-size: 10.5px;
+  color: var(--color-ds-faint);
 }
 
 @media (max-width: 767px) {

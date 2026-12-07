@@ -9,6 +9,7 @@ import { CREATURE_SIZE_LABELS, type CreatureSizeCode } from '~~/shared/rules/cre
 import { backgroundPrerequisiteSchema, creatureTypeEnum } from '~~/shared/rules/creatureTypes'
 import { COUNTED_DURATION_UNITS, durationText, SPELL_DURATION_UNITS } from '~~/shared/rules/durations'
 import { featCategoryEnum } from '~~/shared/rules/featCategories'
+import { FEATURE_FAMILIES } from '~~/shared/rules/featureFamilies'
 import { featureTagEnum, type FeatureTag } from '~~/shared/rules/featureTags'
 import type { Effect } from '~~/server/db/schema/effects'
 import { RARITIES } from '~~/shared/rules/itemRarity'
@@ -259,6 +260,7 @@ export const featureMetaSchema = z.object({
   grantedSpells: z.object({
     abilities: z.array(abilityEnum).min(1).optional(), abilityFrom: contentKeySchema.optional(), castLevel: formulaSchema.optional(),
   }).strict().refine(grant => !grant.abilities || !grant.abilityFrom, 'Either `abilities` or `abilityFrom`').optional(),
+  sheetDisplay: z.enum(FEATURE_FAMILIES).optional(),
 } satisfies Record<keyof FeatureMeta, z.ZodTypeAny>).strict() satisfies z.ZodType<FeatureMeta>
 
 export const featurePrerequisiteSchema = z.object({

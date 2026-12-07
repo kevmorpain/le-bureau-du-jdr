@@ -8,6 +8,7 @@ import { deriveBackgroundProficiencies } from '~~/server/utils/backgroundProfici
 import { deriveClassGrants } from '~~/server/utils/classProficiencyDerivation'
 import { deriveChoiceProficiencies } from '~~/server/utils/choicePicks'
 import { deriveLabelPicks, loadOptionPicks } from '~~/server/utils/labelPicks'
+import { loadChoiceHistory } from '~~/server/utils/choiceHistory'
 import { applySpellcastingAbilityPicks } from '~~/server/utils/spellcastingAbilityPicks'
 import { sheetHitPoints, type SheetHitPoints } from '~~/shared/rules/hitPoints'
 import { inventoryEntriesOf } from '~~/shared/rules/characterEffects'
@@ -117,7 +118,7 @@ export async function loadCharacterSheet(db: Db, id: number): Promise<Loaded | n
 
   const backgroundEffects = await deriveBackgroundProficiencies(db, sheet.backgroundId)
 
-  const { proficiencies: classEffects, savingThrows: classSavingThrowEffects } = await deriveClassGrants(db, sheet.classes)
+  const { proficiencies: classEffects, savingThrows: classSavingThrowEffects, sources: classGrantSources } = await deriveClassGrants(db, sheet.classes)
 
   // Maîtrises choisies (compétences, outils, langues) dérivées des picks en character_choices.
   const choiceEffects = await deriveChoiceProficiencies(db, id)
@@ -125,6 +126,8 @@ export async function loadCharacterSheet(db: Db, id: number): Promise<Loaded | n
   const labelPicks = await deriveLabelPicks(db, id)
 
   const optionPicks = await loadOptionPicks(db, id)
+
+  const choiceHistory = await loadChoiceHistory(db, id)
 
   // Le propriétaire est le joueur ; on n'expose que `{ id, name, preferences }` (ni e-mail ni provider) : les défauts du compte
   // que la fiche hérite, résolus côté client avec la fonction partagée pour rester justes dès qu'elle en change un.
@@ -142,9 +145,11 @@ export async function loadCharacterSheet(db: Db, id: number): Promise<Loaded | n
     backgroundEffects,
     classEffects,
     classSavingThrowEffects,
+    classGrantSources,
     choiceEffects,
     labelPicks,
     optionPicks,
+    choiceHistory,
   }
 }
 

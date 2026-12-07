@@ -6,6 +6,7 @@ import type { FeatCategory } from '~~/shared/rules/featCategories'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
 import type { ResourceKey } from '~~/shared/rules/classResources'
+import type { FeatureFamily } from '~~/shared/rules/featureFamilies'
 import type { AbilityScoreKey, Effect } from './effects'
 import classes from './classes'
 import subclasses from './subclasses'
@@ -80,6 +81,8 @@ export interface FeatureMeta {
   grantedSpells?: { abilities?: AbilityScoreKey[], abilityFrom?: string, castLevel?: Formula }
   /** On a short rest, hit dice of the class give points back; `maxUsesFormula` counts the dice. */
   hitDiceExchange?: { resource: ResourceKey }
+  /** Where the character view lists the feature, when its effects alone would place it wrong. */
+  sheetDisplay?: FeatureFamily
 }
 
 export interface FeaturePrerequisite {

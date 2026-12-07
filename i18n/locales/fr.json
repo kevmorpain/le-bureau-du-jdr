@@ -1115,8 +1115,18 @@
       "background": "Historique",
       "level": "Niveau {n}",
       "choice": "Choix",
+      "at_creation": "À la création",
       "increase": "Caractéristique augmentée",
-      "on_sheet": "Sur la fiche"
+      "on_sheet": "Sur la fiche",
+      "manual": "Ajout manuel",
+      "save_origin": "Maîtrise : {origins}",
+      "show_counted": "Déjà comptés sur la fiche ({n})",
+      "hide_counted": "Masquer ce qui est déjà compté",
+      "progression": "Parcours",
+      "show_progression": "Voir les choix niveau par niveau",
+      "hide_progression": "Masquer le parcours",
+      "no_progression": "Aucun choix enregistré.",
+      "level_short": "Niv. {n}"
     },
     "store_bonus": {
       "healing_per_level": "Soins : +{n} PV par niveau du sort, à une seule créature",

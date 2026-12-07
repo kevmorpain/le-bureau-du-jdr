@@ -118,6 +118,7 @@ export const grandAncienFeatures: FeatureDef[] = [
     actionType: null,
     rechargeType: null,
     effects: [],
+    meta: { sheetDisplay: 'progression' },
   },
   {
     name: 'Esprit éveillé',
@@ -150,6 +151,7 @@ export const grandAncienFeatures: FeatureDef[] = [
     effects: [
       { type: 'damage_resistance', value: { damageType: 'psychic' } },
     ],
+    meta: { sheetDisplay: 'reminder' },
   },
   {
     name: 'Asservissement',
@@ -185,6 +187,7 @@ export const warlockSubclasses: SubclassDef[] = [
         rechargeType: null,
         maxUsesFormula: null,
         effects: [],
+        meta: { sheetDisplay: 'progression' },
       },
       {
         name: 'Bénédiction du ténébreux',
@@ -241,6 +244,7 @@ export const warlockSubclasses: SubclassDef[] = [
         rechargeType: null,
         maxUsesFormula: null,
         effects: [],
+        meta: { sheetDisplay: 'progression' },
       },
       {
         name: 'Présence féerique',
