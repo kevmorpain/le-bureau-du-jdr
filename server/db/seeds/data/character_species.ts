@@ -1212,7 +1212,7 @@ const drow: SpeciesSeed = {
   ],
 }
 
-// Espèce d'extension gatée (source 'wbtw'). Vol modélisé en description (aucun effet `flying_speed`).
+// Espèce d'extension gatée (source 'wbtw').
 const fadette: SpeciesSeed = {
   name: 'Fadette',
   size: CreatureSize.Small,
@@ -1239,6 +1239,7 @@ const fadette: SpeciesSeed = {
       name: 'Vol',
       description: `Grâce à vos ailes féeriques, vous disposez d'une vitesse de vol de 9 m. Vous ne pouvez pas utiliser cette vitesse de vol si vous portez une armure intermédiaire ou lourde.`,
       effects: [{ type: 'flying_speed', value: 9 }],
+      meta: { sheetDisplay: 'reminder' },
     },
     {
       name: 'Magie des fées',

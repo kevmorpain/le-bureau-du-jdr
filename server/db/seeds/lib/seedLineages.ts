@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import * as schema from '../../schema'
 import type { CreatureSize } from '../../schema/character_species'
 import type { Effect } from '../../schema/effects'
+import type { FeatureMeta } from '../../schema/features'
 import type { Db } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
 import { getCreatureTypes } from '../data/creatureTypes'
@@ -15,6 +16,7 @@ export interface SpeciesTraitData {
   description: string
   effects?: Effect[]
   choice?: FeatureChoice
+  meta?: FeatureMeta
 }
 
 export interface LineageData {

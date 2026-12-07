@@ -373,6 +373,14 @@ assemble dans `useCharacterSheet` (base + bonus − pénalité, puis conditions)
 `test/nuxt/rollEffectsMigration.test.ts` ; conditions d'avantage : migration 0125,
 `test/nuxt/advantageConditionsMigration.test.ts`.
 
+### Place d'une capacité dans la vue Personnage
+
+`featureFamily` (`shared/rules/featureFamilies.ts`) range une capacité sans action en rappel (`reminder`), déjà comptée
+(`counted`) ou étape du parcours (`progression`) d'après ses effets et ses picks ([D51](./decisions.md#d51)). Seuls les effets
+de `COUNTED_EFFECT_TYPES` rendent une capacité `counted` : un type d'effet ajouté reste un rappel tant qu'on ne l'y inscrit
+pas. `meta.sheetDisplay` impose la famille quand le texte dit plus que les effets ; il est accepté dans les paquets de contenu
+(`featureMetaSchema`). Garde-fou : `test/unit/featureFamilies.test.ts` vérifie le tri d'un occultiste nain construit à partir des seeds.
+
 ## 5. Résolution
 
 Deux couches ([D10](./decisions.md#d10)) :

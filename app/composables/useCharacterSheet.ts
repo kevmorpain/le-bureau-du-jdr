@@ -555,6 +555,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     setPreference: prefs.setPreference,
     // Effets temporaires
     temporaryEffects: temporary.temporaryEffects,
+    temporaryEffectSources: temporary.temporaryEffectSources,
     saveTemporaryEffect: temporary.saveTemporaryEffect,
     toggleTemporaryEffect: temporary.toggleTemporaryEffect,
     removeTemporaryEffect: temporary.removeTemporaryEffect,
@@ -588,6 +589,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     refreshSpells: spells.refreshSpells,
     // Inventaire & combat
     inventory: inventoryLayer.inventory,
+    activeItemSources: inventoryLayer.activeItemSources,
     proficiencyOverrides: overrides.proficiencyOverrides,
     equippedWeaponStats: inventoryLayer.equippedWeaponStats,
     equippedBodyArmor: inventoryLayer.equippedBodyArmor,
@@ -623,6 +625,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     // Historique & description
     backgrounds: background.backgrounds,
     selectedBackground: background.selectedBackground,
+    backgroundEffects,
     setBackground: background.setBackground,
     createCustomBackground: background.createCustomBackground,
     personalityTraits: background.personalityTraits,

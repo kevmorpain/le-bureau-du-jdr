@@ -42,20 +42,27 @@ export async function loadClassProficiencyGrants(db: Db, classIds: number[]): Pr
 export interface ClassGrants {
   proficiencies: Effect[]
   savingThrows: Effect[]
+  // The same effects, class by class: the sheet tells which class gave each proficiency.
+  sources: { classId: number, effects: Effect[] }[]
 }
 
 // PHB (multiclassage) : la 1re classe accorde ses maîtrises de départ et ses JS ; une classe rejointe, son
 // sous-ensemble de multiclassage et aucun JS. Classe principale = celle marquée `isMain`, à défaut la première.
 export async function deriveClassGrants(db: Db, classes: Array<{ classId: number, isMain: boolean }>): Promise<ClassGrants> {
   const mainClassId = classes.find(c => c.isMain)?.classId ?? classes[0]?.classId
-  if (mainClassId == null) return { proficiencies: [], savingThrows: [] }
+  if (mainClassId == null) return { proficiencies: [], savingThrows: [], sources: [] }
   const carriers = await loadClassProficiencyGrants(db, classes.map(c => c.classId))
   const main = carriers.get(mainClassId)!
+  const sources = classes.map(({ classId }) => ({
+    classId,
+    effects: classId === mainClassId ? [...main.start, ...main.savingThrows] : carriers.get(classId)!.multiclass,
+  }))
   return {
     proficiencies: [
       ...main.start,
       ...classes.filter(c => c.classId !== mainClassId).flatMap(c => carriers.get(c.classId)!.multiclass),
     ],
     savingThrows: main.savingThrows,
+    sources,
   }
 }

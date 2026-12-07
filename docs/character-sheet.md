@@ -56,7 +56,11 @@ Vues de gestion de la nouvelle fiche, en deux colonnes (contenu, côté) :
   compétences (un toucher lance le jet) avec leurs désavantages, autres maîtrises (`SheetProficienciesWindow`,
   `useProficiencyEditor` : on ajoute à ce que donnent les règles), historique, sens et vitesses, choix faits dans une capacité
   (`useFeatureFacts`), dés de vie et épuisement réglables, défenses, et les traits passifs, avec leur table à lancer et, s'ils en ont une, leur réserve secondaire (`SheetPointStore`). Un type de créature que l'historique ne prévoit pas est signalé. Ce sont les capacités que la vue
-  En jeu écarte (`usePassiveFeatures`, même projection que `usePlayCards`), groupées par origine.
+  En jeu écarte (`usePassiveFeatures`, même projection que `usePlayCards`), groupées par origine et triées en trois familles
+  (`useCharacterTraits`, [D51](./decisions.md#d51)) : les rappels restent affichés, ce que la fiche compte déjà est replié
+  dans « Déjà comptés sur la fiche », et les choix niveau par niveau vont dans le bloc « Parcours » (`choiceHistory`).
+  La provenance (`useEffectOrigins`) s'affiche à côté des compétences et des maîtrises (« Voir le détail »), des sens, des
+  déplacements, des défenses et des sauvegardes.
 - **Notes** (`SheetNotesView`) : notes de session (`useQuickNotes`, partagé avec `QuickNotesSection`), avec une
   recherche qui ne garde que les paragraphes concernés, et la fiche d'identité en accordéon. « Modifier » ouvre
   `SheetIdentityWindow` (nom, alignement, portrait via `usePortraitUpload`, apparence, personnalité, histoire).
