@@ -134,7 +134,7 @@ describe('nouvelle fiche — vue Personnage', () => {
     expect(strength.get('.tile__save-value').text()).toBe('+5')
     expect(strength.get('.tile__save .mark').classes()).toContain('mark--proficient')
 
-    const skills = wrapper.findAll('.skill')
+    const skills = wrapper.findAll('.manage .skill')
     expect(skills).toHaveLength(18)
     expect(skills[0]!.text()).toContain('Acrobaties')
     const stealth = skills.find(skill => skill.text().includes('Discrétion'))!

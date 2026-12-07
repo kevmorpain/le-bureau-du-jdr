@@ -2,15 +2,34 @@
   <header class="header">
     <DsFrame shape="stepped">
       <div class="header__body">
-        <SheetIdentityHead :character-sheet="characterSheet">
+        <div class="header__row">
+          <SheetVitals
+            :character-sheet="characterSheet"
+            class="header__vitals"
+          />
+          <DsShield
+            :label="$t('sheet.rail.armor_class')"
+            :value="armorClass.total"
+            size="sm"
+          />
           <SheetSaveStatus
             side="bottom"
             @retry="emit('retry')"
             @resolve="emit('resolve')"
           />
           <DsCornerButton
+            :label="$t('sheet.header.skills')"
+            class="header__button"
+            @click="open('skills')"
+          >
+            <DsIcon
+              name="skills"
+              :size="16"
+            />
+          </DsCornerButton>
+          <DsCornerButton
             :label="$t('sheet.header.expand')"
-            class="header__expand"
+            class="header__button"
             @click="isRailOpen = true"
           >
             <DsIcon
@@ -18,14 +37,6 @@
               :size="16"
             />
           </DsCornerButton>
-        </SheetIdentityHead>
-
-        <div class="header__vitals">
-          <SheetVitals :character-sheet="characterSheet" />
-          <DsShield
-            :label="$t('sheet.rail.armor_class')"
-            :value="armorClass.total"
-          />
         </div>
 
         <SheetConcentrationStatus
@@ -52,7 +63,7 @@ const characterSheet = defineModel<CharacterSheet>('characterSheet', { required:
 const emit = defineEmits<{ retry: [], resolve: [] }>()
 
 const { armorClass } = useCharacterSheet(characterSheet)
-const { openModel } = useSheetWindows(characterSheet)
+const { open, openModel } = useSheetWindows(characterSheet)
 
 const isRailOpen = openModel('rail')
 </script>
@@ -61,23 +72,29 @@ const isRailOpen = openModel('rail')
 .header {
   flex-direction: column;
   flex-shrink: 0;
-  padding: 10px 12px 8px;
+  padding: 6px 12px;
 }
 
 .header__body {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+}
+
+.header__row {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.header .header__expand {
-  width: 44px;
-  height: 44px;
+.header .header__vitals {
+  flex: 1;
+  min-width: 0;
 }
 
-.header__vitals {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.header .header__button {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
 }
 </style>

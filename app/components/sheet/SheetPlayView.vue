@@ -118,7 +118,7 @@
               :facts="getFacts(card)"
               :uses-label="getCardUsesLabel(card)"
               :is-selected="card.key === selectedKey"
-              :is-blocked="!!blockedBy && needsToAct(card)"
+              :is-blocked="(!!blockedBy && needsToAct(card)) || isSpentThisTurn(card, turn)"
               @click="handleSelect(card.key)"
             />
           </div>
@@ -225,10 +225,12 @@ import {
   PLAY_CARD_KINDS,
   filterPlayCards,
   groupPlayCardsByCost,
+  isSpentThisTurn,
   needsToAct,
   type PlayCard,
   type PlayCardKind,
   type PlayFacet,
+  type PlayTurn,
 } from '~/utils/playCards'
 import { SPELL_COMPONENT_KEYS, type SpellComponentKey } from '~/utils/spellComponents'
 
@@ -256,7 +258,8 @@ const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites }
 const { rollAttack, rollDamage, rollOffhandDamage, rollExtraDice } = useWeaponAttacks({ ...sheet, roll })
 const { slots, rollSlotDamage } = useSlotDamage({ spellSlots, roll })
 const { remaining, spend, spendParts, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
-const { isActive: isInCombat, spendAction, recordAttack } = useCombatTracker(characterSheet.id)
+const { isActive: isInCombat, spentCosts, attacksLeft, spendAction, recordAttack } = useCombatTracker(characterSheet.id)
+const turn = computed<PlayTurn | null>(() => (isInCombat.value ? { spentCosts: spentCosts.value, attacksLeft: attacksLeft.value } : null))
 const { openReserve } = useSheetWindows(characterSheetRef)
 
 const liftedConditions = computed(() => disabledConditions.value.filter(condition => conditionMechanics[condition]?.incapacitating))
@@ -302,6 +305,7 @@ const groups = computed(() => groupPlayCardsByCost(filterPlayCards(cards.value, 
   facets: facets.value,
   missingComponents: missingComponents.value,
   search: search.value,
+  turn: turn.value,
 })))
 
 const getFacts = (card: PlayCard) => {
