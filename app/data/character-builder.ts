@@ -1,3 +1,4 @@
+import type { BackgroundSuggestions } from '~~/server/db/schema/backgrounds'
 import { ALIGNMENTS as CANONICAL_ALIGNMENTS } from '~~/shared/rules/alignments'
 
 // Données D&D 5e (2014) du builder, hardcodées côté front : la DB ne stocke ni les traits, ni les
@@ -97,7 +98,7 @@ export interface RaceData {
   description: string
   abilityBonuses: Partial<Record<AbilityKey, number>>
   speed: number // en mètres
-  size: 'Petite' | 'Moyenne'
+  size: string
   darkvision?: number // portée en mètres
   traits: string[]
   languages: string[]
@@ -188,7 +189,7 @@ export const RACES: RaceData[] = [
           '+1 Charisme',
           'Vision dans le noir supérieure (36 m)',
           'Sensibilité au soleil (désavantage attaques/Perception au soleil)',
-          'Magie drow : Lumières dansantes, puis Feu féerique (niv.3) et Ténèbres (niv.5)',
+          'Magie drow : Lumières dansantes, puis Lueurs féeriques (niv.3) et Ténèbres (niv.5)',
           'Maîtrise : rapière, épée courte, arbalète de poing',
         ],
       },
@@ -736,13 +737,6 @@ export const ALIGNMENTS: AlignmentData[] = CANONICAL_ALIGNMENTS.map(a => ({
   name: a.name,
   description: a.description,
 }))
-
-export interface BackgroundSuggestions {
-  personality: string[]
-  ideals: string[]
-  bonds: string[]
-  flaws: string[]
-}
 
 export interface BackgroundData {
   id: string
@@ -1422,7 +1416,6 @@ export const BACKGROUNDS: BackgroundData[] = [
 // Ré-exports sous les noms historiques (source unique : shared/rules/spellSlots.ts).
 export {
   slotsForLevel as spellSlotsAtLevel,
-  maxSpellLevelForLevel as maxSpellLevelAtLevel,
 } from '~~/shared/rules/spellSlots'
 
 // Ré-exports sous les noms historiques (source unique : shared/rules/math.ts).

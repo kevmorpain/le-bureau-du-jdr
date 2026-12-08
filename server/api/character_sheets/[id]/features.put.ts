@@ -1,4 +1,5 @@
 import { db, schema } from '~~/server/utils/db'
+import { getSheetContentError } from '~~/server/utils/contentPacks'
 import { z } from 'zod'
 
 const featureUsageSchema = z.array(z.object({
@@ -16,6 +17,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readValidatedBody(event, featureUsageSchema.parse)
+
+  const accessError = await getSheetContentError(db, characterSheetId, { feature: body.map(f => f.featureId) }, { allowsOwned: true })
+  if (accessError) throw createError({ statusCode: 404, statusMessage: accessError })
 
   await Promise.all(body.map(({ featureId, currentUses, active }) =>
     db

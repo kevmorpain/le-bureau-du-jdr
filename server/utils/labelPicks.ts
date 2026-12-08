@@ -5,6 +5,11 @@ import type { ChoiceKind } from '~~/shared/rules/choices'
 
 const LABEL_PICK_KINDS = ['terrain', 'favored_enemy'] as const satisfies readonly ChoiceKind[]
 
+export interface OptionPick {
+  progressionId: number
+  featureId: number
+}
+
 export interface LabelPick {
   featureId: number
   value: string
@@ -24,4 +29,14 @@ export async function deriveLabelPicks(db: Db, characterSheetId: number): Promis
     ))
     .orderBy(asc(schema.characterChoices.id))
   return rows.map(r => ({ featureId: r.featureId, value: r.value! }))
+}
+
+/** Options picked on each choice: only the choice that gave an option may replace it. */
+export async function loadOptionPicks(db: Db, characterSheetId: number): Promise<OptionPick[]> {
+  const rows = await db
+    .select({ progressionId: schema.characterChoices.progressionId, featureId: schema.characterChoices.selectedFeatureId })
+    .from(schema.characterChoices)
+    .where(and(eq(schema.characterChoices.characterSheetId, characterSheetId), isNotNull(schema.characterChoices.selectedFeatureId)))
+    .orderBy(asc(schema.characterChoices.id))
+  return rows.map(({ progressionId, featureId }) => ({ progressionId, featureId: featureId! }))
 }

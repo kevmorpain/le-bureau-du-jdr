@@ -6,11 +6,10 @@ export interface FeatureOptionDetail {
 
 // Le catalogue des progressions ne porte que les identifiants des options : leurs noms et descriptions viennent d'ici.
 export function useFeatureOptions(ids: MaybeRefOrGetter<number[]>) {
-  const { data } = useFetch<FeatureOptionDetail[]>('/api/catalog/feature-options', {
+  const { data } = useFetch<FeatureOptionDetail[]>(useCatalogUrl('feature-options'), {
+    ...useSharedRequest(),
     query: { ids: computed(() => [...new Set(toValue(ids))].join(',')) },
     default: () => [],
-    // Chaque composable qui lit le pacte ou les picks refait la même requête : une seule part, les autres attendent.
-    dedupe: 'defer',
   })
   const details = computed(() => data.value ?? [])
   const byId = computed(() => new Map(details.value.map(o => [o.id, o])))

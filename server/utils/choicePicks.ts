@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
+import { chunkRows } from '~~/server/utils/chunkRows'
 import type { Db } from '~~/server/utils/db'
 import type { Effect } from '~~/server/db/schema/effects'
 import { PICK_CHOICE_KINDS, SPELL_CHOICE_KINDS, VALUE_CHOICE_KINDS, type ChoiceKind } from '~~/shared/rules/choices'
@@ -55,15 +56,14 @@ export async function alreadyPickedError(db: Db, characterSheetId: number, picks
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function choicePickWriteStmts(db: Db, characterSheetId: number, picks: ChoicePick[]): any[] {
-  if (!picks.length) return []
-  return [db.insert(schema.characterChoices)
-    .values(picks.map(p => ({
-      characterSheetId,
-      progressionId: p.progressionId,
-      selectedValue: p.value ?? null,
-      selectedSpellId: p.spellId ?? null,
-    })))
-    .onConflictDoNothing()]
+  const rows = picks.map(p => ({
+    characterSheetId,
+    progressionId: p.progressionId,
+    selectedValue: p.value ?? null,
+    selectedSpellId: p.spellId ?? null,
+  }))
+  return chunkRows(schema.characterChoices, rows)
+    .map(chunk => db.insert(schema.characterChoices).values(chunk).onConflictDoNothing())
 }
 
 const PROFICIENCY_EFFECT_BY_KIND = {
@@ -72,6 +72,16 @@ const PROFICIENCY_EFFECT_BY_KIND = {
   language: (value: string): Effect => ({ type: 'language_proficiency', value }),
   expertise: (value: string): Effect => ({ type: 'skill_expertise', value: { skill: value as SkillKey } }),
 } satisfies Record<(typeof VALUE_CHOICE_KINDS)[number] | 'expertise', (value: string) => Effect>
+
+const PROFICIENCY_KINDS: readonly string[] = [...VALUE_CHOICE_KINDS, 'expertise']
+
+// The proficiency a pick gives, or `null` when the pick gives none.
+// A tool choice with `orLanguages` may hold a language: language keys and tool names never overlap.
+export const choiceProficiencyEffect = (kind: string, value: string | null): Effect | null => {
+  if (value == null || !PROFICIENCY_KINDS.includes(kind)) return null
+  if (kind === 'tool' && LANGUAGE_KEYS.includes(value)) return PROFICIENCY_EFFECT_BY_KIND.language(value)
+  return PROFICIENCY_EFFECT_BY_KIND[kind as keyof typeof PROFICIENCY_EFFECT_BY_KIND](value)
+}
 
 // Maîtrises choisies (compétences, outils, langues, expertise), quel que soit le propriétaire du point de
 // choix : le pick est la seule donnée stockée, la maîtrise est produite ici à chaque lecture.
@@ -85,8 +95,5 @@ export async function deriveChoiceProficiencies(db: Db, characterSheetId: number
       inArray(schema.progression.kind, [...VALUE_CHOICE_KINDS, 'expertise']),
       isNotNull(schema.characterChoices.selectedValue),
     ))
-  // Un choix d'outil `orLanguages` peut porter une langue : clés de langue et noms d'outils ne se recoupent pas.
-  return rows.map(r => r.kind === 'tool' && LANGUAGE_KEYS.includes(r.value!)
-    ? PROFICIENCY_EFFECT_BY_KIND.language(r.value!)
-    : PROFICIENCY_EFFECT_BY_KIND[r.kind as keyof typeof PROFICIENCY_EFFECT_BY_KIND](r.value!))
+  return rows.flatMap(r => choiceProficiencyEffect(r.kind, r.value) ?? [])
 }

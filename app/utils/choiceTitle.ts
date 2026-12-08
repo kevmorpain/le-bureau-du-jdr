@@ -9,6 +9,9 @@ const TITLES: Partial<Record<ResolvedChoice['kind'], string>> = {
   metamagic: 'Métamagie',
   maneuvers: 'Manœuvres',
   elemental_disciplines: 'Disciplines élémentaires',
+  class_options: 'Options de classe',
+  origin_options: 'Options d\'historique',
+  granted_spell: 'Sort du don',
 }
 
 // Le Rôdeur et le Druide partagent le type de choix « terrain » : seul le propriétaire les distingue.

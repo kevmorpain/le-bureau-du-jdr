@@ -28,6 +28,7 @@
           <div class="flex-1 min-w-0">
             <div class="font-bold text-(--ui-text)">
               {{ race.name }}
+              <PrivateBadge v-if="race.dbId" />
             </div>
             <div class="text-xs font-semibold text-amber-400 mt-0.5">
               {{ formatBonuses(race.abilityBonuses) }}
@@ -293,6 +294,18 @@
     <!-- Drakéide : l'ascendance draconique est désormais une lignée « Dragon <couleur> » (D17, lot 6),
          rendue par le picker de sous-race générique ci-dessus — plus de bloc dédié. -->
 
+    <template v-if="abilityScoreChoices.length">
+      <USeparator class="my-6" />
+      <div class="space-y-3">
+        <AbilityScorePicker
+          v-for="choice in abilityScoreChoices"
+          :key="choice.progressionId"
+          v-model="state.abilityScorePicks[choice.progressionId]"
+          :source="choice.source"
+        />
+      </div>
+    </template>
+
     <template v-if="speciesChoices.length">
       <USeparator class="my-6" />
       <p class="text-xs font-bold uppercase tracking-widest text-muted mb-3">
@@ -322,11 +335,12 @@ const {
   state,
   raceData,
   subraces,
-  RACES,
+  raceCards,
   ABILITY_SHORT,
   ABILITIES,
   SKILLS,
   speciesChoices,
+  abilityScoreChoices,
   variantHumanLanguageCount,
   ownedFor,
   optionValuesOf,
@@ -335,7 +349,7 @@ const {
 // Gating : les races d'extension (source gatée) ne sont visibles qu'avec le toggle « Étendu ».
 const { extended } = useExtendedContent()
 const filteredRaces = computed(() =>
-  RACES.filter(r => !r.source || !isGatedSource(r.source) || extended.value),
+  raceCards.value.filter(r => !r.source || !isGatedSource(r.source) || extended.value),
 )
 
 function formatBonuses(bonuses: Partial<Record<AbilityKey, number>>): string {
@@ -346,7 +360,7 @@ function formatBonuses(bonuses: Partial<Record<AbilityKey, number>>): string {
 }
 
 function selectRace(id: string) {
-  const race = RACES.find(r => r.id === id)
+  const race = raceCards.value.find(r => r.id === id)
   state.value.raceId = id
   state.value.subraceId = race?.subraces?.length === 1 ? race.subraces[0].id : null
   state.value.halfElfBonuses = []

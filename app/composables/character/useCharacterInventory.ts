@@ -1,7 +1,7 @@
 import type { Effect } from '~~/server/db/schema/effects'
 import { hasHeavyWeaponDisadvantage } from '~~/shared/rules/creatureSize'
 import { archeryAttackBonus, defenseAcBonus, duelingDamageBonus, twoWeaponOffhandUsesAbilityMod } from '~~/shared/rules/fightingStyleEffects'
-import { bestUnarmoredDefense } from '~~/shared/rules/armorClass'
+import { bestUnarmoredDefense, getMinimumArmorClass } from '~~/shared/rules/armorClass'
 import { armorClassBonusParts, sumBonusParts, weaponBonusParts, type BonusPart, type EffectSource } from '~~/shared/rules/effectBonuses'
 import { activeItemEffectSources, isItemActive } from '~~/shared/rules/characterEffects'
 import { damageDiceAppliesToWeapon, itemWeaponDamageDice } from '~~/shared/rules/classResources'
@@ -36,6 +36,8 @@ export interface InventoryItem {
   rechargeType: 'short_rest' | 'long_rest' | 'dawn' | null
   rechargeDice: string | null
   isCustom: boolean
+  packId?: number | null
+  contentKey?: string | null
   rarity: Rarity | null
   requiresAttunement: boolean
   attunementNote: string | null
@@ -56,6 +58,7 @@ export interface InventoryEntry {
   usingTwoHanded: boolean
   attuned: boolean
   isPactWeapon: boolean
+  storeFeatureId?: number | null
   item: InventoryItem | null
 }
 
@@ -232,7 +235,7 @@ export const useCharacterInventory = (
   ])
   const acBonusParts = computed(() => armorClassBonusParts(bonusSources.value))
 
-  const computedAC = computed<ArmorClassBreakdown>(() => {
+  const wornAC = computed<ArmorClassBreakdown>(() => {
     const dexMod = deps?.abilityModifiers.value.dex ?? 0
     const shieldBonus = equippedShield.value ? 2 + (equippedShield.value.magicBonus ?? 0) : 0
     const effectsBonus = sumBonusParts(acBonusParts.value)
@@ -280,6 +283,13 @@ export const useCharacterInventory = (
       armorName: armor.item!.name,
       hasShield: !!equippedShield.value,
     }
+  })
+
+  const computedAC = computed<ArmorClassBreakdown>(() => {
+    const minimum = getMinimumArmorClass(bonusSources.value.flatMap(source => source.effects))
+    return wornAC.value.total >= minimum
+      ? wornAC.value
+      : { ...wornAC.value, total: minimum, detail: `${wornAC.value.detail} (minimum ${minimum})` }
   })
 
   // ─── Armor penalties ──────────────────────────────────────────────────────
@@ -474,9 +484,10 @@ export const useCharacterInventory = (
     magicBonus?: number
     notes?: string
     item?: InventoryItem
+    isPrivate?: boolean
   } = {}) => {
     if (!characterId.value) return
-    const { item: optimisticItem, quantity = 1, equipped = false, magicBonus = 0, notes } = options
+    const { item: optimisticItem, quantity = 1, equipped = false, magicBonus = 0, notes, isPrivate = false } = options
 
     // Insertion optimiste avec id temporaire négatif (pas de collision avec les ids serveur).
     const tempId = -Date.now()
@@ -502,9 +513,13 @@ export const useCharacterInventory = (
       // dedupeKey unique par ajout : permet d'annuler l'ajout si l'objet est retiré avant synchro.
       dedupeKey: `inv-new:${tempId}`,
       label: 'Objet ajouté',
+      requiresConnection: isPrivate,
       onServerResponse: (res) => {
         inventoryData.value = inventoryData.value.map(e => e.id === tempId ? (res as InventoryEntry) : e)
       },
+    }).catch((error: unknown) => {
+      inventoryData.value = inventoryData.value.filter(entry => entry.id !== tempId)
+      throw error
     })
   }
 

@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   book_of_ancient_secrets: 'Livre des Ombres',
   feat: 'Don',
   species: 'Espèce',
+  background: 'Historique',
 }
 
 export const spellSourceLabel = (source: string | null | undefined): string => {

@@ -1,5 +1,7 @@
 import { inArray } from 'drizzle-orm'
 import { db, schema } from '~~/server/utils/db'
+import { getSheetContentError } from '~~/server/utils/contentPacks'
+import { learnGivenSpell } from '~~/server/utils/learnGivenSpell'
 
 interface SpellInput {
   spellId: number
@@ -31,7 +33,11 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // La classe n'est posée qu'à l'insertion : cocher « préparé » ne doit pas réattribuer le sort.
+  const accessError = await getSheetContentError(db, characterSheetId, { spell: spells.map(s => s.spellId) }, { allowsOwned: true })
+  if (accessError) throw createError({ statusCode: 404, statusMessage: accessError })
+
+  // La classe n'est posée qu'à l'insertion, car cocher « préparé » ne doit pas réattribuer le sort, ou quand une classe
+  // apprend un sort jusque-là seulement donné.
   await db
     .insert(schema.characterSpells)
     .values(spells.map(s => ({
@@ -46,6 +52,7 @@ export default defineEventHandler(async (event) => {
       set: {
         isKnown: sql`excluded.is_known`,
         isPrepared: sql`excluded.is_prepared`,
+        ...learnGivenSpell,
       },
     })
 

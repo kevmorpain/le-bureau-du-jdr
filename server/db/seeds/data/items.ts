@@ -4,7 +4,8 @@ import type { Rarity } from '~~/shared/rules/itemRarity'
 import type { AmmunitionType } from '~~/shared/rules/ammunition'
 import { itemPricing } from './itemPricing'
 
-interface ItemSeed {
+export interface ItemSeed {
+  // Used only when free: see `seedItems`.
   id: number
   name: string
   itemType: ItemType
@@ -64,7 +65,7 @@ function tool(
   return { id, name, itemType: 'tool', properties: { tool_type, category } satisfies ToolProperties, description }
 }
 
-// Seed INSERT-only par id : les renommages passent par migration (cf. 0076_items_phb_naming).
+// Le seed reconnaît un objet à son type et à son nom : les renommages passent par migration (cf. 0076_items_phb_naming).
 
 const simpleMeleeWeapons: ItemSeed[] = [
   weapon(1, 'Gourdin', {
@@ -564,7 +565,7 @@ const toolItems: ItemSeed[] = [
   tool(104, 'Kit de contrefaçon', 'other', 'Outil spécial'),
 ]
 
-// Objets magiques d'extension (GATÉS) — ids réservés à partir de 200.
+// Objets magiques d'extension (GATÉS).
 const magicItems: ItemSeed[] = [
   {
     id: 200,

@@ -1,12 +1,13 @@
 import { db, schema } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
-import { eq, and, sql, inArray } from 'drizzle-orm'
+import { eq, and, sql, inArray, isNull } from 'drizzle-orm'
 import type { Effect } from '../../schema/effects'
 import type { FeatureType, ActionType, RechargeType, FeatureMeta, FeaturePrerequisite } from '../../schema/features'
 import type { FeatureTag } from '~~/shared/rules/featureTags'
 import type { ChoiceKind, OptionSource } from '~~/shared/rules/choices'
 import { fixed, type Formula } from '~~/shared/utils/formula'
 import type { Ruleset } from '~~/shared/rules/ruleset'
+import type { SubclassSpellRules } from '~~/shared/rules/spellRules'
 import type { RollTableKey } from '~~/shared/rules/rollTables'
 import { subclassChoiceFeature, SUBCLASS_CHOICE_FEATURE_NAMES } from '../data/subclassChoice'
 import { fightingStyleOptionFeatures } from '../data/fightingStyles'
@@ -85,6 +86,7 @@ export type SubclassDef = {
   name: string
   description?: string | null
   spellcastingAbility?: string | null
+  spellRules?: SubclassSpellRules | null
   features: FeatureDef[]
 }
 
@@ -100,7 +102,7 @@ export async function seedClass(
   // Résolution par (name, ruleset) : les features d'une classe 5.5 doivent s'attacher à SA ligne,
   // pas à l'homonyme 2014.
   const cls = await db.query.classes.findFirst({
-    where: and(eq(schema.classes.name, className), eq(schema.classes.ruleset, ruleset)),
+    where: and(eq(schema.classes.name, className), eq(schema.classes.ruleset, ruleset), isNull(schema.classes.packId)),
   })
   if (!cls) {
     console.warn(`[seedClass] Classe "${className}" (${ruleset}) introuvable — skip`)
@@ -142,6 +144,7 @@ export async function seedClass(
     const existing = await db.query.features.findFirst({
       where: and(
         eq(schema.features.classId, cls.id),
+        isNull(schema.features.packId),
         eq(schema.features.name, data.name),
         data.levelRequired != null
           ? eq(schema.features.levelRequired, data.levelRequired)
@@ -181,7 +184,7 @@ export async function seedClass(
 
   for (const subclassDef of subclassDefs) {
     const existingSubclass = await db.query.subclasses.findFirst({
-      where: and(eq(schema.subclasses.classId, cls.id), eq(schema.subclasses.name, subclassDef.name)),
+      where: and(eq(schema.subclasses.classId, cls.id), eq(schema.subclasses.name, subclassDef.name), isNull(schema.subclasses.packId)),
     })
     let subclass
     if (existingSubclass) {
@@ -194,6 +197,10 @@ export async function seedClass(
       if (seedAbility !== null && existingSubclass.spellcastingAbility !== seedAbility) {
         await db.update(schema.subclasses).set({ spellcastingAbility: seedAbility }).where(eq(schema.subclasses.id, existingSubclass.id))
       }
+      const seedSpellRules = subclassDef.spellRules ?? null
+      if (JSON.stringify(existingSubclass.spellRules) !== JSON.stringify(seedSpellRules)) {
+        await db.update(schema.subclasses).set({ spellRules: seedSpellRules }).where(eq(schema.subclasses.id, existingSubclass.id))
+      }
     } else {
       subclass = await db
         .insert(schema.subclasses)
@@ -202,6 +209,7 @@ export async function seedClass(
           name: subclassDef.name,
           description: subclassDef.description ?? null,
           spellcastingAbility: subclassDef.spellcastingAbility ?? null,
+          spellRules: subclassDef.spellRules ?? null,
         })
         .returning()
         .get()
@@ -214,6 +222,7 @@ export async function seedClass(
       const existing = await db.query.features.findFirst({
         where: and(
           eq(schema.features.subclassId, subclass.id),
+          isNull(schema.features.packId),
           eq(schema.features.name, data.name),
           data.levelRequired != null
             ? eq(schema.features.levelRequired, data.levelRequired)
@@ -262,8 +271,8 @@ async function _resolveRollTables(featureDefs: FeatureDef[], ruleset: Ruleset): 
   const rows = await db
     .select({ id: schema.rollTables.id, key: schema.rollTables.key })
     .from(schema.rollTables)
-    .where(and(inArray(schema.rollTables.key, keys), eq(schema.rollTables.ruleset, ruleset)))
-  const ids = new Map(rows.map(r => [r.key, r.id]))
+    .where(and(inArray(schema.rollTables.key, keys), eq(schema.rollTables.ruleset, ruleset), isNull(schema.rollTables.packId)))
+  const ids = new Map(rows.map(r => [r.key as RollTableKey, r.id]))
   const missing = keys.filter(k => !ids.has(k))
   if (missing.length) {
     throw new Error(`[seedClass] table(s) ${missing.join(', ')} (${ruleset}) introuvable(s) : lancer le seed rollTables d'abord`)

@@ -1,7 +1,9 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
+import { chunkRows } from '~~/server/utils/chunkRows'
 import type { Db } from '~~/server/utils/db'
+import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
 import type { FeaturePick } from '~~/shared/rules/featurePicks'
 import { pactBoonOfName, type PactBoon } from '~~/shared/rules/pactBoon'
 import type { ResolvedChoice } from '~~/shared/rules/resolve'
@@ -53,19 +55,15 @@ export async function pickedPactBoon(db: Db, picks: FeaturePick[], choices: Reso
 async function spellIdsGrantedBy(db: Db, featureIds: number[], ruleset: Ruleset): Promise<number[]> {
   if (!featureIds.length) return []
   const grants = await db
-    .select({ value: schema.effects.value })
+    .select({ packId: schema.features.packId, value: schema.effects.value })
     .from(schema.featureEffects)
+    .innerJoin(schema.features, eq(schema.features.id, schema.featureEffects.featureId))
     .innerJoin(schema.effects, eq(schema.featureEffects.effectId, schema.effects.id))
     .where(and(inArray(schema.featureEffects.featureId, featureIds), eq(schema.effects.type, 'spell_grant')))
-  const spellNames = grants
-    .map(r => (r.value as { spellName?: string } | null)?.spellName)
-    .filter((n): n is string => typeof n === 'string')
-  if (!spellNames.length) return []
-  const spells = await db
-    .select({ id: schema.spells.id })
-    .from(schema.spells)
-    .where(and(inArray(schema.spells.name, spellNames), eq(schema.spells.ruleset, ruleset)))
-  return spells.map(s => s.id)
+  return loadGrantedSpellIds(db, grants.flatMap((grant) => {
+    const spellName = (grant.value as { spellName?: string } | null)?.spellName
+    return typeof spellName === 'string' ? [{ spellName, packId: grant.packId }] : []
+  }), ruleset)
 }
 
 interface FeaturePickContext {
@@ -109,20 +107,11 @@ export async function featurePickStmts(db: Db, ctx: FeaturePickContext): Promise
         eq(schema.characterFeatures.featureId, r.featureId),
       )),
     ]),
-    ...(picks.length
-      ? [
-          db.insert(schema.characterChoices)
-            .values(picks.map(p => ({ characterSheetId, progressionId: p.progressionId, selectedFeatureId: p.featureId })))
-            .onConflictDoNothing(),
-          db.insert(schema.characterFeatures)
-            .values(picks.map(p => ({ characterSheetId, featureId: p.featureId, currentUses: 0 })))
-            .onConflictDoNothing(),
-        ]
-      : []),
-    ...(grantedSpellIds.length
-      ? [db.insert(schema.characterSpells)
-          .values(grantedSpellIds.map(spellId => ({ characterSheetId, spellId, classId, isKnown: true, isPrepared: false, source: 'invocation' as const })))
-          .onConflictDoNothing()]
-      : []),
+    ...chunkRows(schema.characterChoices, picks.map(p => ({ characterSheetId, progressionId: p.progressionId, selectedFeatureId: p.featureId })))
+      .map(rows => db.insert(schema.characterChoices).values(rows).onConflictDoNothing()),
+    ...chunkRows(schema.characterFeatures, picks.map(p => ({ characterSheetId, featureId: p.featureId, currentUses: 0 })))
+      .map(rows => db.insert(schema.characterFeatures).values(rows).onConflictDoNothing()),
+    ...chunkRows(schema.characterSpells, grantedSpellIds.map(spellId => ({ characterSheetId, spellId, classId, isKnown: true, isPrepared: false, source: 'invocation' as const })))
+      .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoNothing()),
   ]
 }

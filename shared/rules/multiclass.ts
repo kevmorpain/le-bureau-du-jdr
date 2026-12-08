@@ -11,6 +11,10 @@ export function meetsMulticlassPrerequisites(prerequisites: MulticlassPrerequisi
     Object.entries(group).every(([ability, min]) => (scores[ability as AbilityKey] ?? 0) >= (min ?? 0)))
 }
 
+/** Some classes cannot be combined with another one, whichever comes first. */
+export const canCombineClasses = (classes: readonly { allowsMulticlass?: boolean }[]): boolean =>
+  classes.length < 2 || classes.every(cls => cls.allowsMulticlass !== false)
+
 export interface MulticlassSkillGrant {
   count: number
   options: SkillKey[]

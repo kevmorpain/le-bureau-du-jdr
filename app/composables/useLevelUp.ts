@@ -1,5 +1,4 @@
 import {
-  CLASSES,
   ABILITIES,
   ABILITY_SHORT,
   ABILITY_LABELS,
@@ -11,10 +10,10 @@ import {
   type AbilityKey,
 } from '~/data/character-builder'
 import { SKILLED_FEAT_COUNT } from '~~/shared/rules/tools'
-import { magicalSecretsGained, spellLearningOf, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
-import { classNameFromSlug } from '~~/shared/rules/classSlugs'
-import { anySchoolSpellsGained, subclassCastingOf } from '~~/shared/rules/subclassCasting'
-import { maxSpellLevelForLevel } from '~~/shared/rules/spellSlots'
+import { getActiveSubclass, getMaxSpellLevel, resolveClassSpellcasting, spellcastingInfoOf, type SpellcastingSubclassRow } from '~~/shared/rules/classSpellcasting'
+import { spellsGained } from '~~/shared/rules/spellRules'
+import { isGrantSource } from '~~/shared/rules/spellGrants'
+import { anyListSpellsGained, spellsLearnedOnLevelUp } from '~~/shared/rules/spellsKnown'
 import {
   meetsMulticlassPrerequisites,
   multiclassSkillGrant,
@@ -22,7 +21,9 @@ import {
   type MulticlassSkillGrant,
 } from '~~/shared/rules/multiclass'
 import { proficiencyLabels } from '~~/shared/utils/item'
-import { choicesGainedAtLevelUp, isPickChoice, type ResolvedChoice } from '~~/shared/rules/resolve'
+import { SPELL_CHOICE_KINDS, type ChoiceKind } from '~~/shared/rules/choices'
+import { getUnmetFeatRequirement } from '~~/shared/rules/featRequirements'
+import { choicesGainedAtLevelUp, featChoicesAtLevelUp, isPickChoice, optionPickValue, type ResolvedChoice } from '~~/shared/rules/resolve'
 import { byFeaturePickOrder, isFeaturePickChoice, optionFeatureIds } from '~~/shared/rules/featurePicks'
 import { pactBoonOfName, type PactBoon } from '~~/shared/rules/pactBoon'
 import type { LevelUpReplacements } from '~~/shared/rules/duplicateProficiencies'
@@ -34,7 +35,6 @@ import { sheetActiveEffectSources, type ActiveEffectsSheet } from '~~/shared/rul
 import { withProficiencyOverrides } from '~~/shared/rules/proficiencyOverrides'
 import { averageHitDieValue, hitPointGain, maxHitPoints } from '~~/shared/rules/hitPoints'
 import { hitDieValueOf } from '~~/shared/rules/hitDice'
-import { classCastingOf } from '~~/shared/rules/classCasting'
 import { useAbilityEffectInputs } from './useCharacterSheet'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -159,14 +159,18 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
   const ruleset = computed(() => charSheet.value?.ruleset ?? '5')
   const { needsAbility: featNeedsAbility, needsSkilled: featNeedsSkilled, languageCount: featLanguageCount } = useFeats(ruleset)
+  const { hasPrivateContent } = useContentAccess()
+  const { classCards: catalogCards, classLabels, details } = useContentCards(ruleset)
+  const getChoiceTitle = useChoiceTitle()
   const {
+    classes: catalogClasses,
     resolveClassId,
     subclassCatalogFor,
     multiclassSkillCountFor,
     multiclassPrerequisitesFor,
     classProficienciesFor,
     hitDieFor,
-    castingFor,
+    getClass,
   } = useBuilderEntities(ruleset)
   const buildFeatChoices = (s: LevelUpState): { ability?: AbilityKey, skills?: string[], tools?: string[], languages?: string[] } | null => {
     if (s.featureId == null) return null
@@ -178,17 +182,33 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
   // ── Derived character data ─────────────────────────────────────────────────
 
-  // Chevalier occulte, Escroc arcanique : le Guerrier et le Roublard n'incantent qu'à travers leur sous-classe.
-  const castingOfSubclass = (classSlug: string, subclassName: string | null | undefined) => {
-    const casting = subclassCastingOf(ruleset.value, classSlug, subclassName)
-    return casting ? { ability: casting.ability, type: casting.type, startsAtLevel: casting.startsAtLevel } : null
+  // A class of the sheet stays known after its access is removed, by its name only.
+  const classCards = computed<ClassCard[]>(() => [
+    ...catalogCards.value,
+    ...(charSheet.value?.classes ?? []).flatMap(({ classId, class: cls }) =>
+      cls?.packId != null && !catalogCards.value.some(card => card.dbId === classId)
+        ? [createClassCard({ ...cls, id: classId }, undefined, classLabels.value)]
+        : []),
+  ])
+  const getClassDbId = (cardId: string | null | undefined): number | null => {
+    const card = classCards.value.find(c => c.id === cardId)
+    return card?.dbId ?? resolveClassId(card?.dbName)
+  }
+  const isCatalogLoaded = computed(() => (catalogClasses.value ?? []).length > 0)
+  /** The server refuses a level in private content that the account can no longer use. */
+  const canLevelUp = (classId: number, classPackId?: number | null, subclass?: { id: number, packId?: number | null } | null) => {
+    if (classPackId == null && subclass?.packId == null) return true
+    const cls = getClass(classId)
+    return !!cls && (subclass?.packId == null || cls.subclasses.some(({ id }) => id === subclass.id))
   }
 
   const charClasses = computed(() => {
     return (charSheet.value?.classes ?? []).map((cc) => {
-      const cls = CLASSES.find(c => c.dbName === cc.class?.name)
+      // By id for a private class, which may share its name with a public one.
+      const cls = classCards.value.find(c => (cc.class?.packId == null ? c.dbId === undefined && c.dbName === cc.class?.name : c.dbId === cc.classId))
       return {
         dbClassId: cc.classId,
+        isAvailable: canLevelUp(cc.classId, cc.class?.packId, cc.subclass),
         classId: cls?.id ?? cc.class?.name?.toLowerCase() ?? '',
         className: cc.class?.name ?? '',
         level: cc.level,
@@ -200,12 +220,14 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
         color: cls?.color ?? '#a1a1aa',
         emoji: cls?.emoji ?? '⚔️',
         data: cls ?? null,
-        spellcasting: (cc.class ? classCastingOf(cc.class) : null) ?? castingOfSubclass(cls?.id ?? '', cc.subclass?.name),
+        spellcasting: cc.class ? spellcastingInfoOf(resolveClassSpellcasting(cc.class, getActiveSubclass(cc.class, cc.subclass, cc.level))) : null,
       }
     })
   })
 
   const totalLevel = computed(() => charClasses.value.reduce((s, c) => s + c.level, 0))
+
+  const isMulticlassAllowed = computed(() => (charSheet.value?.classes ?? []).every(cc => cc.class?.allowsMulticlass !== false))
 
   // Caractéristiques et maîtrises lues dans la MÊME couche que la fiche : le stocké ne porte ni les bonus
   // d'espèce fixes ni ceux des dons, et `character_skills` que les overrides et l'expertise.
@@ -244,14 +266,15 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const knownLanguages = computed<string[]>(() => ownedProficiencies('language'))
 
   const currentSpellIds = computed<number[]>(() => {
-    return (charSheet.value?.spells ?? []).map(s => s.spellId)
+    // A class can learn a spell that something else gives.
+    return (charSheet.value?.spells ?? []).filter(s => !isGrantSource(s.source)).map(s => s.spellId)
   })
 
   // ── Picked class data ──────────────────────────────────────────────────────
 
   const pickedClass = computed(() => {
     if (!state.value.pickedClassId) return null
-    return CLASSES.find(c => c.id === state.value.pickedClassId) ?? null
+    return classCards.value.find(c => c.id === state.value.pickedClassId) ?? null
   })
 
   const pickedCharClass = computed(() => {
@@ -300,16 +323,15 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   // Choix résolus aux niveaux d'ARRIVÉE et de DÉPART : le delta pilote le nombre de nouvelles
   // invocations et compétences d'expertise.
   const { catalog, choicesForClassLevel } = useCatalog()
-  const classDbIdOf = (classSlug: string) => resolveClassId(CLASSES.find(c => c.id === classSlug)?.dbName)
   const luClassDbId = computed(() =>
     charClasses.value.find(c => c.classId === state.value.pickedClassId)?.dbClassId
-    ?? resolveClassId(pickedClass.value?.dbName),
+    ?? getClassDbId(state.value.pickedClassId),
   )
   // Classe déjà sur la fiche : sa ligne servie par le GET ; classe rejointe : le catalogue.
   const pickedHitDie = computed(() =>
     hitDieValueOf(charSheet.value?.classes?.find(cc => cc.classId === luClassDbId.value)?.class?.hitDice)
     ?? hitDieFor(luClassDbId.value))
-  const hitDieOfClass = (classSlug: string) => hitDieFor(classDbIdOf(classSlug))
+  const hitDieOfClass = (classSlug: string) => hitDieFor(getClassDbId(classSlug))
   const choicesAtToLevel = computed(() => choicesForClassLevel(luClassDbId.value, state.value.toLevel))
   const choicesAtFromLevel = computed(() => choicesForClassLevel(luClassDbId.value, state.value.fromLevel))
 
@@ -327,7 +349,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     prerequisites: multiclassPrerequisitesFor(c.dbClassId),
   })))
   const multiclassPrerequisitesOf = (classSlug: string): MulticlassPrerequisites =>
-    multiclassPrerequisitesFor(classDbIdOf(classSlug))
+    multiclassPrerequisitesFor(getClassDbId(classSlug))
   const meetsCurrentClassesPrerequisites = computed(() =>
     currentClassesPrerequisites.value.every(c => meetsMulticlassPrerequisites(c.prerequisites, finalAbilities.value)))
   const meetsTargetPrerequisites = (classSlug: string): boolean =>
@@ -336,7 +358,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   // Ce que rejoindre une classe accorde : son porteur de
   // multiclassage et son nombre de compétences, lus dans le catalogue comme les prérequis.
   const multiclassGainsOf = (classSlug: string): { proficiencies: string[], skillCount: number } => {
-    const dbId = classDbIdOf(classSlug)
+    const dbId = getClassDbId(classSlug)
     return {
       proficiencies: proficiencyLabels(classProficienciesFor(dbId).multiclass),
       skillCount: multiclassSkillCountFor(dbId),
@@ -373,8 +395,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   })
 
   function subclassLevelFor(builderClassId: string): number | null {
-    const cls = CLASSES.find(c => c.id === builderClassId)
-    return subclassCatalogFor(resolveClassId(cls?.dbName))?.subclassLevel ?? null
+    return subclassCatalogFor(getClassDbId(builderClassId))?.subclassLevel ?? null
   }
 
   // ── Step visibility ────────────────────────────────────────────────────────
@@ -388,8 +409,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   // Badge de LevelUpStepClass — discret (pas un delta), cf. isAsiLevel.
   function asiDueForClassLevel(builderClassId: string, level: number): boolean {
     if (level < 1) return false
-    const cls = CLASSES.find(c => c.id === builderClassId)
-    const dbId = resolveClassId(cls?.dbName)
+    const dbId = getClassDbId(builderClassId)
     if (!dbId) return false
     return choicesForClassLevel(dbId, level).some(c => c.kind === 'asi_or_feat' && c.ownerLevelRequired === level)
   }
@@ -398,8 +418,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   // badge de LevelUpStepClass. On résout au niveau 20 (le point de choix est alors présent) et on lit
   // son `ownerLevelRequired`. `null` si la classe n'a pas de style (ou catalogue pas chargé).
   function fightingStyleLevelFor(builderClassId: string): number | null {
-    const cls = CLASSES.find(c => c.id === builderClassId)
-    const dbId = resolveClassId(cls?.dbName)
+    const dbId = getClassDbId(builderClassId)
     if (!dbId) return null
     return choicesForClassLevel(dbId, 20).find(c => c.kind === 'fighting_style')?.ownerLevelRequired ?? null
   }
@@ -414,13 +433,17 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   // Un palier d'expertise tombe-t-il à ce niveau de classe ? (delta > 0) — sert au badge de LevelUpStepClass.
   function expertiseDueForClassLevel(builderClassId: string, level: number): boolean {
     if (level < 1) return false
-    const cls = CLASSES.find(c => c.id === builderClassId)
-    const dbId = resolveClassId(cls?.dbName)
+    const dbId = getClassDbId(builderClassId)
     if (!dbId) return false
     const at = choicesForClassLevel(dbId, level).find(c => c.kind === 'expertise')?.count ?? 0
     const prev = choicesForClassLevel(dbId, level - 1).find(c => c.kind === 'expertise')?.count ?? 0
     return at - prev > 0
   }
+
+  /** Classes that this character may join. */
+  const joinableClasses = computed(() => catalogCards.value.filter(card =>
+    !charClasses.value.some(cc => cc.classId === card.id) && getClass(getClassDbId(card.id))?.allowsMulticlass !== false))
+  const subclassOptions = computed(() => subclassCatalogFor(luClassDbId.value)?.subclasses ?? [])
 
   // Points de choix de maîtrise que ce niveau de classe rend dus : porteur de multiclassage d'une classe
   // rejointe (instrument du Barde)…
@@ -443,6 +466,42 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   // Options de feature à choisir (style de combat, pacte, manifestations, Métamagie, manœuvres, disciplines élémentaires) ; celles que la fiche porte déjà ne se reprennent pas.
   const newFeaturePickChoices = computed(() => gainedChoices.value.filter(isFeaturePickChoice).sort(byFeaturePickOrder))
   const ownedFeatureIds = computed<number[]>(() => ((charSheet.value?.features ?? []) as Array<{ featureId: number }>).map(f => f.featureId))
+  const optionPicks = computed(() => (charSheet.value as { optionPicks?: Array<{ progressionId: number, featureId: number }> } | null)?.optionPicks)
+  /** Options that this choice gave: another one may offer the same group. */
+  const replaceableIdsOf = (c: ResolvedChoice): number[] => {
+    if (!c.replaceable) return []
+    if (!optionPicks.value) return ownedFeatureIds.value
+    return optionPicks.value.filter(pick => pick.progressionId === c.progressionId).map(pick => pick.featureId)
+  }
+  const hasReplaceableOption = (c: ResolvedChoice): boolean => {
+    const replaceableIds = replaceableIdsOf(c)
+    return optionFeatureIds(c).some(id => replaceableIds.includes(id))
+  }
+
+  // Choices of the feat taken at this level, and those of the older ones whose option may be replaced.
+  const featChoices = computed<ResolvedChoice[]>(() => {
+    const classId = luClassDbId.value
+    if (classId == null) return []
+    const others = charClasses.value.filter(c => c.dbClassId !== classId)
+    const subclassId = state.value.newSubclassId ?? charClasses.value.find(c => c.dbClassId === classId)?.dbSubclassId
+    return featChoicesAtLevelUp(catalog.value, {
+      newFeatId: state.value.asiChoice === 'feat' ? state.value.featureId : null,
+      heldIds: ownedFeatureIds.value,
+      isImprovementLevel: isAsiLevel.value,
+      classLevels: { ...Object.fromEntries(others.map(c => [c.dbClassId, c.level])), [classId]: state.value.toLevel },
+      subclassIds: [...others.flatMap(c => c.dbSubclassId ?? []), ...(subclassId == null ? [] : [subclassId])],
+    }).filter(c => c.count > 0 || hasReplaceableOption(c))
+  })
+  const featOptionChoices = computed(() => featChoices.value.filter(isFeaturePickChoice))
+  const featPickChoices = computed(() => featChoices.value.filter(isPickChoice))
+  const optionChoices = computed(() => [...newFeaturePickChoices.value, ...featOptionChoices.value])
+  const unmetFeatRequirement = (featureId: number) => getUnmetFeatRequirement(details.value.featRequirements[featureId], {
+    level: totalLevel.value + 1,
+    speciesId: charSheet.value?.speciesId ?? null,
+    backgroundId: charSheet.value?.backgroundId ?? null,
+    featureIds: ownedFeatureIds.value,
+  })
+
   const featurePicksOf = (progressionId: number): number[] => state.value.featurePicks[progressionId] ?? []
   // Échanger une option déjà prise (manœuvres, disciplines) ajoute une option à apprendre.
   const featureReplacementOf = (c: ResolvedChoice): number | null => c.replaceable ? state.value.featureReplacements[c.progressionId] ?? null : null
@@ -452,9 +511,9 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     const allowed = new Set(optionFeatureIds(c))
     return featurePicksOf(c.progressionId).filter(id => allowed.has(id)).slice(0, featurePicksDue(c))
   }
-  const featurePicksPayload = computed(() => newFeaturePickChoices.value.flatMap(c =>
+  const featurePicksPayload = computed(() => optionChoices.value.flatMap(c =>
     validFeaturePicks(c).map(featureId => ({ progressionId: c.progressionId, featureId }))))
-  const featureReplacementsPayload = computed(() => newFeaturePickChoices.value.flatMap((c) => {
+  const featureReplacementsPayload = computed(() => optionChoices.value.flatMap((c) => {
     const featureId = featureReplacementOf(c)
     return featureId != null ? [{ progressionId: c.progressionId, featureId }] : []
   }))
@@ -462,7 +521,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   // level-up a pris (le 2ᵉ style de combat diffère du premier).
   const featurePicksUnavailable = (progressionId: number): number[] => [
     ...ownedFeatureIds.value,
-    ...newFeaturePickChoices.value.filter(c => c.progressionId !== progressionId).flatMap(validFeaturePicks),
+    ...optionChoices.value.filter(c => c.progressionId !== progressionId).flatMap(validFeaturePicks),
   ]
 
   // Le pacte pris à ce niveau, lu dans le nom de l'option choisie ; sinon celui que la classe a déjà.
@@ -481,12 +540,12 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
   // Ce que le joueur a choisi à ce niveau, nommé pour l'aperçu et le récapitulatif.
   const pickedFeatureIds = computed(() => [
-    ...newFeaturePickChoices.value.flatMap(validFeaturePicks),
+    ...optionChoices.value.flatMap(validFeaturePicks),
     ...featureReplacementsPayload.value.map(r => r.featureId),
   ])
   const { nameOf: pickedFeatureName } = useFeatureOptions(pickedFeatureIds)
-  const pickedFeatureGroups = computed(() => newFeaturePickChoices.value
-    .map(c => ({ title: choiceTitle(c) ?? 'Choix', names: validFeaturePicks(c).flatMap(id => pickedFeatureName(id) ?? []) }))
+  const pickedFeatureGroups = computed(() => optionChoices.value
+    .map(c => ({ title: getChoiceTitle(c) ?? 'Choix', names: validFeaturePicks(c).flatMap(id => pickedFeatureName(id) ?? []) }))
     .filter(g => g.names.length))
   const replacedFeatureNames = computed(() => featureReplacementsPayload.value.flatMap(r => pickedFeatureName(r.featureId) ?? []))
   // Remplacements ouverts par une maîtrise que la classe rejointe double, calculés par le
@@ -505,8 +564,15 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     ...(replacementsData.value?.duplicated.tools ?? []),
   ])
   const picksOf = (progressionId: number): Array<string | number> => state.value.choicePicks[progressionId] ?? []
-  const choicePicksPayload = (choices: ResolvedChoice[]) => choices.flatMap(c => picksOf(c.progressionId).slice(0, c.count).map(v =>
-    c.kind === 'cantrip' ? { progressionId: c.progressionId, spellId: v as number } : { progressionId: c.progressionId, value: v as string }))
+  const validPicks = (c: ResolvedChoice): Array<string | number> => {
+    const allowed = new Set(c.options.map(optionPickValue))
+    return picksOf(c.progressionId).filter(value => allowed.has(value)).slice(0, c.count)
+  }
+  const areFeatChoicesComplete = computed(() =>
+    featOptionChoices.value.every(c => validFeaturePicks(c).length === featurePicksDue(c))
+    && featPickChoices.value.every(c => validPicks(c).length === c.count))
+  const choicePicksPayload = (choices: ResolvedChoice[]) => choices.flatMap(c => validPicks(c).map(v =>
+    (SPELL_CHOICE_KINDS as readonly ChoiceKind[]).includes(c.kind) ? { progressionId: c.progressionId, spellId: v as number } : { progressionId: c.progressionId, value: v as string }))
   // Ennemis et terrains déjà pris sur ce point de choix : un point de choix qui grandit ne les reprend pas.
   const labelPicks = computed(() => (charSheet.value as { labelPicks?: Array<{ featureId: number, value: string }> } | null | undefined)?.labelPicks ?? [])
   const ownedFor = (choice: ResolvedChoice): string[] => {
@@ -525,14 +591,25 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     return Math.min(multiclassSkills.value.count, multiclassSkills.value.options.filter(k => !owned.has(k)).length)
   })
 
-  const subclassNameAfter = computed(() =>
-    state.value.newSubclassName ?? charClasses.value.find(c => c.classId === state.value.pickedClassId)?.subclassName ?? null)
-  const subclassCasting = computed(() => subclassCastingOf(ruleset.value, state.value.pickedClassId ?? '', subclassNameAfter.value))
-  // Incantation de la classe montée, ou de sa sous-classe lanceuse (la sous-classe peut être choisie à ce niveau).
-  const levelUpSpellcasting = computed(() => castingFor(luClassDbId.value)
-    ?? castingOfSubclass(state.value.pickedClassId ?? '', subclassNameAfter.value))
-  // Clé des tables de sorts connus : celle de la sous-classe lanceuse, sinon celle de la classe.
-  const casterSlug = computed(() => subclassCasting.value?.slug ?? state.value.pickedClassId ?? '')
+  // Comme le dé de vie : la ligne de la fiche si elle porte déjà la classe, sinon celle du catalogue. Une sous-classe
+  // choisie à ce niveau n'est que dans le catalogue.
+  const spellcastingOwner = computed(() => {
+    const catalogClass = getClass(luClassDbId.value)
+    const owned = charSheet.value?.classes?.find(cc => cc.classId === luClassDbId.value)
+    const cls = owned?.class ?? catalogClass
+    if (!cls) return null
+    const newSubclassId = state.value.newSubclassId
+    // A subclass that the catalog does not hold has unknown rules: they are missing, not absent.
+    const subclass: SpellcastingSubclassRow & { id: number } | null | undefined = newSubclassId == null
+      ? owned?.subclass
+      : catalogClass?.subclasses.find(sub => sub.id === newSubclassId) ?? { id: newSubclassId }
+    return { cls, subclass: getActiveSubclass(cls, subclass, state.value.toLevel) }
+  })
+  const classSpellcasting = computed(() => spellcastingOwner.value
+    ? resolveClassSpellcasting(spellcastingOwner.value.cls, spellcastingOwner.value.subclass)
+    : null)
+  const areSpellRulesMissing = computed(() => classSpellcasting.value?.status === 'missing')
+  const levelUpSpellcasting = computed(() => classSpellcasting.value ? spellcastingInfoOf(classSpellcasting.value) : null)
 
   const hasSpellcasting = computed(() => {
     if (!levelUpSpellcasting.value) return false
@@ -542,44 +619,50 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
   // ── Nouveaux sorts (étape Magie) ──────────────────────────────────────────
 
-  const spellLearning = computed(() => spellLearningOf(ruleset.value, casterSlug.value))
+  const spellRules = computed(() => classSpellcasting.value?.rules ?? null)
+  const spellPointsFormula = computed(() => details.value.classes.find(({ id }) => id === luClassDbId.value)?.spellPoints)
+  const spellLearning = computed(() => spellRules.value?.learning ?? null)
   const spellsLearned = computed(() => hasSpellcasting.value
-    ? spellsLearnedOnLevelUp(ruleset.value, casterSlug.value, state.value.fromLevel, state.value.toLevel)
+    ? spellsLearnedOnLevelUp(spellRules.value, state.value.fromLevel, state.value.toLevel)
     : { cantrips: 0, spells: 0 })
   const cantripsToLearn = computed(() => spellsLearned.value.cantrips)
   const spellsToLearn = computed(() => spellsLearned.value.spells)
 
-  // Secrets magiques du Barde : des sorts de n'importe quelle classe, dont deux de plus, hors décompte, au Collège du savoir.
-  const secrets = computed(() => hasSpellcasting.value
-    ? magicalSecretsGained(ruleset.value, state.value.pickedClassId ?? '', state.value.fromLevel, state.value.toLevel, subclassNameAfter.value)
+  const anyListSpells = computed(() => classSpellcasting.value && hasSpellcasting.value
+    ? anyListSpellsGained(classSpellcasting.value, state.value.fromLevel, state.value.toLevel)
     : { anyList: 0, extra: 0 })
-  const freeListPicks = computed(() => secrets.value.anyList + secrets.value.extra)
+  const freeListPicks = computed(() => anyListSpells.value.anyList + anyListSpells.value.extra)
 
   // Plafonné par le niveau DANS la classe montée, pas par les emplacements combinés du multiclassage.
-  const maxLearnableSpellLevel = computed(() => {
-    const type = levelUpSpellcasting.value?.type
-    return type && hasSpellcasting.value ? maxSpellLevelForLevel(type, state.value.toLevel) : 0
-  })
+  const maxLearnableSpellLevel = computed(() => (classSpellcasting.value && hasSpellcasting.value
+    ? getMaxSpellLevel(classSpellcasting.value, state.value.toLevel)
+    : 0))
 
   const catalogQuery = useCatalogQuery(ruleset)
-  const classSpellsQuery = computed(() => ({
-    className: hasSpellcasting.value
-      ? subclassCasting.value ? classNameFromSlug(subclassCasting.value.listClass) ?? '' : pickedClass.value?.dbName ?? ''
-      : '',
-    ...catalogQuery.value,
-  }))
+  const spellsUrl = useCatalogUrl('spells')
+  const classSpellsQuery = computed(() => hasSpellcasting.value
+    ? {
+        ...getClassSpellQuery(hasPrivateContent.value, {
+          classId: luClassDbId.value,
+          listClassName: classSpellcasting.value?.listClassName ?? pickedClass.value?.dbName ?? '',
+          subclassId: spellcastingOwner.value?.subclass?.id,
+          backgroundId: charSheet.value?.backgroundId,
+        }),
+        ...catalogQuery.value,
+      }
+    : null)
   const { data: classSpellsData, pending: classSpellsPending } = useAsyncData<Spell[]>(
-    () => `level-up-class-spells:${JSON.stringify(classSpellsQuery.value)}`,
-    () => (classSpellsQuery.value.className
-      ? $fetch<Spell[]>('/api/spells', { query: classSpellsQuery.value })
+    () => `level-up-class-spells:${spellsUrl.value}:${JSON.stringify(classSpellsQuery.value)}`,
+    (): Promise<Spell[]> => (classSpellsQuery.value
+      ? $fetch(spellsUrl.value, { query: classSpellsQuery.value })
       : Promise.resolve([])),
     { default: () => [] },
   )
   const classSpells = computed<Spell[]>(() => classSpellsData.value ?? [])
 
   const { data: anySpellsData, pending: anySpellsPending } = useAsyncData<Spell[]>(
-    () => `level-up-any-spells:${freeListPicks.value > 0}:${JSON.stringify(catalogQuery.value)}`,
-    () => (freeListPicks.value > 0 ? $fetch<Spell[]>('/api/spells', { query: catalogQuery.value }) : Promise.resolve([])),
+    () => `level-up-any-spells:${spellsUrl.value}:${freeListPicks.value > 0}:${JSON.stringify(catalogQuery.value)}`,
+    (): Promise<Spell[]> => (freeListPicks.value > 0 ? $fetch(spellsUrl.value, { query: catalogQuery.value }) : Promise.resolve([])),
     { default: () => [] },
   )
   const classSpellIds = computed(() => new Set(classSpells.value.map(s => s.id)))
@@ -588,12 +671,14 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const canPickOutsideClassList = computed(() => outsidePicks.value < freeListPicks.value)
 
   // Chevalier occulte, Escroc arcanique : la plupart des sorts viennent de deux écoles ; quelques-uns sont d'école libre.
-  const schoolRestriction = computed(() => subclassCasting.value
-    ? {
-        schools: subclassCasting.value.schools,
-        freePicks: anySchoolSpellsGained(state.value.fromLevel, state.value.toLevel) + (state.value.replacedSpellId != null ? 1 : 0),
-      }
-    : null)
+  const schoolRestriction = computed(() => {
+    const restriction = classSpellcasting.value?.schoolRestriction
+    if (!restriction) return null
+    return {
+      schools: restriction.schools,
+      freePicks: spellsGained(restriction.anySchoolSpells, state.value.fromLevel, state.value.toLevel) + (state.value.replacedSpellId != null ? 1 : 0),
+    }
+  })
   const isOutsideSchool = (spell: Spell) => !!schoolRestriction.value && !schoolRestriction.value.schools.includes(spell.school?.name ?? '')
   const outsideSchoolPicks = computed(() => state.value.newSpellIds
     .filter(id => classSpells.value.some(s => s.id === id && isOutsideSchool(s))).length)
@@ -624,7 +709,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
         ? [{ id: cs.spellId, name: cs.spell.name, level: cs.spell.level }]
         : [])
   })
-  const spellPicksDue = computed(() => spellsToLearn.value + secrets.value.extra + (state.value.replacedSpellId != null ? 1 : 0))
+  const spellPicksDue = computed(() => spellsToLearn.value + anyListSpells.value.extra + (state.value.replacedSpellId != null ? 1 : 0))
   const requiredSpellPicks = computed(() => requiredPicks(spellPicksDue.value, learnableSpells.value))
 
   // ── Active steps ───────────────────────────────────────────────────────────
@@ -632,7 +717,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
   const activeSteps = computed(() => ALL_LU_STEPS.filter((s) => {
     if (s.id === 'asi') return isAsiLevel.value
     if (s.id === 'skills') return needsMulticlassSkills.value || newPickChoices.value.length > 0 || replacementChoices.value.length > 0
-    if (s.id === 'spells') return hasSpellcasting.value
+    if (s.id === 'spells') return hasSpellcasting.value || areSpellRulesMissing.value
     return true
   }))
 
@@ -664,8 +749,9 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
       }
 
       case 'asi': {
+        if (!areFeatChoicesComplete.value) return false
         if (s.asiChoice === 'feat') {
-          if (s.featureId == null) return false
+          if (s.featureId == null || unmetFeatRequirement(s.featureId)) return false
           if (featNeedsAbility(s.featureId) && !s.featAbility) return false
           if (featNeedsSkilled(s.featureId) && (s.featSkills.length + s.featTools.length) !== SKILLED_FEAT_COUNT) return false
           if (s.featLanguages.length !== featLanguageCount(s.featureId)) return false
@@ -681,6 +767,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
           && newPickChoices.value.every(c => picksOf(c.progressionId).length === c.count)
 
       case 'spells':
+        if (areSpellRulesMissing.value) return false
         if (s.newCantripIds.length < requiredCantripPicks.value) return false
         if (s.newSpellIds.length < requiredSpellPicks.value) return false
         if (pickedPactBoon.value === 'tome' && s.pactBoonCantripIds.length < 3) return false
@@ -760,7 +847,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
 
     // Classe déjà possédée : son dbClassId est connu ; en multiclasse, il faut le résoudre.
     const existingDbClassId = charClasses.value.find(c => c.classId === s.pickedClassId)?.dbClassId
-    const classId = existingDbClassId ?? resolveClassId(pickedClass.value.dbName)
+    const classId = existingDbClassId ?? getClassDbId(s.pickedClassId)
     if (!classId) {
       toast.add({
         title: 'Classe introuvable en base',
@@ -783,7 +870,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
         featureId: s.asiChoice === 'feat' ? s.featureId : null,
         featChoices: s.asiChoice === 'feat' ? buildFeatChoices(s) : null,
         newSkills: s.newSkills,
-        choicePicks: choicePicksPayload([...newPickChoices.value, ...replacementChoices.value]),
+        choicePicks: choicePicksPayload([...newPickChoices.value, ...featPickChoices.value, ...replacementChoices.value]),
         featurePicks: featurePicksPayload.value,
         featureReplacements: featureReplacementsPayload.value,
         newCantripIds: s.newCantripIds,
@@ -852,7 +939,10 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     meetsTargetPrerequisites,
     multiclassGainsOf,
     hasSpellcasting,
+    spellRules,
+    spellPointsFormula,
     spellLearning,
+    areSpellRulesMissing,
     cantripsToLearn,
     spellsToLearn,
     maxLearnableSpellLevel,
@@ -897,8 +987,17 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     featNeedsAbility,
     featNeedsSkilled,
     featLanguageCount,
+    classCards,
+    joinableClasses,
+    subclassOptions,
+    isCatalogLoaded,
+    featOptionChoices,
+    featPickChoices,
+    replaceableIdsOf,
+    hasReplaceableOption,
+    unmetFeatRequirement,
+    details,
     // Re-exports for step components
-    CLASSES,
     ABILITIES,
     ABILITY_SHORT,
     ABILITY_LABELS,
@@ -907,6 +1006,7 @@ export function useLevelUp(charSheet: Ref<CharacterSheetWithASI | null>) {
     abilityMod,
     formatMod,
     spellSlotsAtLevel,
+    isMulticlassAllowed,
     toast,
   }
 }

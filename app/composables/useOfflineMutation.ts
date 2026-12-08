@@ -1,17 +1,19 @@
 import { toValue, type MaybeRefOrGetter } from 'vue'
-import { readQueue, type QueuedMethod } from '~/utils/offlineQueue'
+import { getRequestOptions, readQueue, type MutationRequest } from '~/utils/offlineQueue'
 
-interface MutateArgs {
+type MutateArgs = MutationRequest & {
   endpoint: string
-  method: QueuedMethod
-  body?: unknown
   // Ops « remplacement complet » (fiche entière, tableau de slots) : seule la dernière est gardée.
   dedupeKey?: string
   label?: string
+  // Never queued: the server may refuse it later, and one refusal stops the whole queue of the sheet.
+  requiresConnection?: boolean
   // Appelé avec la réponse serveur quand la mutation passe en direct (en ligne, sans backlog).
   // Sert à réconcilier (ex. id d'une entrée d'inventaire créée).
   onServerResponse?: (res: unknown) => void
 }
+
+export class ConnectionRequiredError extends Error {}
 
 /**
  * En ligne et sans file en attente → requête directe ; sinon (hors-ligne, ou backlog à respecter) →
@@ -24,18 +26,17 @@ export function useOfflineMutation(characterId: MaybeRefOrGetter<number>) {
   async function offlineMutate(args: MutateArgs): Promise<'sent' | 'queued'> {
     const id = toValue(characterId)
     const hasBacklog = readQueue(id).length > 0
+    if (args.requiresConnection && (!online.value || hasBacklog)) throw new ConnectionRequiredError()
 
     if (online.value && !hasBacklog) {
       try {
-        const res = await $fetch(args.endpoint, {
-          method: args.method,
-          body: args.body as Record<string, unknown> | undefined,
-        })
+        const res = await $fetch(args.endpoint, getRequestOptions(args))
         args.onServerResponse?.(res)
         return 'sent'
       } catch (err) {
         // ofetch : une `response` présente = le serveur a répondu (erreur métier) → ne pas enfiler.
         if ((err as { response?: unknown })?.response) throw err
+        if (args.requiresConnection) throw new ConnectionRequiredError()
         // Sinon = échec réseau → on bascule sur la file.
       }
     }
@@ -45,6 +46,7 @@ export function useOfflineMutation(characterId: MaybeRefOrGetter<number>) {
       endpoint: args.endpoint,
       method: args.method,
       body: args.body,
+      query: args.query,
       dedupeKey: args.dedupeKey,
       label: args.label,
       baseVersion: getBaseVersion(id),

@@ -3,6 +3,7 @@ import {
   filterPlayCards,
   groupPlayCardsByCost,
   isPlayableFeature,
+  isSpentThisTurn,
   toFeatureCard,
   toItemCard,
   needsToAct,
@@ -112,6 +113,21 @@ describe('filtres et groupes', () => {
     expect(names(filterPlayCards(cards, { ...all, facets: ['cantrip'] }))).toEqual(['Décharge occulte'])
     expect(names(filterPlayCards(cards, { ...all, facets: ['melee'] }))).toEqual(['Dague'])
     expect(names(filterPlayCards(cards, { ...all, facets: ['short_rest', 'available'] }))).toEqual(['Second souffle'])
+  })
+
+  it('en combat, « Disponibles » écarte ce qui coûte une action déjà dépensée ce tour', () => {
+    const turn = { spentCosts: ['action'] as const, attacksLeft: 0 }
+    const available = names(filterPlayCards(cards, { ...all, facets: ['available'], turn }))
+    expect(available).toEqual(['Maléfice', 'Second souffle', 'Baguette'])
+    expect(isSpentThisTurn(cards[0]!, turn)).toBe(true)
+    expect(isSpentThisTurn(cards[0]!, null)).toBe(false)
+  })
+
+  it('l\'arme reste jouable tant que l\'action Attaque accorde encore des attaques', () => {
+    const dagger = cards[4]!
+    expect(isSpentThisTurn(dagger, { spentCosts: ['action'], attacksLeft: 1 })).toBe(false)
+    expect(isSpentThisTurn(cards[0]!, { spentCosts: ['action'], attacksLeft: 1 })).toBe(true)
+    expect(isSpentThisTurn(dagger, { spentCosts: ['action'], attacksLeft: 0 })).toBe(true)
   })
 
   it('« Sans S » garde les sorts qui n\'ont pas cette composante, et ce qui n\'est pas un sort', () => {

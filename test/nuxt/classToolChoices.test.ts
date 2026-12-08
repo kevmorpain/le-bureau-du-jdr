@@ -4,6 +4,7 @@ import * as schema from '../../server/db/schema'
 import { createCharacter, createCharacterSchema, CharacterValidationError } from '../../server/utils/characterCreate'
 import { characterLevelUp, levelUpSchema } from '../../server/utils/characterLevelUp'
 import { deriveChoiceProficiencies } from '../../server/utils/choicePicks'
+import { loadChoiceHistory } from '../../server/utils/choiceHistory'
 import { CLASS_PROFICIENCIES } from '../../shared/rules/classProficiencies'
 import { CLASS_PROFICIENCY_CARRIER_NAME, MULTICLASS_PROFICIENCY_CARRIER_NAME } from '../../server/db/seeds/data/proficiencyCarriers'
 import { bootstrapGoldenDb, OWNER, CLASS, SPECIES } from './fixtures/goldenMaster'
@@ -73,5 +74,35 @@ describe('outils au choix de classe — level-up', () => {
     const [row] = await db.select().from(schema.characterClasses)
       .where(and(eq(schema.characterClasses.characterSheetId, id), eq(schema.characterClasses.classId, BARD)))
     expect(row.level).toBe(1)
+  })
+})
+
+describe('historique des choix', () => {
+  it('rattache chaque pick à son porteur, à son niveau et à l\'effet qu\'il donne', async () => {
+    const { id } = await create(BARD, ['Luth', 'Flûte', 'Lyre'].map(value => ({ progressionId: startProgressionId, value })))
+    const history = await loadChoiceHistory(db, id)
+    expect(history.map(entry => entry.value)).toEqual(['Luth', 'Flûte', 'Lyre'])
+    expect(history[0]).toMatchObject({
+      kind: 'tool',
+      classLevel: null,
+      carrier: { name: CLASS_PROFICIENCY_CARRIER_NAME, featureType: 'proficiency_grant', classId: BARD },
+      effect: { type: 'tool_proficiency', value: 'Luth' },
+      optionName: null,
+    })
+  })
+
+  it('nomme l\'option choisie et ne prête aucun effet à un choix qui n\'est pas une maîtrise', async () => {
+    const { id } = await create(BARD)
+    const [carrier] = await db.insert(schema.features).values({ name: 'Manifestations', featureType: 'class_feature', classId: BARD, levelRequired: 2 }).returning()
+    const [option] = await db.insert(schema.features).values({ name: 'Vision du diable', featureType: 'invocation', levelRequired: 2 }).returning()
+    const [point] = await db.insert(schema.progression).values({ featureId: carrier.id, kind: 'invocations', count: { op: 'fixed', value: 1 }, optionSource: { type: 'feature_group', group: 'invocation' } }).returning()
+    await db.insert(schema.characterChoices).values({ characterSheetId: id, progressionId: point.id, classLevel: 2, selectedFeatureId: option.id })
+    const [entry] = await loadChoiceHistory(db, id)
+    expect(entry).toMatchObject({ kind: 'invocations', classLevel: 2, carrier: { name: 'Manifestations', levelRequired: 2 }, optionName: 'Vision du diable', effect: null })
+  })
+
+  it('ne renvoie rien pour un personnage sans choix', async () => {
+    const { id } = await create(CLASS.fighter)
+    expect(await loadChoiceHistory(db, id)).toEqual([])
   })
 })

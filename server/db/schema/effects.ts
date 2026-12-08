@@ -7,6 +7,7 @@ import type { SpeedBonusCondition } from '~~/shared/rules/speed'
 import type { WeaponBonusScope } from '~~/shared/rules/effectBonuses'
 import type { Formula } from '~~/shared/utils/formula'
 import type { RechargeType } from './features'
+import type { SpellSlotUse } from '~~/shared/rules/spellGrants'
 
 export type AbilityScoreKey = AbilityKey
 
@@ -47,6 +48,16 @@ export const choiceOptions = <K extends string>(
   from: ChoiceFrom<K> | undefined,
   all: readonly K[],
 ): K[] => (from === undefined || from === 'all' ? [...all] : from)
+
+export type StoreItemBonus
+  // Hit points equal to the points times the level of the spell, for one creature.
+  = | { kind: 'healing' }
+    // One die per point, once per spell of level 1 or more, for one creature hit or that failed its saving throw.
+    | { kind: 'damage', sides: number, damageType: DamageType }
+    // Armor class of the summoned creatures: one per point.
+    | { kind: 'summon_armor_class' }
+    // Whatever it holds, but only while it is equipped.
+    | { kind: 'no_material', spellName: string }
 
 export type Effect
   // `max` : plafond propre à la source (Pierre de Ioun : « pour un total maximum de 20 ») ; absent → le
@@ -92,7 +103,11 @@ export type Effect
     | { type: 'skill_bonus', value: { skill: string, bonusType: string, multiplier: number, condition: string } }
     | { type: 'skill_proficiency', value: { skill: SkillKey } }
     | { type: 'skill_expertise', value: { skill: SkillKey } }
-    | { type: 'spell_grant', value: { level: number, spellcastingAbility: AbilityScoreKey, spellName: string, countPerLongRest: number, unlockLevel?: number } }
+    // The armor class cannot be lower, whatever the armor.
+    | { type: 'armor_class_minimum', value: { minimum: number } }
+    // `countPerLongRest`: casts at `level` per long rest; `null`: at will. `slotUse` comes last, as migration 0193 adds it:
+    // the seeds find a shared row by its exact JSON.
+    | { type: 'spell_grant', value: { level: number, spellcastingAbility: AbilityScoreKey, spellName: string, countPerLongRest: number | null, unlockLevel?: number, slotUse: SpellSlotUse } }
     // Sort de domaine / de serment / de cercle : toujours préparé, hors de la limite quotidienne ; `unlockLevel` =
     // niveau de classe ; `terrain` : seulement pour le personnage qui a choisi ce terrain (Cercle de la terre).
     | { type: 'always_prepared_spell', value: { spellName: string, unlockLevel: number, terrain?: string } }
@@ -148,6 +163,8 @@ export type Effect
     | { type: 'beast_shape', value: { tiers: { fromClassLevel: number, maxChallenge: number, flying: boolean, swimming: boolean }[], hoursDivisor: number } }
     // Remplace la colonne FP du tableau des paliers (Cercle de la lune) ; les autres restrictions demeurent.
     | { type: 'beast_shape_challenge', value: { maxChallenge: Formula } }
+    // Only read from the object in use of a point store (`shared/rules/pointStore.ts`), never as worn equipment.
+    | { type: 'store_item_bonus', value: StoreItemBonus }
 
 export type EffectType = Effect['type']
 export type EffectValue = Effect['value']

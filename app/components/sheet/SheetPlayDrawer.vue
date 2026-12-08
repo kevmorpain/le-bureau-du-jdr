@@ -117,6 +117,7 @@
           v-if="detail.rollTableId"
           :key="detail.rollTableId"
           :roll-table-id="detail.rollTableId"
+          :character-sheet-id="characterSheetId"
         />
 
         <div
@@ -135,7 +136,7 @@
               type="button"
               role="radio"
               :aria-checked="slot.key === selectedSlotKey"
-              :disabled="slot.current === 0"
+              :disabled="!slot.isAvailable"
               class="ds-bevel ds-shape-corner drawer__slot"
               :class="{ 'drawer__slot--on': slot.key === selectedSlotKey }"
               @click="selectedSlotKey = slot.key"
@@ -150,9 +151,10 @@
                   :style="slot.damageType ? { color: `var(--color-${slot.damageType})` } : undefined"
                 >{{ slot.effect }}</span>
                 <DsCounter
-                  :model-value="slot.current"
-                  :max="slot.max"
-                  :aria-label="$t('ds.count_of', { value: slot.current, max: slot.max })"
+                  v-if="slot.uses"
+                  :model-value="slot.uses.current"
+                  :max="slot.uses.max"
+                  :aria-label="$t('ds.count_of', { value: slot.uses.current, max: slot.uses.max })"
                   readonly
                 />
               </span>
@@ -198,7 +200,8 @@ import type { PlayAction, PlayActionKey, PlayDetail } from '~/composables/charac
 import type { PlayCard } from '~/utils/playCards'
 import { SPELL_COMPONENT_KEYS } from '~/utils/spellComponents'
 
-const { card, detail, actions, warning = null } = defineProps<{
+const { characterSheetId, card, detail, actions, warning = null } = defineProps<{
+  characterSheetId: number
   card: PlayCard
   detail: PlayDetail
   actions: PlayAction[]

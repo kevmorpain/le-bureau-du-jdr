@@ -11,6 +11,10 @@
 | `concentratingSpellId`, `concentratingOn` | DB (`character_sheets`) | Sort du catalogue (clé étrangère) ou libellé libre, jamais les deux |
 | `spellSlots` | DB (`character_spell_slots`) | Persistance cross-session |
 | `currentHitDie` (dés de vie restants) | DB (`character_sheets`, JSON) | Persistance cross-session ; rendus par le repos long (`shared/rules/hitDice.ts`) |
+| Points de sort, lancements gratuits et options à coût d'une classe à points | DB (`character_features.currentUses`, dépensé) | Réserves de classe ordinaires ; **exception** : pour une réserve secondaire (`meta.pointStore`), c'est ce qu'elle contient ([D46](decisions.md#d46)), lu comme 0 si l'objet qu'elle demande manque ([D50](decisions.md#d50)) |
+| Objet actif d'une réserve secondaire | DB (`character_inventory.store_feature_id`, un par fiche et par capacité) | Suit l'objet : le retirer retire le lien. Un objet inerte n'est pas enregistré, il se déduit ([D50](decisions.md#d50)) |
+| Capacités et sorts donnés par l'espèce, l'historique ou un don | computed (serveur) | Suivent le niveau, les choix et l'historique ; `character_features` ne garde que les utilisations ([D47](decisions.md#d47)) |
+| Lancements d'un sort donné (Magie drow, *Faveur des fées*…) | DB (`character_spell_uses`, dépensé) | Un compteur par capacité et par sort, servi avec la fiche et remis à zéro au repos long ; chaque envoi contient le total, sans double décompte hors ligne ([D48](decisions.md#d48)) |
 | `notes` (notes de session) | DB (`character_sheets`) | Persistance cross-device, cross-session |
 | `temporaryEffects` (bénédictions, malédictions…) | DB (`character_sheets`, JSON) | Peut durer plusieurs séances : cross-device, contrairement aux états d'encounter |
 | Identité & description (`age`, `height`, `weight`, `eyes`, `hair`, `skin`, `deity`, `backstory`, `allies`, `portraitUrl`) | DB (`character_sheets`) | Description du personnage, saisie à la création ou sur la fiche |
@@ -19,6 +23,8 @@
 | `preferences` (compte) | DB (`users`, JSON nullable) | Défauts du joueur, via `/api/account/preferences` |
 | Fiche d'un survivant Ker Nethalas (jauges, compétences, résistances, état en cours, run, provisions, textes) | DB (`kn_characters`, compétences, résistances, état en cours, run et provisions en JSON) | Suit le survivant d'un appareil à l'autre ; sauvegarde par PUT avec debounce d'une seconde, sans file hors-ligne : [ker-nethalas-decisions.md](ker-nethalas-decisions.md) (KN10) |
 | Contenu du livre Ker Nethalas (Maîtrises, bestiaire, tables…), commun à tous les comptes | DB (`kn_content`, un jeu de données JSON par ligne) | Chargé depuis des fichiers privés hors du dépôt par `npm run kn:content` ; jamais versionné : [ker-nethalas-decisions.md](ker-nethalas-decisions.md) (KN27) |
+| Accès d'un compte au contenu privé | DB (`content_pack_users`) | Relu à chaque requête, jamais gardé en session ni en cache ; le client n'en retient que « oui » ou « non », en mémoire ([D49](decisions.md#d49)) |
+| Brouillon de création, copies des fiches et files hors ligne | localStorage | Effacés à la déconnexion et au changement de compte ; les fiches qui ont des modifications en attente sont mises de côté (`app/utils/accountStorage.ts`, [D49](decisions.md#d49)) |
 | `activeConditions` | localStorage | État d'encounter, remis à zéro entre sessions |
 | `disabledConditions` | localStorage | États présents mais désactivés : leurs conséquences sont levées ([D41](decisions.md#d41)) |
 | `conditionRounds` | localStorage | Rounds restants des états à durée, décomptés au « Nouveau tour » |
@@ -74,7 +80,8 @@ Pour exposer un nouveau champ via ce pattern :
 Pour les données avec leur propre table et leur propre endpoint (ex. `character_spell_slots`,
 `PUT /api/character_sheets/{id}/spell-slots`), le composable de domaine initialise son état depuis
 la fiche, puis le synchronise par un watcher dédié (debounce 500 ms) — référence :
-`useCharacterSpellcasting.ts`. L'écriture passe par `offlineMutate` (file hors-ligne, avec une
+`useCharacterSpellcasting.ts`. Ne reconstruire cet état que si ses sources changent (`watch` sur des sources
+précises, pas `watchEffect`) : sinon, un autre changement de la fiche annule les dépenses pas encore relues. L'écriture passe par `offlineMutate` (file hors-ligne, avec une
 `dedupeKey` pour qu'un état complet remplace le précédent en file) après un snapshot local, et est
 sautée quand l'état ne diffère pas de celui du serveur.
 
@@ -134,6 +141,20 @@ résolu.
 Toute mutation sur `characterSheet.value` (y compris les sous-objets) déclenche un PUT après 2 secondes d'inactivité (au plus 10 s en saisie continue). C'est le mécanisme central de persistance pour les données de la table `character_sheets` et ses relations directes (`classes`, etc.).
 
 `useAutoSave` n'a qu'un PUT en vol à la fois (une modif arrivée pendant l'envoi en relance un autre après coup) et vide la sauvegarde en attente quand l'onglet est masqué ou la page quittée. Son `status` (`idle` / `saving` / `saved` / `error`) est fourni par `autoSaveStatusKey` ; `useSaveState` le combine à la file hors ligne en un seul état, lu par `DsSaveIndicator`.
+
+## Suppressions : jamais de corps
+
+Sur Cloudflare, Nitro ne transmet le corps que des `POST`, `PUT` et `PATCH`. Une route `DELETE` qui en lit un l'attend
+sans fin : le Worker répond 500, alors que Vitest ne voit rien. Une route `DELETE` trouve donc sa cible dans son chemin
+(`inventory/{entryId}`) ou dans sa requête (`spells?spellId=…`), lue avec `getValidatedQuery`.
+
+Côté client, le type de `offlineMutate` refuse un `body` sur un `DELETE` : la cible passe dans `query`, gardée à part de
+`endpoint`, dont `conflictGroupOf` tire le groupe affiché en cas de conflit. L'envoi direct et le rejeu de la file
+construisent leur requête avec `getRequestOptions` (`app/utils/offlineQueue.ts`). Cette fonction envoie aussi comme
+`query` le corps d'une suppression mise en file par une version plus ancienne de l'app, qui bloquerait sinon la file.
+
+`test/unit/deleteRoutes.test.ts` garde le contrat : ni une route `DELETE`, ni un middleware ne lit de corps, même par un
+utilitaire de `server/utils`. `test/nuxt/offlineDeletes.test.ts` couvre l'envoi direct, le rejeu et l'ancien format.
 
 ## Version de la fiche et garde-fou anti-écrasement
 

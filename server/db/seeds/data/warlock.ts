@@ -2,6 +2,7 @@ import { fixed, lookup } from '~~/shared/utils/formula'
 import type { FeatureDef, SubclassDef } from '../lib/seedClass'
 import { INVOCATIONS_KNOWN, warlockPactBoonFeatures } from './warlock_progression'
 import { asiFeatures } from './asi'
+import { patronSpellsDescription } from './warlockPatronSpells'
 
 // Pact Magic slot tables (PHB 5e)
 // Index = class_level - 1 (levels 1–20)
@@ -110,19 +111,14 @@ Emplacements de sorts : vos emplacements de sorts de Magie de pacte se rechargen
 export const grandAncienFeatures: FeatureDef[] = [
   {
     name: 'Sorts étendus',
-    description: `Le Grand Ancien vous permet d'apprendre certains sorts supplémentaires lorsque vous atteignez certains niveaux d'occultiste. Ces sorts comptent pour vous comme des sorts d'occultiste mais n'entrent pas dans le nombre de sorts d'occultiste que vous connaissez.
-
-Niveaux 1-2 : Murmures dissonants, Rire hideux de Tascha
-Niveaux 3-4 : Détection des pensées, Fantasme
-Niveaux 5-6 : Clairvoyance, Envoi de message
-Niveaux 7-8 : Tentacules noirs, Domination de bête
-Niveaux 9-10 : Domination de monstre, Vision lucide`,
+    description: patronSpellsDescription('Le Grand Ancien'),
     featureType: 'subclass_feature' as const,
     levelRequired: 1,
     maxUsesFormula: null,
     actionType: null,
     rechargeType: null,
     effects: [],
+    meta: { sheetDisplay: 'progression' },
   },
   {
     name: 'Esprit éveillé',
@@ -155,6 +151,7 @@ Niveaux 9-10 : Domination de monstre, Vision lucide`,
     effects: [
       { type: 'damage_resistance', value: { damageType: 'psychic' } },
     ],
+    meta: { sheetDisplay: 'reminder' },
   },
   {
     name: 'Asservissement',
@@ -183,19 +180,14 @@ export const warlockSubclasses: SubclassDef[] = [
     features: [
       {
         name: 'Liste de sorts étendus',
-        description: `Le Fiélon vous permet d'apprendre certains sorts supplémentaires :
-
-Niveaux 1-2 : Injonction, Mains brûlantes
-Niveaux 3-4 : Cécité/Surdité, Rayon ardent
-Niveaux 5-6 : Boule de feu, Nuage nauséabond
-Niveaux 7-8 : Bouclier de feu, Mur de feu
-Niveaux 9-10 : Colonne de flamme, Sanctification`,
+        description: patronSpellsDescription('Le Fiélon'),
         featureType: 'subclass_feature' as const,
         levelRequired: 1,
         actionType: null,
         rechargeType: null,
         maxUsesFormula: null,
         effects: [],
+        meta: { sheetDisplay: 'progression' },
       },
       {
         name: 'Bénédiction du ténébreux',
@@ -245,19 +237,14 @@ Niveaux 9-10 : Colonne de flamme, Sanctification`,
     features: [
       {
         name: 'Liste de sorts étendus',
-        description: `L'Archifée vous permet d'apprendre certains sorts supplémentaires :
-
-Niveaux 1-2 : Lueurs féeriques, Sommeil
-Niveaux 3-4 : Apaisement des émotions, Force fantasmagorique
-Niveaux 5-6 : Clignotement, Croissance végétale
-Niveaux 7-8 : Domination de bête, Invisibilité suprême
-Niveaux 9-10 : Apparence trompeuse, Domination de personne`,
+        description: patronSpellsDescription('L\'Archifée'),
         featureType: 'subclass_feature' as const,
         levelRequired: 1,
         actionType: null,
         rechargeType: null,
         maxUsesFormula: null,
         effects: [],
+        meta: { sheetDisplay: 'progression' },
       },
       {
         name: 'Présence féerique',

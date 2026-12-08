@@ -1,6 +1,15 @@
+import type { SpellGrant } from '~~/shared/rules/spellGrants'
 import { useSheetResource } from './useSheetResource'
 
-export type CharacterSpellWithSpell = CharacterSpell & { spell: Spell }
+// The server derives these: the spell may not be stored on the sheet.
+export type CharacterSpellWithSpell = Omit<CharacterSpell, 'source'> & {
+  source: CharacterSpell['source'] | 'background'
+  spell: Spell
+  alwaysPrepared?: boolean
+  freeCast?: boolean
+  grants?: SpellGrant[]
+  isGrantOnly?: boolean
+}
 
 type SlotState = { max: number, current: number }
 type SlotsByType = {
@@ -86,7 +95,7 @@ export const useCharacterSpells = (
     }
   }
 
-  const addSpell = async (spellId: number, classId: number | null = null) => {
+  const addSpell = async (spellId: number, classId: number | null = null, { isPrivate = false } = {}) => {
     // Pas d'objet Spell complet ici pour un insert optimiste → en ligne on refresh, hors-ligne
     // le sort apparaît à la réconciliation post-synchro (le slideover n'émet que l'id).
     const outcome = await offlineMutate({
@@ -95,20 +104,24 @@ export const useCharacterSpells = (
       body: [{ spellId, classId, isKnown: true, isPrepared: false }],
       dedupeKey: `spell:${spellId}`,
       label: 'Sort ajouté',
+      requiresConnection: isPrivate,
     })
     if (outcome === 'sent') await refreshSpells()
   }
 
   const removeSpell = async (spellId: number) => {
     // The fetched list is a shallow ref: only a new array is seen.
+    const isGiven = !!characterSpells.value?.find(cs => cs.spellId === spellId)?.grants?.length
     characterSpells.value = (characterSpells.value ?? []).filter(cs => cs.spellId !== spellId)
-    await offlineMutate({
+    const outcome = await offlineMutate({
       endpoint: `/api/character_sheets/${characterId.value}/spells`,
       method: 'DELETE',
-      body: { spellId },
+      query: { spellId },
       dedupeKey: `spell:${spellId}`,
       label: 'Sort retiré',
     })
+    // Only the class forgets it: the server still derives what gives it.
+    if (isGiven && outcome === 'sent') await refreshSpells()
   }
 
   const castSpell = (slotLevel: number, slotType: SlotType = 'spellcasting') => {

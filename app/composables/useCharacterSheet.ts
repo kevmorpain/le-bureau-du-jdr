@@ -167,10 +167,13 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     // Les features de lignée sont badgées avec le nom de la lignée, pas celui de l'espèce de base.
     const lineageName = (classes.species.value as { lineageName?: string | null } | undefined)?.lineageName ?? null
 
+    // The server adds a row for each trait with uses: it only counts them.
+    const isTrait = (f: { featureType: string }) => f.featureType === 'species_trait' || f.featureType === 'lineage_feature'
+    const traitUses = new Map(resolvedFeatures.value.filter(isTrait).map(f => [f.id, f]))
     const speciesItems = classes.speciesTraits.value.map(f => ({
       ...f,
-      currentUses: 0,
-      maxUses: null as number | null,
+      currentUses: traitUses.get(f.id)?.currentUses ?? 0,
+      maxUses: traitUses.get(f.id)?.maxUses ?? null,
       picks: [] as string[],
       effects: (f.featureEffects?.map(fe => fe.effect).filter(Boolean) ?? []) as Effect[],
       origin: {
@@ -179,11 +182,14 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
       },
     }))
 
-    const classItems = resolvedFeatures.value.map((f) => {
+    const classItems = resolvedFeatures.value.filter(f => !isTrait(f)).map((f) => {
       let label = ''
       let kind: 'class' | 'subclass' = 'class'
-      if (f.featureType === 'class_feature') {
-        label = ccs.find(c => c.classId === f.classId)?.class?.name ?? ''
+      if (f.source === 'background' || f.featureType === 'background_feature') {
+        label = 'Historique'
+      } else if (f.featureType === 'class_feature') {
+        // A feat may give an option of a class that the character does not have.
+        label = ccs.find(c => c.classId === f.classId)?.class?.name ?? (f.tag === 'class_option' ? 'Don' : '')
       } else if (f.featureType === 'subclass_feature') {
         kind = 'subclass'
         label = ccs.find(c => c.subclass?.id === f.subclassId)?.subclass?.name ?? ''
@@ -477,6 +483,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     allCharacterFeatures,
     classTraits,
     resourceGroups,
+    formulaContext,
     featuresEndingWhenUnconscious,
     featuresLapsingWithoutCombat,
     spellcastingBlockedWarning,
@@ -547,6 +554,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     setPreference: prefs.setPreference,
     // Effets temporaires
     temporaryEffects: temporary.temporaryEffects,
+    temporaryEffectSources: temporary.temporaryEffectSources,
     saveTemporaryEffect: temporary.saveTemporaryEffect,
     toggleTemporaryEffect: temporary.toggleTemporaryEffect,
     removeTemporaryEffect: temporary.removeTemporaryEffect,
@@ -559,6 +567,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     pactMagicAbility: spellcasting.pactMagicAbility,
     statsForCasterClass: spellcasting.statsForCasterClass,
     statsForSpell: spellcasting.statsForSpell,
+    statsForGrant: spellcasting.statsForGrant,
     spellcasterClasses: spellcasting.spellcasterClasses,
     activeCasterClass: spellcasting.activeCasterClass,
     selectedCasterClassId,
@@ -577,6 +586,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     refreshSpells: spells.refreshSpells,
     // Inventaire & combat
     inventory: inventoryLayer.inventory,
+    activeItemSources: inventoryLayer.activeItemSources,
     proficiencyOverrides: overrides.proficiencyOverrides,
     equippedWeaponStats: inventoryLayer.equippedWeaponStats,
     equippedBodyArmor: inventoryLayer.equippedBodyArmor,
@@ -611,6 +621,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     // Historique & description
     backgrounds: background.backgrounds,
     selectedBackground: background.selectedBackground,
+    backgroundEffects,
     personalityTraits: background.personalityTraits,
     ideals: background.ideals,
     bonds: background.bonds,

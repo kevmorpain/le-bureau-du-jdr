@@ -72,6 +72,25 @@
             />
           </span>
         </div>
+        <div
+          v-if="freeCasts.length"
+          class="slots"
+        >
+          <span class="ds-label">{{ $t('sheet.grimoire.free_casts') }}</span>
+          <span
+            v-for="row in freeCasts"
+            :key="row.featureId"
+            class="slots__group"
+          >
+            <b>{{ $t('sheet.play.slot.free', { name: row.name, level: row.spellLevel }) }}</b>
+            <DsCounter
+              :model-value="row.remaining"
+              :max="row.max"
+              :aria-label="$t('sheet.grimoire.slots_of', { level: row.name, value: row.remaining, max: row.max })"
+              readonly
+            />
+          </span>
+        </div>
         <p
           v-if="preparedLimit !== null"
           class="prepared"
@@ -134,11 +153,11 @@
 
         <section
           v-for="group in groups"
-          :key="group.level"
+          :key="group.key"
           class="group"
-          :aria-label="levelLabel(group.level)"
+          :aria-label="group.label"
         >
-          <DsGroupTitle :label="levelLabel(group.level)" />
+          <DsGroupTitle :label="group.label" />
           <button
             v-for="cs in group.spells"
             :key="cs.spellId"
@@ -165,7 +184,7 @@
               />
               {{ cs.spell.castingTime }}
             </span>
-            <span class="spell-row__cell wide">{{ formatRange(cs.spell.range) }}</span>
+            <span class="spell-row__cell wide">{{ formatSpellRange(cs.spell) }}</span>
             <span class="spell-row__cell wide">{{ cs.spell.duration }}</span>
             <span class="spell-row__traits wide">
               <span
@@ -183,7 +202,7 @@
                 :size="11"
               />{{ $t('sheet.grimoire.flags.ritual') }}</span>
               <DsBadge
-                v-if="statusOf(cs) === 'prepared' || statusOf(cs) === 'always'"
+                v-if="BADGE_STATUSES.includes(statusOf(cs))"
                 :label="$t(`sheet.grimoire.statuses.${statusOf(cs)}`)"
                 variant="equipped"
               />
@@ -195,6 +214,7 @@
 
     <SheetPlayDrawer
       v-if="selectedSpell && selectedCard && selectedDetail"
+      :character-sheet-id="characterSheet.id"
       :card="selectedCard"
       :detail="selectedDetail"
       :actions="[]"
@@ -253,12 +273,15 @@ import type { CharacterSpellWithSpell } from '~/composables/character/useCharact
 import { hasAvailableSlot } from '~/composables/character/useCharacterSpells'
 import type { SlotsByType } from '~/composables/character/useCharacterSpellcasting'
 import { usePlayCardDetails } from '~/composables/character/usePlayCardDetails'
+import { useGrantedCasting } from '~/composables/character/useGrantedCasting'
+import { usePointCasting } from '~/composables/character/usePointCasting'
 import { usePreparedSpells } from '~/composables/character/usePreparedSpells'
 import { useSpellCasting } from '~/composables/character/useSpellCasting'
 import { toSpellCard } from '~/utils/playCards'
 import { SPELL_COMPONENT_KEYS, isCastableWithout, type SpellComponentKey } from '~/utils/spellComponents'
 import { spellSourceLabel } from '~/utils/spellSources'
 import { spellCostTagOf } from '~~/shared/rules/actionCost'
+import { isClassSpell } from '~~/shared/rules/spellGrants'
 import { conditionLabels } from '~~/shared/utils/labels'
 import { matchesSearch } from '~~/shared/utils/search'
 
@@ -272,7 +295,10 @@ const {
   blockingConditions, armorSpellcastingWarning,
 } = sheet
 const spellCasting = useSpellCasting(characterSheet, { ...sheet, spellSlots })
-const { getDetail } = usePlayCardDetails({ ...sheet, spellSlots, spellCasting })
+const pointCasting = usePointCasting(characterSheet, sheet)
+const { freeCasts } = pointCasting
+const grantedCasting = useGrantedCasting(characterSheet, { ...sheet, spellSlots })
+const { getDetail } = usePlayCardDetails({ ...sheet, spellSlots, spellCasting, pointCasting, grantedCasting })
 const { getPreparedLimit, getPreparedCount, preparedLimit, preparedCount } = usePreparedSpells(characterSheet, sheet)
 
 const casterRows = computed(() => spellcasterClasses.value.map((caster) => {
@@ -296,6 +322,11 @@ const spells = computed<CharacterSpellWithSpell[]>(() => characterSpells.value ?
 
 const levelLabel = (spellLevel: number) =>
   spellLevel === 0 ? t('sheet.grimoire.cantrips') : t('sheet.grimoire.level', { level: spellLevel })
+
+const getFreeCastLabel = (spellLevel: number) => {
+  const name = freeCasts.value.find(cast => cast.spellLevel === spellLevel)?.name
+  return name ? t('sheet.play.slot.free', { name, level: spellLevel }) : levelLabel(spellLevel)
+}
 
 const level = ref<number | 'all'>('all')
 const levelOptions = computed(() => {
@@ -329,9 +360,18 @@ const groups = computed(() => {
       && isCastableWithout(cs.spell.components, missingComponents.value)
       && matchesSearch(cs.spell.name, search.value))
     .sort((a, b) => a.spell.name.localeCompare(b.spell.name, 'fr'))
-  return [...new Set(visible.map(cs => cs.spell.level))]
-    .sort((a, b) => a - b)
-    .map(spellLevel => ({ level: spellLevel, spells: visible.filter(cs => cs.spell.level === spellLevel) }))
+  const toGroups = (list: CharacterSpellWithSpell[], prefix: string, getLabel: (spellLevel: number) => string) =>
+    [...new Set(list.map(cs => cs.spell.level))]
+      .sort((a, b) => a - b)
+      .map(spellLevel => ({
+        key: `${prefix}-${spellLevel}`,
+        label: getLabel(spellLevel),
+        spells: list.filter(cs => cs.spell.level === spellLevel),
+      }))
+  return [
+    ...toGroups(visible.filter(cs => !cs.freeCast), 'level', levelLabel),
+    ...toGroups(visible.filter(cs => cs.freeCast), 'free', getFreeCastLabel),
+  ]
 })
 
 const schoolOf = (cs: CharacterSpellWithSpell) => {
@@ -339,9 +379,11 @@ const schoolOf = (cs: CharacterSpellWithSpell) => {
   return school ? t(`schools.${school}`) : ''
 }
 
-type SpellStatus = 'always' | 'prepared' | 'unprepared' | 'known'
+type SpellStatus = 'always' | 'free' | 'prepared' | 'unprepared' | 'known'
+const BADGE_STATUSES: readonly SpellStatus[] = ['always', 'free', 'prepared']
 const statusOf = (cs: CharacterSpellWithSpell): SpellStatus => {
   if (cs.alwaysPrepared) return 'always'
+  if (cs.freeCast) return 'free'
   if (cs.spell.level === 0 || !spellCasting.isPreparationNeeded(cs)) return 'known'
   return cs.isPrepared ? 'prepared' : 'unprepared'
 }
@@ -364,7 +406,8 @@ const selectedCard = computed(() => {
     spellId: cs.spellId,
     isArcanum: spellCasting.isArcanumSpell(cs),
     isRitualOnly: spellCasting.isRitualOnly(cs),
-    hasSlotAvailable: hasAvailableSlot(spellSlots.value, cs.spell.level),
+    hasSlotAvailable: grantedCasting.canCastByGrant(cs)
+      || (spellCasting.canPayCast(cs) && (pointCasting.usesPoints(cs) ? pointCasting.canPay(cs) : hasAvailableSlot(spellSlots.value, cs.spell.level))),
     arcanumUses: arcanumRemaining === null ? null : { max: 1, remaining: arcanumRemaining },
     spell: cs.spell,
   })
@@ -393,7 +436,8 @@ const selectedActions = computed(() => {
       isDisabled: status === 'unprepared' && isPreparedFull.value,
     })
   }
-  if (status !== 'always') actions.push({ key: 'remove', label: t('sheet.grimoire.actions.remove'), variant: 'secondary', isDisabled: false })
+  // Derived: there is nothing to remove, unless a class also knows it.
+  if (status !== 'always' && status !== 'free' && (!cs.grants?.length || isClassSpell(cs))) actions.push({ key: 'remove', label: t('sheet.grimoire.actions.remove'), variant: 'secondary', isDisabled: false })
   return actions
 })
 

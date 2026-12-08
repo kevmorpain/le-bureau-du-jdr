@@ -1,4 +1,4 @@
-import { index, sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
+import { index, sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { relations, sql } from 'drizzle-orm'
 import type { AbilityKey } from '~~/shared/rules/abilities'
 import type { DamageType } from '~~/shared/rules/damageTypes'
@@ -7,6 +7,7 @@ import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
 import magicSchools from './magic_schools'
 import rollTables from './roll_tables'
+import contentPacks from './content_packs'
 import spellClasses from './spell_classes'
 
 export enum SpellComponent {
@@ -77,6 +78,10 @@ const spells = sqliteTable('spells', {
   level: integer('level').notNull(),
   castingTime: text('casting_time').notNull(),
   range: integer('range').notNull(),
+  // NULL: deduced from the range (`isTouchSpell`).
+  isTouch: integer('is_touch', { mode: 'boolean' }),
+  // Shown instead of a range that no number tells (sight, special).
+  rangeLabel: text('range_label'),
   components: text('components', { mode: 'json' })
     .$type<SpellComponent[]>()
     .default(sql`(json_array())`)
@@ -94,6 +99,10 @@ const spells = sqliteTable('spells', {
   ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
 
   source: text('source').$type<Source>().notNull().default('core'),
+
+  packId: integer('pack_id').references(() => contentPacks.id),
+
+  contentKey: text('content_key'),
 
   schoolId: integer('school_id').references(() => magicSchools.id).notNull(),
 
@@ -121,6 +130,7 @@ const spells = sqliteTable('spells', {
   deletedAt: text('deleted_at'),
 }, table => [
   index('idx_spells_school').on(table.schoolId),
+  uniqueIndex('spells_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`),
 ])
 
 export const spellsRelations = relations(spells, ({ one, many }) => ({

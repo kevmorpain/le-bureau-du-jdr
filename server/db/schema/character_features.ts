@@ -4,7 +4,7 @@ import characterSheets from './character_sheets'
 import features from './features'
 import type { AbilityScoreKey } from './effects'
 
-export type CharacterFeatureSource = 'asi' | 'bonus' | 'class' | 'subclass' | 'species' | 'invocation'
+export type CharacterFeatureSource = 'asi' | 'bonus' | 'class' | 'subclass' | 'species' | 'background' | 'invocation'
 
 // Choix enregistrés d'un don : caractéristique (demi-don, Résilient), sort de niveau 1 (Faveur des
 // fées), maîtrises au choix (Doué → compétences + outils) ou langues (Linguiste). Miroir de `featChoicesSchema`.

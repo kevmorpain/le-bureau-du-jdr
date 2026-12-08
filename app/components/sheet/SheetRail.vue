@@ -155,6 +155,19 @@
       </div>
     </DsBlock>
 
+    <DsBlock :ribbon="$t('sheet.character.skills')">
+      <DsLinkButton
+        class="rail__toggle"
+        :label="$t(areSkillsShown ? 'sheet.rail.collapse' : 'sheet.rail.skills_show')"
+        :aria-expanded="areSkillsShown"
+        @click="areSkillsShown = !areSkillsShown"
+      />
+      <SheetSkillList
+        v-if="areSkillsShown"
+        :character-sheet="characterSheet"
+      />
+    </DsBlock>
+
     <DsBlock
       :ribbon="$t('sheet.rail.effects')"
       class="rail__effects"
@@ -273,6 +286,8 @@ const detailLines = computed(() => {
   if (detail.value === 'speed') return [speedDetail.value, ...speedModifiers.value]
   return []
 })
+
+const areSkillsShown = ref(true)
 
 const { isActive: isInCombat, endCombat } = useCombatTurn(characterSheet)
 
@@ -494,6 +509,8 @@ const effects = computed<RailEffect[]>(() => [
 }
 
 .rail__actions > * { flex: 1 1 auto; }
+
+.rail__toggle { align-self: flex-end; }
 
 /* Fills the free height, but never below its effects: past that, the rail itself scrolls. */
 .rail__effects {

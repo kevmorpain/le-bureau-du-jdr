@@ -3,6 +3,8 @@ import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
 import { CharacterValidationError } from '~~/server/utils/characterCreate'
 import { loadSheetRelations, sheetHitPointsOf } from '~~/server/utils/characterSheetLoader'
+import { profBonusAtLevel } from '~~/shared/rules/math'
+import { getHitDiceExchange, getHitDiceExchangeGain } from '~~/shared/rules/spellPoints'
 import { hitDiceTotals, recoverHitDice } from '~~/shared/rules/hitDice'
 import { diceBounds, rollDice } from '~~/shared/rules/dice'
 import { resourceFeaturesOf, restRecovery } from '~~/shared/rules/classResources'
@@ -19,6 +21,11 @@ export const restSchema = z.object({
     count: z.number().int().min(0),
     healAmount: z.number().int().min(0),
   })).optional().default([]),
+  // Hit dice rolled for points instead of hit points, on a short rest.
+  hitDiceExchange: z.object({
+    featureId: z.number().int().positive(),
+    rolls: z.array(z.number().int().min(1)).min(1).max(20),
+  }).optional(),
   // Conditions : un repos long réduit l'épuisement de 1 « à condition que la créature ait aussi mangé et bu ».
   fedAndWatered: z.boolean().optional().default(true),
   // Charges rolled at the table for items recharged by dice; the server rolls the others.
@@ -38,7 +45,7 @@ export interface RestResult {
 }
 
 export async function characterRest(db: Db, characterSheetId: number, input: RestInput, rng: () => number = Math.random): Promise<RestResult> {
-  const { type, hitDiceSpent = [], fedAndWatered = true, rechargeRolls = [] } = input
+  const { type, hitDiceSpent = [], hitDiceExchange, fedAndWatered = true, rechargeRolls = [] } = input
 
   const characterSheet = await loadSheetRelations(db, characterSheetId)
   if (!characterSheet) throw new CharacterValidationError('Personnage introuvable.')
@@ -78,6 +85,41 @@ export async function characterRest(db: Db, characterSheetId: number, input: Res
       .where(and(
         eq(schema.characterFeatures.characterSheetId, characterSheetId),
         eq(schema.characterFeatures.featureId, featureId),
+      )))
+  }
+
+  if (hitDiceExchange) {
+    if (type !== 'short') throw new CharacterValidationError('Cet échange de dés de vie se fait pendant un repos court.')
+    const { abilityModifiers, totalLevel } = sheetHitPointsOf(characterSheet)
+    const exchange = getHitDiceExchange(resourceFeatures, characterSheet.classes ?? [], {
+      level: totalLevel,
+      class_level: totalLevel,
+      prof_bonus: profBonusAtLevel(totalLevel),
+      str_mod: abilityModifiers.str,
+      dex_mod: abilityModifiers.dex,
+      con_mod: abilityModifiers.con,
+      int_mod: abilityModifiers.int,
+      wis_mod: abilityModifiers.wis,
+      cha_mod: abilityModifiers.cha,
+    })
+    const { featureId, rolls } = hitDiceExchange
+    if (exchange?.featureId !== featureId) throw new CharacterValidationError('Ce personnage ne peut pas échanger de dés de vie.')
+    if (rolls.length > exchange.remaining) throw new CharacterValidationError(`Trop de dés de vie échangés (${rolls.length} pour ${exchange.remaining}).`)
+    if (rolls.some(roll => roll > Number(exchange.die))) throw new CharacterValidationError(`Un jet dépasse le d${exchange.die}.`)
+    // The dice left are not checked: the client saves them apart, and offline that save may be sent before this rest.
+    const gain = getHitDiceExchangeGain(rolls, abilityModifiers.con)
+    const pool = resourceFeatures.filter(f => f.meta?.resource === exchange.resource).map(f => f.id)
+    stmts.push(db.update(schema.characterFeatures)
+      .set({ currentUses: sql`${schema.characterFeatures.currentUses} + ${rolls.length}` })
+      .where(and(
+        eq(schema.characterFeatures.characterSheetId, characterSheetId),
+        eq(schema.characterFeatures.featureId, featureId),
+      )))
+    stmts.push(db.update(schema.characterFeatures)
+      .set({ currentUses: sql`MAX(0, ${schema.characterFeatures.currentUses} - ${gain})` })
+      .where(and(
+        eq(schema.characterFeatures.characterSheetId, characterSheetId),
+        inArray(schema.characterFeatures.featureId, pool),
       )))
   }
 
@@ -137,6 +179,7 @@ export async function characterRest(db: Db, characterSheetId: number, input: Res
     stmts.push(db.update(schema.characterSpellSlots)
       .set({ used: 0, created: 0 })
       .where(eq(schema.characterSpellSlots.characterSheetId, characterSheetId)))
+    stmts.push(db.delete(schema.characterSpellUses).where(eq(schema.characterSpellUses.characterSheetId, characterSheetId)))
   }
 
   // Soin par dés de vie — DOIT rester APRÈS le repos long (cf. dépendance d'ordre en tête).

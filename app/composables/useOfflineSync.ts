@@ -1,6 +1,7 @@
 import { useOnline } from '@vueuse/core'
 import {
   enqueueMutation,
+  getRequestOptions,
   listQueuedCharacterIds,
   readQueue,
   removeMutation,
@@ -70,7 +71,7 @@ async function flushCharacter(characterId: number, force = false): Promise<void>
   let replayed = 0
   for (const op of ops) {
     try {
-      await $fetch(op.endpoint, { method: op.method, body: op.body as Record<string, unknown> })
+      await $fetch(op.endpoint, getRequestOptions(op))
       removeMutation(characterId, op.id)
       refreshPendingCount()
       replayed++

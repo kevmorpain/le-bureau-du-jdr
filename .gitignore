@@ -27,6 +27,9 @@ logs
 # Contenu du livre Ker Nethalas : jamais dans le dépôt public (docs/ker-nethalas-decisions.md, KN27)
 /ker-nethalas-content/
 
+# Paquets de contenu privé : jamais dans le dépôt public (docs/private-content.md)
+/homebrew-content/
+
 # Claude
 .claude/settings.local.json
 

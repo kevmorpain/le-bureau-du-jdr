@@ -4,7 +4,7 @@ import type { QueuedMutation } from './offlineQueue'
 export type SheetField = keyof typeof updateCharacterSheetSchema.shape
 export const SHEET_FIELDS = Object.keys(updateCharacterSheetSchema.shape) as SheetField[]
 
-export const CONFLICT_GROUPS = ['spell-slots', 'inventory', 'spells', 'features', 'proficiency-overrides', 'background', 'rest', 'other'] as const
+export const CONFLICT_GROUPS = ['spell-slots', 'spell-uses', 'inventory', 'spells', 'features', 'proficiency-overrides', 'background', 'rest', 'other'] as const
 export type ConflictGroup = typeof CONFLICT_GROUPS[number]
 
 type SheetLike = Record<string, unknown>

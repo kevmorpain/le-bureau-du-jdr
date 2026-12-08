@@ -5,12 +5,17 @@
       :from-level="state.fromLevel"
       :to-level="state.toLevel"
       :is-multiclass="state.isMulticlass"
-      subtitle="Nouveaux sorts et emplacements"
+      :subtitle="pointStats.length ? t('level_up.new_spells') : 'Nouveaux sorts et emplacements'"
     />
 
     <h2 class="text-xl font-extrabold text-(--ui-text) mb-1.5">
       Magie
     </h2>
+
+    <SpellRulesMissing
+      v-if="areSpellRulesMissing"
+      class="mb-5"
+    />
 
     <div
       v-if="spellCastStats.length"
@@ -33,7 +38,10 @@
       </div>
     </div>
 
-    <div class="mb-5">
+    <div
+      v-if="!pointStats.length"
+      class="mb-5"
+    >
       <p class="text-xs font-bold uppercase tracking-widest text-muted mb-3">
         Emplacements de sorts
       </p>
@@ -112,12 +120,8 @@
       class="mb-5 px-3 py-2.5 rounded-xl border text-xs text-muted"
       style="background: rgba(96,165,250,0.08); border-color: rgba(96,165,250,0.2)"
     >
-      <template v-if="isGrimoire">
-        Votre grimoire s'enrichit de <strong class="text-(--ui-text)">2 nouveaux sorts</strong> à chaque niveau.
-        Vous pouvez préparer mod {{ ABILITY_SHORT[pickedClass!.spellcasting!.ability] }} + niveau sorts par jour.
-      </template>
-      <template v-else>
-        En tant que {{ pickedClass?.name }}, vous préparez vos sorts quotidiennement.
+      En tant que {{ pickedClass?.name }}, vous préparez vos sorts quotidiennement.
+      <template v-if="!pointStats.length">
         Vos emplacements seront appliqués après validation.
       </template>
     </div>
@@ -501,7 +505,7 @@
     </div>
 
     <div
-      v-if="cantripsToLearn === 0 && !showSpellPicker && !isPreparedCaster"
+      v-if="!areSpellRulesMissing && cantripsToLearn === 0 && !showSpellPicker && !isPreparedCaster"
       class="px-4 py-4 rounded-xl border text-sm text-muted"
       style="border-color: rgba(96,165,250,0.2); background: rgba(96,165,250,0.06)"
     >
@@ -528,10 +532,13 @@ const {
   abilityMod,
   profBonusAtLevel,
   totalLevel,
+  spellRules,
+  spellPointsFormula,
   needsArcaneMysterium,
   arcaneMysteriumSpellLevel,
   picksBookOfAncientSecrets,
   spellLearning,
+  areSpellRulesMissing,
   cantripsToLearn,
   spellsToLearn,
   classSpells: allSpells,
@@ -600,6 +607,15 @@ const spellcastingMod = computed(() => {
 })
 
 const profBonus = computed(() => profBonusAtLevel(totalLevel.value + 1))
+const pointStats = useSpellPointStats(() => ({
+  rules: spellRules.value,
+  formula: spellPointsFormula.value,
+  abilities: finalAbilities.value,
+  levels: [
+    { level: totalLevel.value, classLevel: state.value.fromLevel, profBonus: profBonusAtLevel(totalLevel.value) },
+    { level: totalLevel.value + 1, classLevel: state.value.toLevel, profBonus: profBonus.value },
+  ].filter(({ classLevel }) => classLevel > 0),
+}))
 const spellCastStats = computed(() => {
   const ab = spellcastingAbility.value
   if (!ab) return []
@@ -608,6 +624,7 @@ const spellCastStats = computed(() => {
     { label: 'DD de sort', value: String(8 + profBonus.value + mod) },
     { label: 'Attaque de sort', value: `+${profBonus.value + mod}` },
     { label: 'Caractéristique', value: ABILITY_SHORT[ab] },
+    ...pointStats.value,
   ]
 })
 
@@ -628,7 +645,8 @@ const spellsTabLabel = computed(() => {
 
 const catalogQuery = useCatalogQuery(ruleset)
 
-const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>('/api/spells', {
+const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>(useCatalogUrl('spells'), {
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
@@ -670,12 +688,14 @@ function toggleArcanumSpell(id: number) {
 
 // Livre des anciens secrets : sorts rituels de niveau 1 toutes classes
 
-const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>('/api/spells', {
+const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>(useCatalogUrl('spells'), {
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
 
-const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>('/api/catalog/invocations', {
+const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('invocations'), {
+  ...useSharedRequest(),
   query: catalogQuery,
   default: () => [],
 })

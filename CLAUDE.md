@@ -175,6 +175,9 @@ npm run test:nuxt    # Nuxt integration tests only
 
 npm run db:generate  # Generate Drizzle migrations
 npm run db:migrate   # Apply pending migrations to the local D1 (also run by `predev`)
+
+npm run content:pack          # Preview, then load, a private content pack (docs/private-content.md)
+npm run check:private-names   # Look for private names before publishing anything
 ```
 
 ESLint runs automatically via Nuxt's ESLint module, and the CI runs `npx eslint .` on every PR (zero errors expected).
@@ -334,7 +337,7 @@ pages/composants Vue → composables (useFetch) → routes Nitro → Drizzle ORM
 ### Répertoires clés
 
 - `app/pages/` — routage par fichier
-- `app/components/` — par domaine (`sheet/` pour la fiche, `character_builder/`, `level_up/`, `characters/`, `spells/`, `wizard/`, `icons/`, `ker_nethalas/`, et `ds/` : design system de la refonte de la fiche, en CSS scopé et textes i18n, voir [`docs/design-system.md`](docs/design-system.md))
+- `app/components/` — par domaine (`sheet/` pour la fiche, `character_builder/`, `level_up/`, `characters/`, `spells/`, `wizard/`, `icons/`, `ker_nethalas/`, `admin/`, et `ds/` : design system de la refonte de la fiche, en CSS scopé et textes i18n, voir [`docs/design-system.md`](docs/design-system.md))
 - `app/composables/` — `useCharacterSheet` et ses sous-composables (`character/`), `useCharacterBuilder`, `useLevelUp`, `useCatalog`, `useSpellbook`, `useKn*`
 - `app/data/character-builder.ts` — textes d'affichage du builder ; aucune règle n'y est lue par le serveur
 - `shared/rules/` — règles pures partagées client/serveur (ensembles fermés, résolution des choix, calculs) : voir [`docs/rules-engine.md`](docs/rules-engine.md)
@@ -346,11 +349,11 @@ pages/composants Vue → composables (useFetch) → routes Nitro → Drizzle ORM
 
 - **Catalogue** : `classes`, `subclasses`, `character_species` + `species_lineages`, `backgrounds`, `features`
   (capacités, dons, manifestations, options), `progression` (points de choix), `effects` et leurs jointures
-  (`feature_effects`, `item_effects`…), `spells` + `spell_classes`, `items`, `roll_tables`, tables de référence
+  (`feature_effects`, `item_effects`…), `spells` + `spell_classes` + `spell_subclasses`, `items`, `roll_tables`, tables de référence
   (`ability_scores`, `damage_types`, `magic_schools`).
 - **Personnage** : `character_sheets` et ses tables `character_*` (classes, scores de base, choix, overrides de
   maîtrises, capacités, sorts, emplacements, inventaire).
-- **Comptes** : `users`. **Ker Nethalas** : `kn_*`.
+- **Comptes** : `users`. **Contenu privé** : `content_packs`, `content_pack_users` et `pack_id` sur les tables de contenu ([D42](docs/decisions.md#d42)). **Ker Nethalas** : `kn_*`.
 
 Les types se dérivent du schéma Drizzle : ne pas redéfinir de types pour les entités en base.
 
@@ -358,6 +361,9 @@ Les types se dérivent du schéma Drizzle : ne pas redéfinir de types pour les 
 
 - Les fichiers de `server/api/` deviennent des endpoints REST par leur nom
 - Valider les corps avec `readValidatedBody` et un schéma Zod de `shared/utils/`
+- Lire un id de route avec `requireRouteId` (`server/utils/routeId.ts`), jamais `Number()`, qui accepte `0x1` ou `1.0`
+- `/api/access/**` (page `/admin`, accès au contenu privé) est réservé aux admins par `server/middleware/access-authz.ts` ; `/api/admin/**` est aux scripts, avec `SEED_SECRET` et sans session. Aucune route n'écrit `users.is_admin` : voir [`docs/private-content.md`](docs/private-content.md)
+- `/api/private-catalog/**` sert à un compte son catalogue, privé compris (`private-catalog-authz.ts`, `getRequestPackIds`) : jamais en cache, ni sous un préfixe que le service worker garde, ni pendant le rendu serveur ([D49](docs/decisions.md#d49))
 
 ### État
 
@@ -375,7 +381,7 @@ Les types se dérivent du schéma Drizzle : ne pas redéfinir de types pour les 
 
 ### Création de personnage
 
-`app/pages/characters/new.vue` — assistant de 6 à 8 étapes (Race → Classe → Carac. → Bonus carac. → Don bonus → Sorts → Description → Équipement ; Bonus carac. et Sorts selon le niveau et la classe) : [`docs/character-builder.md`](docs/character-builder.md).
+`app/pages/characters/new.vue` — assistant de 7 à 9 étapes (Race → Classe → Historique → Carac. → Bonus carac. → Don bonus → Sorts → Description → Équipement ; Bonus carac. et Sorts selon le niveau et la classe) : [`docs/character-builder.md`](docs/character-builder.md).
 
 ### Montée de niveau
 

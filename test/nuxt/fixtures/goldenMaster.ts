@@ -10,6 +10,7 @@ import { CLASS_SKILL_CHOICES } from '../../../server/db/seeds/data/classSkills'
 import { asiLevels } from '../../../server/db/seeds/data/asi'
 import { WARLOCK_PROGRESSION_CONTRACT } from '../../fixtures/warlockProgression'
 import { replayMigrations } from '../../fixtures/migrations'
+import { classSpellcasting } from '../../fixtures/spellcasting'
 
 // GOLDEN-MASTER — socle du filet d'équivalence création / level-up. Fournit une base libsql (chaîne
 // de migrations de prod rejouée) + un catalogue 2014 représentatif hand-seedé, des identifiants
@@ -125,12 +126,12 @@ export async function seedGoldenCatalog(db: Db): Promise<GoldenIds> {
   ])
 
   await db.insert(schema.classes).values([
-    { id: CLASS.warlock, name: 'Occultiste', hitDice: '1d8', spellcastingType: 'pact' },
+    { id: CLASS.warlock, name: 'Occultiste', hitDice: '1d8', spellcastingType: 'pact', spellRules: classSpellcasting('Occultiste').spellRules },
     { id: CLASS.fighter, name: 'Guerrier', hitDice: '1d10', spellcastingType: 'none' },
-    { id: CLASS.wizard, name: 'Magicien', hitDice: '1d6', spellcastingType: 'full' },
+    { id: CLASS.wizard, name: 'Magicien', hitDice: '1d6', spellcastingType: 'full', spellRules: classSpellcasting('Magicien').spellRules },
     { id: CLASS.rogue, name: 'Roublard', hitDice: '1d8', spellcastingType: 'none', multiclassSkillCount: 1 },
-    { id: CLASS.paladin, name: 'Paladin', hitDice: '1d10', spellcastingType: 'half' },
-    { id: CLASS.druid, name: 'Druide', hitDice: '1d8', spellcastingType: 'full' },
+    { id: CLASS.paladin, name: 'Paladin', hitDice: '1d10', spellcastingType: 'half', spellRules: classSpellcasting('Paladin').spellRules },
+    { id: CLASS.druid, name: 'Druide', hitDice: '1d8', spellcastingType: 'full', spellRules: classSpellcasting('Druide').spellRules },
   ])
   await db.insert(schema.subclasses).values([
     { id: SUBCLASS.champion, classId: CLASS.fighter, name: 'Champion' },

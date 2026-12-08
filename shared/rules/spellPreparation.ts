@@ -1,12 +1,8 @@
-import { classSlugFromName } from './classSlugs'
-import type { Ruleset } from './ruleset'
-import { spellLearningOf } from './spellsKnown'
-import { casterSlugOf } from './subclassCasting'
+import type { SpellRules } from './spellRules'
 
 export interface SpellOwnerClass {
   classId: number
-  class?: { name: string } | null
-  subclass?: { name: string } | null
+  rules: SpellRules | null
 }
 
 interface OwnedSpell {
@@ -14,18 +10,14 @@ interface OwnedSpell {
   source?: string | null
 }
 
-const isPreparingClass = (ruleset: Ruleset, owner: SpellOwnerClass): boolean => {
-  const slug = owner.class ? classSlugFromName(owner.class.name) : undefined
-  const learning = slug ? spellLearningOf(ruleset, casterSlugOf(ruleset, slug, owner.subclass?.name)) : null
-  return learning === 'prepared' || learning === 'spellbook'
-}
+const isPreparingClass = ({ rules }: SpellOwnerClass): boolean => rules !== null && rules.learning !== 'known'
 
 // A spell granted by a feat, a species, a pact or an invocation is never prepared. One added without a class belongs to
 // no list: it asks for preparation as soon as one of the classes prepares, so that it can still be managed.
-export const needsPreparation = (spell: OwnedSpell, ruleset: Ruleset, classes: readonly SpellOwnerClass[]): boolean => {
+export const needsPreparation = (spell: OwnedSpell, classes: readonly SpellOwnerClass[]): boolean => {
   if (spell.source) return false
   const owner = classes.find(cls => cls.classId === spell.classId)
-  return owner ? isPreparingClass(ruleset, owner) : classes.some(cls => isPreparingClass(ruleset, cls))
+  return owner ? isPreparingClass(owner) : classes.some(isPreparingClass)
 }
 
 export const isRitualOnly = (spell: OwnedSpell): boolean => spell.source === 'book_of_ancient_secrets'

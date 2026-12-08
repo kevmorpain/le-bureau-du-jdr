@@ -1,7 +1,7 @@
 import { db, schema } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
 import type { Effect } from '~~/server/db/schema/effects'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { createItemSchema } from '~~/shared/utils/item'
 import { z } from 'zod'
 
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
   const existing = await db
     .select({ id: schema.items.id, isCustom: schema.items.isCustom })
     .from(schema.items)
-    .where(eq(schema.items.id, itemId))
+    .where(and(eq(schema.items.id, itemId), isNull(schema.items.packId)))
     .get()
 
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Item not found' })

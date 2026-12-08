@@ -1,25 +1,19 @@
-import type { ClassSlug } from './classSlugs'
+import type { SpellRules } from './spellRules'
 
 type RitualContext = {
-  classSlug: ClassSlug | undefined
+  rules: SpellRules | null
   isPrepared: boolean
   source: string | null | undefined
+  /** Highest level the class of the spell can cast. */
+  maxSpellLevel: number
 }
 
-// Capacité « Rituel » : le barde (sort connu) et le magicien (sort du grimoire) n'ont pas à
-// préparer le sort, le clerc et le druide si ; ensorceleur, rôdeur et roublard n'en ont pas. L'occultiste ne le peut que
-// pour les sorts du Livre des Ombres et l'Appel de familier du pacte de la chaîne.
-export function canCastAsRitual(spell: { ritual: boolean }, { classSlug, isPrepared, source }: RitualContext): boolean {
+// L'occultiste n'a pas la capacité « Rituel » : il ne lance ainsi que les sorts du Livre des Ombres et l'Appel de
+// familier du pacte de la chaîne.
+export function canCastAsRitual(spell: { ritual: boolean, level: number }, { rules, isPrepared, source, maxSpellLevel }: RitualContext): boolean {
   if (!spell.ritual) return false
   if (source === 'book_of_ancient_secrets' || source === 'pact_chain') return true
-  switch (classSlug) {
-    case 'bard':
-    case 'wizard':
-      return true
-    case 'cleric':
-    case 'druid':
-      return isPrepared
-    default:
-      return false
-  }
+  if (rules?.ritualCasting === 'any') return spell.level <= maxSpellLevel
+  if (rules?.ritualCasting === 'prepared') return isPrepared
+  return rules?.ritualCasting === 'known'
 }

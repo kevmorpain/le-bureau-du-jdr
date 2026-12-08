@@ -48,9 +48,9 @@ const asmodeusLineage: LineageData = {
       name: 'Ascendance infernale',
       description: `Vous connaissez le sort mineur Thaumaturgie. Lorsque vous atteignez le niveau 3, vous pouvez lancer une fois le sort Représailles infernales en tant que sort de 2e niveau par l'intermédiaire de ce trait et vous récupérez cette faculté en terminant un repos long. Lorsque vous atteignez le niveau 5, vous pouvez lancer le sort Ténèbres une fois par l'intermédiaire de ce trait et récupérez cette faculté en terminant un repos long. Le Charisme est la caractéristique d'incantation pour ces sorts.`,
       effects: [
-        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'cha', spellName: 'thaumaturgy', countPerLongRest: Infinity } },
-        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'hellish_rebuke', countPerLongRest: 1, unlockLevel: 3 } },
-        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'darkness', countPerLongRest: 1, unlockLevel: 5 } },
+        { type: 'spell_grant', value: { level: 0, spellcastingAbility: 'cha', spellName: 'Thaumaturgie', countPerLongRest: null, slotUse: 'none' } },
+        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'Représailles infernales', countPerLongRest: 1, unlockLevel: 3, slotUse: 'none' } },
+        { type: 'spell_grant', value: { level: 2, spellcastingAbility: 'cha', spellName: 'Ténèbres', countPerLongRest: 1, unlockLevel: 5, slotUse: 'none' } },
       ],
     },
   ],

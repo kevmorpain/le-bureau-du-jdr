@@ -67,7 +67,7 @@ sorts et stats d'arme gardent leur modèle propre (mécaniques actives) — voul
 | Catégorie | Nature | Modélisation |
 |---|---|---|
 | **Grants passifs** (maîtrises, JS, résistances) | toujours actif | **effects** sur features de classe |
-| **Faits d'identité** (dé de vie, niveau de sous-classe, type d'incantation, maîtrise d'armes) | statique | **colonnes** sur `classes` |
+| **Faits d'identité** (dé de vie, niveau de sous-classe, type d'incantation, règles de sorts, maîtrise d'armes) | statique | **colonnes** sur `classes` |
 | **Points de choix** (sous-classe, pacte, style, expertise…) | décision à un niveau | **`progression`** (§4) |
 
 Principe : **grant → effect ; identité → colonne ; décision → choix** ([D3](./decisions.md#d3)).
@@ -86,7 +86,7 @@ progression {
   featureId: integer FK → features.id (cascade)   // owner + niveau + ruleset hérités
   kind: text $type<ChoiceKind>          // 'subclass'|'pact_boon'|'fighting_style'|'expertise'
                                         // |'invocations'|'asi_or_feat'|'metamagic'|'maneuvers'
-                                        // |'ability_scores'|'skill'|'language'|'tool'
+                                        // |'class_options'|'origin_options'|'granted_spell'|'ability_scores'|'skill'|'language'|'tool'
                                         // |'cantrip'|'spell'|'ancestry'|'weapon_mastery'
   count: JSON<Formula>                  // {op:'fixed',value:2} ou {op:'lookup',table:[0,2,2,3,…]}
   optionSource: JSON<OptionSource>
@@ -96,12 +96,13 @@ progression {
 type OptionSource =
   | { type: 'enum';            values: string[] }
   | { type: 'subclasses' }
-  | { type: 'feature_group';   group: FeatureTag }          // invocation/metamagic/maneuver/fighting_style/pact_boon
+  | { type: 'feature_group';   group: FeatureTag; key?: string } // key : groupe de class_option ou d'origin_option
   | { type: 'skills';          from: SkillKey[] | 'all' }
   | { type: 'proficient_skills' }
   | { type: 'languages';       from?: string[] }
   | { type: 'tools';           from?: string[] }
   | { type: 'abilities';       from: AbilityKey[]; distributions: ('2+1'|'1+1+1')[] }
+  | { type: 'listed_spells';   level: number; schoolsByOption: Record<string, string[]> } // écoles ouvertes par une option prise
   | { type: 'spells';          spellClass: string; maxLevel?: number; cantripsOnly?: boolean }
   | { type: 'feats';           category?: FeatCategory }
 ```
@@ -173,6 +174,48 @@ d'historique. Au level-up, rejoindre une classe peut en ouvrir de nouveaux : `le
 après, et demande `après − max(avant, remplacements déjà enregistrés)` — un doublon refusé à la création ne revient pas.
 Le front lit le résultat (`GET /api/character_sheets/:id/level-up-replacements?classId=`) ; le POST du level-up le revalide.
 
+### Règles de sorts d'une classe et de sa sous-classe
+
+`classes.spell_rules` et `subclasses.spell_rules` (`shared/rules/spellRules.ts`, [D44](./decisions.md#d44)) disent ce qu'on
+apprend, prépare et lance en rituel ; aucune règle ne dépend du nom de la classe. Champs d'une classe, selon `learning` :
+
+| Champ | `known` | `prepared` | `spellbook` |
+|---|---|---|---|
+| `cantripsKnown` : sorts mineurs, par niveau de classe | ✔ | ✔ | ✔ |
+| `spellsKnown` : sorts connus, ou inscrits au grimoire | ✔ | | ✔ |
+| `preparedLevelDivisor` : préparés = modificateur + niveau ÷ diviseur, arrondi à l'inférieur, au moins 1 | | ✔ | ✔ |
+| `preparedSpells` : préparés, par niveau de classe (remplace le diviseur) | | ✔ | |
+| `points` : coût et niveau maximal des sorts payés en points, seulement avec `spellcasting_type: 'points'` | ✔ | ✔ | ✔ |
+| `ritualCasting` : `none`, `known` (sans préparer), `prepared` (s'il est préparé), `any` (sans préparer, même hors liste) | ✔ | ✔ | ✔ |
+| `anyListSpells` : sorts du décompte pris dans n'importe quelle liste, par palier | ✔ | | |
+
+Une sous-classe peut faire incanter une classe qui n'incante pas (`casting` : liste, écoles, paliers d'école libre et les
+mêmes règles qu'une classe) et donner des sorts en plus du décompte, de n'importe quelle liste (`extraSpells`).
+
+Avant le niveau qui la donne, une sous-classe n'agit pas sur les sorts (`getActiveSubclass`), et ses règles ne doivent rien
+faire gagner plus tôt (`hasGainBeforeSubclass`).
+
+`resolveClassSpellcasting(classe, sous-classe)` (`shared/rules/classSpellcasting.ts`) est le seul lecteur de ces colonnes.
+Il rend le type d'incantation effectif, la caractéristique, les règles, la liste, les écoles et un `status` : `none`,
+`ready`, ou `missing` quand une règle est absente ou invalide. Dans ce dernier cas, le serveur refuse tout sort appris et
+l'assistant bloque son étape de sorts. Les fonctions de `spellsKnown.ts`, `spellPreparation.ts` et `ritualCasting.ts`
+prennent ces règles en argument. Côté serveur, `loadSpellcasting` (`server/utils/classSpellcasting.ts`) relit les lignes.
+Les emplacements suivent toujours `spellcasting_type` (`spellSlots.ts`). Le niveau de sort accessible se lit par
+`getMaxSpellLevel`, qui vaut aussi pour les points.
+
+### Magie par points
+
+Une classe `points` ([D46](./decisions.md#d46)) n'a aucun emplacement : elle paye ses sorts avec une réserve de classe
+(`spell_points`). Les règles pures sont dans `shared/rules/spellPoints.ts`, et la fiche les applique par `usePointCasting`.
+Les capacités liées se déclarent dans `features.meta` :
+
+| Donnée | Rôle |
+|---|---|
+| `reducedCasting` | lancer moins cher avec des dés plus petits, sauf un sort de contact (`isTouchSpell`) |
+| `freeCast` | lancer sans points, une fois par niveau de lancement. Au-dessus de ce que les points payent, `loadFreeCastSpells` dérive les sorts de la liste, ajoutés au GET `/spells` avec `freeCast: true` |
+| `pointStore` | réserve secondaire : `currentUses` est ce qu'elle **contient**, et aucun repos ne la change. Avec `items`, elle a besoin d'un objet que la capacité crée ([D50](./decisions.md#d50)) : `shared/rules/pointStore.ts` donne l'objet actif, ce qu'il contient et ses bonus (`store_item_bonus`, lus nulle part ailleurs), `server/utils/pointStore.ts` le crée |
+| `hitDiceExchange` | dés de vie échangés contre des points au repos court (`characterRest`) |
+
 ### Sorts toujours préparés (domaine, serment, cercle)
 
 Les sorts de domaine du Clerc, de serment du Paladin et de cercle du Druide sont des effets `always_prepared_spell
@@ -181,6 +224,24 @@ migrations 0114-0115). Ils ne sont **pas stockés** : `loadAlwaysPreparedSpells`
 du niveau de classe, et le GET `/spells` les ajoute avec `alwaysPrepared: true`. Un sort que le catalogue n'a pas encore
 n'apparaît pas, et apparaît de lui-même une fois seedé. Le `terrain` du Cercle de la terre est un point de choix `terrain`
 (`LABEL_CHOICE_KINDS`) porté par la sous-classe : une valeur, sans effet dérivé, que lit seulement cette dérivation.
+
+### Sorts donnés par l'espèce, l'historique, les dons et les manifestations
+
+Les `spell_grant` d'un trait d'espèce ou de lignée, d'un don ou d'un historique ne sont **pas stockés** :
+`loadSheetGrantedSpells` les dérive des capacités de la fiche, de son niveau et de ses choix ([D47](./decisions.md#d47)).
+`loadSheetSpells` réunit tous les sorts d'une fiche, une fois chacun : stockés, donnés, toujours préparés et lancés sans points.
+Chaque `grants` dit quelle capacité donne le sort, avec quelles caractéristiques, et comment elle le lance ([D48](./decisions.md#d48)) :
+
+| Champ | Valeurs |
+|---|---|
+| `castLevel` | niveau de lancement (minimum, si un emplacement est exigé) ; `null` : la capacité donne le sort sans le lancer (dont les sorts mineurs) |
+| `uses` | `feature` : utilisations de la capacité (`meta.grantedSpells.castLevel`) ; `spell` : compteur propre, dans `character_spell_uses` ; `at_will` : à volonté ; `null` : aucun lancement |
+| `slotUse` | `none` : les emplacements ne lancent pas le sort ; `optional` : ils le lancent aussi ; `required` : chaque lancement dépense un emplacement de pacte |
+
+`isGrantOnly` : ni emplacement ni points, sauf `required`. C'est le cas sans `optional`, si aucune classe ne connaît le sort
+(`isClassSpell`). `useGrantedCasting` propose et dépense ces lancements ; `canPayCast` dit si les emplacements s'y ajoutent.
+Une classe qui apprend un sort déjà donné reprend sa ligne (`learnGivenSpell`). Les capacités elles-mêmes viennent de `deriveSheetFeatures` : celles de l'historique
+et les traits à utilisations ne sont pas enregistrés, seulement leurs utilisations. Seules les manifestations stockent leurs sorts.
 
 ### Caractéristique d'incantation d'espèce
 
@@ -209,7 +270,7 @@ repropose pas ceux qu'elle a déjà.
 ### Chemin générique des picks d'options de feature
 
 Un point de choix dont les options sont des features (`optionSource: feature_group`) passe par `featurePicks`
-(`FEATURE_PICK_KINDS` : `fighting_style`, `additional_fighting_style`, `pact_boon`, `invocations`, `metamagic`, `maneuvers`) :
+(`FEATURE_PICK_KINDS` : `fighting_style`, `additional_fighting_style`, `pact_boon`, `invocations`, `metamagic`, `maneuvers`, `class_options`, `origin_options`) :
 payload `[{ progressionId, featureId }]` à la création et au level-up, validé contre `resolveChoices` (`featurePicksError` : point de
 choix proposé, nombre, options, aucune option déjà portée par la fiche ni prise deux fois dans la requête), enregistré en
 `character_choices.selected_feature_id` **et** matérialisé en `character_features`, pour que l'option s'affiche et que ses effets
@@ -228,8 +289,16 @@ l'option choisie (`pickedPactBoon`), alimente `character_classes.pact_boon` (pro
 Un point de choix `replaceable` permet d'échanger une option déjà prise : `featureReplacements` au level-up, qui retire l'ancienne
 (`character_choices` et `character_features`) et ajoute une option à apprendre. Le serveur vérifie que l'option a bien été choisie sur ce
 point de choix (`replacedPickError`, d'où la migration 0152 qui consigne les options des fiches existantes). Les manœuvres ne
-s'échangent qu'à un palier qui en donne de nouvelles ; les manifestations se remplacent à chaque niveau (`REPLACEABLE_EVERY_LEVEL_KINDS`) :
+s'échangent qu'à un palier qui en donne de nouvelles ; les manifestations et les `class_options` se remplacent à chaque niveau (`REPLACEABLE_EVERY_LEVEL_KINDS`) :
 `choicesGainedAtLevelUp` renvoie alors le point de choix détenu avec `count` 0.
+
+Les `class_options` sont les options propres à une classe ([D46](./decisions.md#d46)). `buildCatalog` ne garde que celles du
+groupe demandé (`features.option_key` = `optionSource.key`) qui appartiennent à la classe ou à une de ses sous-classes ;
+celles d'une sous-classe ne sont proposées qu'avec elle (`requiredSubclassId`). Les `origin_options` sont celles d'un historique.
+
+Un don peut porter `class_options`, `granted_spell` ou `spellcasting_ability`. `buildCatalog` ne lit ses choix que pour les dons
+de `featIds`, et `getFeatChoices` les ajoute à la montée de niveau. `requiredFeatureIds` réserve une option à qui en a pris
+une autre.
 
 ---
 
@@ -246,9 +315,10 @@ Ce qui s'y ajoute vit dans `features.meta` (`FeatureMeta`) et dans des effets ty
 | `meta.unlimitedFromClassLevel` | plus de limite (Rage 20) |
 | `meta.whileActive` + `character_features.active` | effets en vigueur tant que la capacité est active (Rage) ; `suspendedByHeavyArmor` ; un repos (court ou long) y met fin |
 | `meta.endsWhenUnconscious` / `meta.endsWithoutCombat` + `persistentFromClassLevel` / `meta.blocksSpellcasting` | fin de la capacité active à l'inconscience / faute de combat depuis le tour précédent (question posée au « Nouveau tour », levée au niveau indiqué) / sorts interdits tant qu'elle dure (Rage, [D33](./decisions.md#d33)) |
-| `meta.spends` / `meta.cost` | usages décrits en texte et payés par la réserve (ki) / capacités d'une autre feature payées par elle (Métamagie, `spell_level` = niveau du sort ; options de Conduit divin, disciplines élémentaires) |
+| `meta.spends` / `meta.cost` | usages décrits en texte et payés par la réserve (ki) / capacités d'une autre feature payées par elle (Métamagie, `spell_level` = niveau du sort ; options de Conduit divin, disciplines élémentaires) ; `cost.upgrades` : versions plus chères, à partir d'un niveau de classe |
 | `meta.regains` | points que la réserve regagne sur décision du joueur, éventuellement à réserve vide (Perfection de l'être : 4 ki) |
 | `meta.saveDcAbility` | DD de la réserve (DD de ki) |
+| `option_points` | réserve qui ne paye que les options payées par les `spell_points` ; elle part en premier (`getPayingGroups`, `splitPayment`) |
 
 **Formules au niveau de la classe propriétaire** : `featureFormulaContext` remplace `class_level` par le niveau de la classe qui
 porte la feature (`class_feature` → sa classe, `subclass_feature` → la classe de la sous-classe). Un Moine 5 / Barbare 3 compte
@@ -303,6 +373,14 @@ assemble dans `useCharacterSheet` (base + bonus − pénalité, puis conditions)
 `test/nuxt/rollEffectsMigration.test.ts` ; conditions d'avantage : migration 0125,
 `test/nuxt/advantageConditionsMigration.test.ts`.
 
+### Place d'une capacité dans la vue Personnage
+
+`featureFamily` (`shared/rules/featureFamilies.ts`) range une capacité sans action en rappel (`reminder`), déjà comptée
+(`counted`) ou étape du parcours (`progression`) d'après ses effets et ses picks ([D51](./decisions.md#d51)). Seuls les effets
+de `COUNTED_EFFECT_TYPES` rendent une capacité `counted` : un type d'effet ajouté reste un rappel tant qu'on ne l'y inscrit
+pas. `meta.sheetDisplay` impose la famille quand le texte dit plus que les effets ; il est accepté dans les paquets de contenu
+(`featureMetaSchema`). Garde-fou : `test/unit/featureFamilies.test.ts` vérifie le tri d'un occultiste nain construit à partir des seeds.
+
 ## 5. Résolution
 
 Deux couches ([D10](./decisions.md#d10)) :
@@ -324,10 +402,11 @@ de matérialisation sauf état runtime (`currentUses`).
 | Table | Changement |
 |---|---|
 | `character_sheets`, `character_species`, `classes`, `backgrounds` | `ruleset` — **Phase 2** (enablement, après la clean) |
-| `classes` | colonnes d'identité : `subclass_level`, `spellcasting_type`, (+ 5.5 `weapon_mastery_count`) |
+| `classes` | colonnes d'identité : `subclass_level`, `spellcasting_type`, `spell_rules`, `allows_multiclass`, (+ 5.5 `weapon_mastery_count`) |
 | `backgrounds` | aligner sur l'espèce : `background_features` (join) + effects + `progression` pour la triade 5.5 |
 | `features` | `tag` (feature_group) ; `ruleset` (dons standalone sans parent) |
-| `spell_classes` | ⚠️ `ruleset` — les listes de sorts par classe changent en 5.5 |
+| `spell_classes` | ⚠️ `ruleset` — les listes de sorts par classe changent en 5.5 ; `source` (migration `0189`) — celle du lien, pas du sort |
+| `spell_subclasses` | nouvelle (migration `0189`) — sorts qu'une sous-classe ajoute à la liste de sa classe ([D35](./decisions.md#d35)) |
 | `spells` | ⚠️ `ruleset` (migration `0089`, Lot A) — description/effets divergents → **lignes séparées par édition** |
 | `items` | `mastery_property` (maîtrise d'armes 5.5) |
 | `effects` (union) | + `saving_throw_proficiency` ; `skill_proficiency_choice {count,from}` |

@@ -56,6 +56,13 @@
         </div>
       </template>
 
+      <SheetPointStore
+        v-for="store in groupStores"
+        :key="store.featureId"
+        :character-sheet="characterSheet"
+        :store="store"
+      />
+
       <template v-if="payments.length">
         <DsGroupTitle :label="$t(isSorcery ? 'sheet.resources.metamagic' : 'sheet.resources.spend_for')" />
         <div
@@ -152,6 +159,7 @@
 <script lang="ts" setup>
 import type { SlotsByType } from '~/composables/character/useCharacterSpellcasting'
 import { useClassResources } from '~/composables/character/useClassResources'
+import { usePointStores } from '~/composables/character/usePointStores'
 import { saveDcOf, type ResourceKey } from '~~/shared/rules/classResources'
 import { metamagicCost, slotCreationCost } from '~~/shared/rules/sorcery'
 
@@ -163,12 +171,15 @@ const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
 const characterSheetRef = toRef(() => characterSheet)
 const spellSlots = inject<Ref<SlotsByType> | undefined>('spellSlots', undefined)
-const { resourceGroups, classTraits, proficiencyBonus, abilityModifiers } = useCharacterSheet(characterSheetRef)
+const sheet = useCharacterSheet(characterSheetRef)
+const { resourceGroups, classTraits, proficiencyBonus, abilityModifiers } = sheet
+const { stores } = usePointStores(sheet)
 const { remaining, canSpend, spend, regain, setSpent, convertSlotToPoints, createSlot } = useClassResources(characterSheetRef, spellSlots)
 
 const group = computed(() => resourceGroups.value.find(({ key }) => key === resource))
 const left = computed(() => (group.value ? remaining(group.value) : null))
 const saveDc = computed(() => saveDcOf(group.value?.saveDcAbility, proficiencyBonus.value, abilityModifiers.value))
+const groupStores = computed(() => stores.value.filter(store => store.resource === group.value?.key))
 const isSorcery = computed(() => group.value?.key === 'sorcery_points')
 const beastShape = computed(() => (group.value?.key === 'wild_shape' ? classTraits.value.beastShape : null))
 
@@ -196,7 +207,12 @@ const spellLevelOptions = computed(() => Array.from({ length: 10 }, (_, value) =
 
 const payments = computed(() => [
   ...(group.value?.spends ?? []).map(({ label, amount: cost }) => ({ key: `spend-${label}`, label, amount: cost, isSpellLevel: false })),
-  ...(group.value?.costs ?? []).map(cost => ({ key: `cost-${cost.featureId}`, label: cost.name, amount: metamagicCost(cost.amount, spellLevel.value), isSpellLevel: cost.amount === 'spell_level' })),
+  ...(group.value?.costs ?? []).flatMap((cost) => {
+    const base = { key: `cost-${cost.featureId}`, label: cost.name, amount: metamagicCost(cost.amount, spellLevel.value), isSpellLevel: cost.amount === 'spell_level' }
+    return [base, ...cost.upgrades.map((upgrade, index) => ({
+      key: `${base.key}-${index}`, label: `${cost.name} · ${upgrade.label}`, amount: base.amount + upgrade.amount, isSpellLevel: false,
+    }))]
+  }),
 ])
 
 const conversionOptions = computed(() => (['create', 'convert'] as const).map(value => ({ value, label: t(`sheet.resources.conversions.${value}`) })))

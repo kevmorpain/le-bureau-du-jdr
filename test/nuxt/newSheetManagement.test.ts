@@ -134,7 +134,7 @@ describe('nouvelle fiche — vue Personnage', () => {
     expect(strength.get('.tile__save-value').text()).toBe('+5')
     expect(strength.get('.tile__save .mark').classes()).toContain('mark--proficient')
 
-    const skills = wrapper.findAll('.skill')
+    const skills = wrapper.findAll('.manage .skill')
     expect(skills).toHaveLength(18)
     expect(skills[0]!.text()).toContain('Acrobaties')
     const stealth = skills.find(skill => skill.text().includes('Discrétion'))!
@@ -159,6 +159,39 @@ describe('nouvelle fiche — vue Personnage', () => {
     const passives = wrapper.findAll('section[aria-label="Traits et passifs"] .accordion').map(button => button.text())
     expect(passives).toEqual([expect.stringContaining('Défense sans armure')])
     expect(wrapper.get('section[aria-label="Traits et passifs"]').text()).toContain('Barbare')
+  })
+
+  it('range à part ce que la fiche compte déjà, et déroule le parcours niveau par niveau', async () => {
+    const darkvision = featureRow({ name: 'Yeux du clan', description: '', levelRequired: 1, effects: [{ type: 'darkvision', value: { range: 18 } }] } as never, BARBARIAN_ID)
+    stored = buildSheet({
+      features: [rage, unarmoredDefense, darkvision],
+      choiceHistory: [{
+        id: 1, kind: 'skill', classLevel: null, value: 'athletics', abilityId: null, payload: null,
+        optionName: null, spellName: null, subclassName: null, lineageName: null,
+        carrier: { id: 9001, name: 'Maîtrises de la classe', featureType: 'proficiency_grant', classId: BARBARIAN_ID, subclassId: null, lineageId: null, levelRequired: 1 },
+        effect: { type: 'skill_proficiency', value: { skill: 'athletics' } },
+      }, {
+        id: 2, kind: 'subclass', classLevel: 3, value: null, abilityId: null, payload: null,
+        optionName: null, spellName: null, subclassName: 'Voie du berserker', lineageName: null,
+        carrier: { id: 9002, name: 'Voie primitive', featureType: 'class_feature', classId: BARBARIAN_ID, subclassId: null, lineageId: null, levelRequired: 3 },
+        effect: null,
+      }],
+    })
+    const wrapper = await mountView('character')
+    const traits = () => wrapper.get('section[aria-label="Traits et passifs"]')
+    const buttonNamed = (label: string) => wrapper.findAll('button').find(button => button.text().includes(label))!
+
+    expect(traits().text()).not.toContain('Yeux du clan')
+    await buttonNamed('Déjà comptés sur la fiche (1)').trigger('click')
+    expect(traits().text()).toContain('Yeux du clan')
+
+    await buttonNamed('Voir les choix niveau par niveau').trigger('click')
+    expect(wrapper.text()).toContain('Niv. 3 · Voie primitive')
+
+    const skillsToggle = wrapper.findAll('.skill-list').map(list => list.element.previousElementSibling?.querySelector('button')).find(Boolean)!
+    skillsToggle.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Barbare, Ajout manuel')
   })
 
   it('les dés de vie restants se règlent et s\'enregistrent', async () => {

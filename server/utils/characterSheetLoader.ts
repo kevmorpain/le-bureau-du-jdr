@@ -2,11 +2,13 @@ import { and, eq, inArray } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import { deriveChosenLineage } from '~~/server/utils/lineageDerivation'
 import { deriveAbilityScoreChoices } from '~~/server/utils/abilityScoreDerivation'
+import { deriveSheetFeatures } from '~~/server/utils/sheetFeatures'
 import { deriveWeaponMasteries } from '~~/server/utils/weaponMasteryDerivation'
 import { deriveBackgroundProficiencies } from '~~/server/utils/backgroundProficiencyDerivation'
 import { deriveClassGrants } from '~~/server/utils/classProficiencyDerivation'
 import { deriveChoiceProficiencies } from '~~/server/utils/choicePicks'
-import { deriveLabelPicks } from '~~/server/utils/labelPicks'
+import { deriveLabelPicks, loadOptionPicks } from '~~/server/utils/labelPicks'
+import { loadChoiceHistory } from '~~/server/utils/choiceHistory'
 import { applySpellcastingAbilityPicks } from '~~/server/utils/spellcastingAbilityPicks'
 import { sheetHitPoints, type SheetHitPoints } from '~~/shared/rules/hitPoints'
 import { inventoryEntriesOf } from '~~/shared/rules/characterEffects'
@@ -31,6 +33,7 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
       features: { with: { feature: { with: { featureEffects: { with: { effect: true } } } } } },
       classes: { with: { class: true, subclass: true } },
       spellSlots: true,
+      spellUses: true,
       baseAbilityScores: true,
       abilityScoreImprovements: true,
       proficiencyOverrides: true,
@@ -45,13 +48,15 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
     .innerJoin(schema.items, eq(schema.characterInventory.itemId, schema.items.id))
     .where(eq(schema.characterInventory.characterSheetId, id))
 
-  const inventoryItemIds = inventoryRows.map(r => r.item.id)
-  const itemEffectsRows = inventoryItemIds.length
+  const itemEffectsRows = inventoryRows.length
     ? await db
         .select({ itemId: schema.itemEffects.itemId, effect: schema.effects })
         .from(schema.itemEffects)
         .innerJoin(schema.effects, eq(schema.itemEffects.effectId, schema.effects.id))
-        .where(inArray(schema.itemEffects.itemId, inventoryItemIds))
+        .where(inArray(schema.itemEffects.itemId, db
+          .select({ itemId: schema.characterInventory.itemId })
+          .from(schema.characterInventory)
+          .where(eq(schema.characterInventory.characterSheetId, id))))
     : []
 
   const effectsByItem = new Map<number, typeof schema.effects.$inferSelect[]>()
@@ -96,8 +101,10 @@ export async function loadSheetRelations(db: Db, id: number): Promise<Loaded | n
 
   return {
     ...characterSheet,
+    features: await deriveSheetFeatures(db, characterSheet, speciesWithLineage?.speciesFeatures ?? []),
     // `lineageName` ajouté ici (littéral frais → pas de contrôle d'excès sur le type de `species`).
     species: speciesWithLineage ? { ...speciesWithLineage, lineageName } : speciesWithLineage,
+    originAbilityBonuses: await deriveAbilityScoreChoices(db, id),
     inventory: inventoryWithItems,
   }
 }
@@ -107,18 +114,20 @@ export async function loadCharacterSheet(db: Db, id: number): Promise<Loaded | n
   const sheet = await loadSheetRelations(db, id)
   if (!sheet) return null
 
-  const originAbilityBonuses = await deriveAbilityScoreChoices(db, id)
-
   const weaponMasteries = await deriveWeaponMasteries(db, id)
 
   const backgroundEffects = await deriveBackgroundProficiencies(db, sheet.backgroundId)
 
-  const { proficiencies: classEffects, savingThrows: classSavingThrowEffects } = await deriveClassGrants(db, sheet.classes)
+  const { proficiencies: classEffects, savingThrows: classSavingThrowEffects, sources: classGrantSources } = await deriveClassGrants(db, sheet.classes)
 
   // Maîtrises choisies (compétences, outils, langues) dérivées des picks en character_choices.
   const choiceEffects = await deriveChoiceProficiencies(db, id)
 
   const labelPicks = await deriveLabelPicks(db, id)
+
+  const optionPicks = await loadOptionPicks(db, id)
+
+  const choiceHistory = await loadChoiceHistory(db, id)
 
   // Le propriétaire est le joueur ; on n'expose que `{ id, name, preferences }` (ni e-mail ni provider) : les défauts du compte
   // que la fiche hérite, résolus côté client avec la fonction partagée pour rester justes dès qu'elle en change un.
@@ -132,13 +141,15 @@ export async function loadCharacterSheet(db: Db, id: number): Promise<Loaded | n
   return {
     ...sheet,
     owner: owner ?? null,
-    originAbilityBonuses,
     weaponMasteries,
     backgroundEffects,
     classEffects,
     classSavingThrowEffects,
+    classGrantSources,
     choiceEffects,
     labelPicks,
+    optionPicks,
+    choiceHistory,
   }
 }
 

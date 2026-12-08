@@ -7,6 +7,7 @@ import { createCharacter, createCharacterSchema, CharacterValidationError } from
 import { characterLevelUp, levelUpSchema } from '../../server/utils/characterLevelUp'
 import { WARLOCK_PACT_BOON_OPTIONS, WARLOCK_PROGRESSION_CONTRACT } from '../fixtures/warlockProgression'
 import { replayMigrations } from '../fixtures/migrations'
+import { classSpellcasting, subclassSpellcasting } from '../fixtures/spellcasting'
 
 // Montée de niveau testée contre libsql (migrations rejouées), sans auth : bump de niveau, recalcul
 // et PURGE des emplacements de pacte, features débloquées, faveur de pacte, manifestation ajoutée,
@@ -54,14 +55,14 @@ beforeAll(async () => {
   await db.insert(schema.characterSpecies).values({ id: 1, name: 'Humain', size: 'medium', speed: 30 })
   await db.insert(schema.abilityScores).values(['str', 'dex', 'con', 'int', 'wis', 'cha'].map(id => ({ id, name: id.toUpperCase() })))
   await db.insert(schema.classes).values([
-    { id: WARLOCK, name: 'Occultiste', hitDice: '1d8', spellcastingType: 'pact' },
+    { id: WARLOCK, name: 'Occultiste', hitDice: '1d8', spellcastingType: 'pact', spellRules: classSpellcasting('Occultiste').spellRules },
     { id: FIGHTER, name: 'Guerrier', hitDice: '1d10', spellcastingType: 'none' },
-    { id: DRUID, name: 'Druide', hitDice: '1d8', spellcastingType: 'full' },
-    { id: WIZARD, name: 'Magicien', hitDice: '1d6', spellcastingType: 'full' },
+    { id: DRUID, name: 'Druide', hitDice: '1d8', spellcastingType: 'full', spellRules: classSpellcasting('Druide').spellRules },
+    { id: WIZARD, name: 'Magicien', hitDice: '1d6', spellcastingType: 'full', spellRules: classSpellcasting('Magicien').spellRules },
   ])
   await db.insert(schema.subclasses).values([
     { id: FIGHTER_SUBCLASS, classId: FIGHTER, name: 'Champion' },
-    { id: ELDRITCH_KNIGHT, classId: FIGHTER, name: 'Chevalier occulte' },
+    { id: ELDRITCH_KNIGHT, classId: FIGHTER, name: 'Chevalier occulte', ...subclassSpellcasting('Chevalier occulte') },
     { id: EARTH_CIRCLE, classId: DRUID, name: 'Cercle de la terre' },
     { id: MOON_CIRCLE, classId: DRUID, name: 'Cercle de la lune' },
   ])

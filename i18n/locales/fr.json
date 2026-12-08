@@ -953,10 +953,19 @@
         "ammunition": "Munitions"
       },
       "cast_at_level": "Lancer au niveau",
+      "reduced": {
+        "label": "{name} : jusqu'à {points} de moins",
+        "keep_dice": "Ignorer la réduction des dés",
+        "dice_applied": "Les dés plus petits sont appliqués. Les autres effets sont à appliquer à la table.",
+        "other_effects": "Les dés gardent leur taille. Les autres effets sont à appliquer à la table."
+      },
       "slot_dc": "DD {dc} · {ability}",
       "arcanum_recharge": "Arcanum · repos long",
       "slot": {
         "pact": "Pacte · niv. {level}",
+        "points": "Niveau {level} · {points}",
+        "free": "{name} · niveau {level}",
+        "granted_pact": "{name} · pacte niv. {level}",
         "level": "Niveau {level}"
       },
       "actions": {
@@ -1029,6 +1038,7 @@
     },
     "header": {
       "expand": "Déplier la fiche : caractéristiques, magie, effets, repos et combat",
+      "skills": "Compétences : lancer un jet",
       "rail_title": "Fiche"
     },
     "views": {
@@ -1042,6 +1052,9 @@
     "coming": "Cette vue arrive avec un prochain lot de la refonte.",
     "not_found": "Fiche de personnage introuvable",
     "character": {
+      "background_type_required": "Cet historique demande le type {type}. Voyez avec votre MJ.",
+      "background_type_excluded": "Cet historique n'est pas prévu pour le type {type}. Voyez avec votre MJ.",
+      "background_type_unknown": "Cet historique dépend du type {type}, et celui de votre espèce n'est pas renseigné. Voyez avec votre MJ.",
       "abilities": "Caractéristiques et sauvegardes",
       "proficiency_bonus": "Bonus de maîtrise",
       "score": "score {n}",
@@ -1102,10 +1115,51 @@
       "background": "Historique",
       "level": "Niveau {n}",
       "choice": "Choix",
+      "at_creation": "À la création",
       "increase": "Caractéristique augmentée",
-      "on_sheet": "Sur la fiche"
+      "on_sheet": "Sur la fiche",
+      "manual": "Ajout manuel",
+      "save_origin": "Maîtrise : {origins}",
+      "show_counted": "Déjà comptés sur la fiche ({n})",
+      "hide_counted": "Masquer ce qui est déjà compté",
+      "progression": "Parcours",
+      "show_progression": "Voir les choix niveau par niveau",
+      "hide_progression": "Masquer le parcours",
+      "no_progression": "Aucun choix enregistré.",
+      "level_short": "Niv. {n}"
+    },
+    "store_bonus": {
+      "healing_per_level": "Soins : +{n} PV par niveau du sort, à une seule créature",
+      "healing": "+{n} PV à une seule créature",
+      "damage": "{dice}, une fois par sort, à une créature touchée ou qui rate sa sauvegarde",
+      "summon_armor_class": "+{n} à la CA des créatures que tu convoques ou invoques",
+      "spell_without_material": "{spell} : sans composante matérielle",
+      "without_material": "Sans composante matérielle : {name} est en main.",
+      "at_level": "{name}, au niveau {level}",
+      "last_cast": "{name}, dernier lancement au niveau {level}",
+      "roll": "Lancer {dice}",
+      "roll_label": "{spell} — {name}",
+      "rolled": "Dégâts supplémentaires déjà lancés."
+    },
+    "store_item": {
+      "description": "Choisis l'objet à créer. Il est ajouté à l'inventaire, vide et équipé.",
+      "replaces": "{name} restera dans l'inventaire, mais deviendra inerte.",
+      "loses": "Le point stocké sera perdu. | Les {n} points stockés seront perdus.",
+      "equip_first": "Pour le reprendre, équipe d'abord cet objet. | Pour les reprendre, équipe d'abord cet objet.",
+      "take_back": "Reprendre 1 point | Reprendre {n} points",
+      "pool_full": "Ta réserve est pleine : elle ne peut pas le reprendre. | Ta réserve est pleine : elle ne peut pas les reprendre.",
+      "create": "Créer",
+      "create_named": "Créer : {name}",
+      "load_error": "Les objets n'ont pas pu être chargés. Il faut une connexion et l'accès à ce contenu.",
+      "offline": "Cette création demande une connexion, sans modification en attente.",
+      "error": "L'objet n'a pas pu être créé."
     },
     "inventory": {
+      "store_status": {
+        "active": "Actif",
+        "inert": "Inerte"
+      },
+      "inert": "Cet objet est inerte : il ne stocke rien et ne peut pas être équipé.",
       "load": "Charge",
       "load_of": "sur {capacity}",
       "purse": "Bourse",
@@ -1242,6 +1296,7 @@
       "server_state": "État du serveur",
       "groups": {
         "spell-slots": "Emplacements de sorts",
+        "spell-uses": "Lancements de sorts donnés",
         "inventory": "Inventaire",
         "spells": "Grimoire",
         "features": "Capacités",
@@ -1339,6 +1394,7 @@
       "no_source": "Ajouté à la main",
       "statuses": {
         "always": "Toujours préparé",
+        "free": "Sans préparation",
         "prepared": "Préparé",
         "unprepared": "Non préparé",
         "known": "Connu"
@@ -1354,7 +1410,8 @@
         "confirm": "Retirer",
         "body": "{name} quitte le grimoire. Il pourra y revenir par « Ajouter un sort »."
       },
-      "active_hint": "La classe active règle la colonne Magie et le nombre de sorts préparés affiché."
+      "active_hint": "La classe active règle la colonne Magie et le nombre de sorts préparés affiché.",
+      "free_casts": "Sans points"
     },
     "add_spell": {
       "title": "Ajouter un sort",
@@ -1377,7 +1434,11 @@
         "added": "Ajouté au grimoire.",
         "absent": "Pas encore dans le grimoire."
       },
-      "error": "L'ajout ou le retrait a échoué : réessaie.",
+      "unlisted": "Sans liste de classe",
+      "errors": {
+        "failed": "L'ajout ou le retrait a échoué : réessaie.",
+        "offline": "Ce sort ne s'ajoute qu'en ligne, une fois tes modifications envoyées."
+      },
       "added_count": "Aucun sort ajouté | {n} sort ajouté pendant cette visite | {n} sorts ajoutés pendant cette visite",
       "done": "Terminé"
     },
@@ -1442,7 +1503,8 @@
         "update": "La modification de l'objet a échoué.",
         "create": "La création de l'objet a échoué.",
         "add": "L'objet est créé, mais son ajout à l'inventaire a échoué.",
-        "unknown": "Une erreur est survenue : réessaie."
+        "unknown": "Une erreur est survenue : réessaie.",
+        "offline": "Un objet privé ne s'ajoute qu'en ligne, une fois tes modifications envoyées."
       }
     },
     "notes": {
@@ -1548,7 +1610,8 @@
       "disabled": "Désactivé",
       "expand": "Tout voir",
       "expand_count": "Tout voir (+{n})",
-      "collapse": "Réduire"
+      "collapse": "Réduire",
+      "skills_show": "Afficher les compétences"
     },
     "save": {
       "titles": {
@@ -1749,6 +1812,10 @@
       "hit_dice_title": "Dés de vie · d{die} {modifier} (Con)",
       "hit_dice_summary": "{chosen} à dépenser · {left} restants",
       "no_hit_dice": "Aucun dé de vie.",
+      "exchange": {
+        "summary": "{chosen} à échanger · {limit} au plus (d{die})",
+        "gain": "Jets : {rolls}, ou {modifier} (Con) si c'est plus : {points}"
+      },
       "hit_die_roll": "Dé de vie d{die}",
       "die_n": "Dé {n}",
       "die_result": "Résultat du dé {n}",
@@ -1765,6 +1832,7 @@
         },
         "nothing": "Rien à récupérer.",
         "hit_dice": "Dés de vie · d{die}",
+        "granted_spell": "{spell} · {name}",
         "rolled_on_rest": "{dice}, lancé à la validation",
         "ends": "prend fin",
         "death_saves": "Jets contre la mort",
@@ -1939,9 +2007,22 @@
         "channel_divinity": "{n} utilisation | {n} utilisations",
         "wild_shape": "{n} utilisation | {n} utilisations",
         "lay_on_hands": "{n} point | {n} points",
-        "superiority_dice": "{n} dé | {n} dés"
+        "superiority_dice": "{n} dé | {n} dés",
+        "spell_points": "{n} point | {n} points",
+        "option_points": "{n} point | {n} points"
       },
-      "spell_level_cost": "Le niveau du sort (1 pour un sort mineur)"
+      "spell_level_cost": "Le niveau du sort (1 pour un sort mineur)",
+      "store": {
+        "held": "{held} sur {max} en réserve",
+        "put": "Stocker",
+        "take": "Reprendre",
+        "empty": "Vider",
+        "note": "Son contenu est gardé pendant les repos. Les deux maximums limitent les transferts.",
+        "no_item": "Aucun objet actif : crées-en un pour stocker des points.",
+        "not_equipped": "Équipe cet objet pour transférer des points.",
+        "create_item": "Créer un objet",
+        "replace_item": "Remplacer l'objet"
+      }
     },
     "proficiencies": {
       "help": "Ce que les règles donnent reste calculé. Tes changements s'y ajoutent.",
@@ -1983,6 +2064,13 @@
       "missing": "Capacité {name} introuvable sur la fiche",
       "used": "Arcane Mystérieux déjà utilisé — récupéré au prochain repos long.",
       "error": "Erreur lors de la mise à jour de la capacité"
+    }
+  },
+  "spell_rules": {
+    "missing": {
+      "title": "Règles de sorts indisponibles",
+      "description": "Les règles de sorts de cette classe ou de sa sous-classe sont absentes ou invalides. Elles viennent peut-être d'une version précédente du site : recharge la page.",
+      "reload": "Recharger"
     }
   },
   "weapon_attack": {
@@ -2041,6 +2129,55 @@
     "replay": "Relancer",
     "clear": "Effacer l'historique"
   },
+  "admin": {
+    "link": "Accès au contenu privé",
+    "title": "Accès au contenu privé",
+    "description": "Choisis les comptes qui voient chaque paquet. Être admin ne donne pas accès au contenu : ajoute aussi ton propre compte si tu veux l'utiliser.",
+    "loading": "Chargement…",
+    "empty": "Aucun paquet de contenu pour l'instant.",
+    "retry": "Réessayer",
+    "status": {
+      "signedOut": "Ta session a expiré. Recharge la page pour te reconnecter.",
+      "forbidden": "Cette page est réservée aux admins.",
+      "failed": "Impossible de lire les accès."
+    },
+    "user": {
+      "no_email": "Aucun email",
+      "account": "{provider}, compte n° {id}",
+      "providers": {
+        "discord": "Discord",
+        "google": "Google"
+      }
+    },
+    "members": {
+      "title": "Aucun compte autorisé | Un compte autorisé | {n} comptes autorisés",
+      "empty": "Personne ne voit ce paquet.",
+      "revoke": "Retirer",
+      "revoke_aria": "Retirer l'accès de {name} ({account})"
+    },
+    "search": {
+      "title": "Ajouter un compte",
+      "placeholder": "Nom ou email",
+      "submit": "Rechercher",
+      "help": "Au moins {min} caractères. La personne doit s'être déjà connectée au site. Discord et Google créent deux comptes distincts.",
+      "empty": "Aucun compte trouvé.",
+      "has_more": "Seuls les {max} premiers comptes sont affichés : précise ta recherche.",
+      "already_member": "A déjà accès",
+      "grant": "Ajouter",
+      "grant_aria": "Donner l'accès à {name} ({account})"
+    },
+    "revoke": {
+      "title": "Retirer l'accès ?",
+      "description": "Ce compte ne verra plus le paquet « {pack} ». Ses fiches restent jouables, mais ne gagnent plus rien de nouveau de ce paquet, sauf les traits d'une espèce ou d'une lignée déjà choisie.",
+      "cancel": "Annuler",
+      "confirm": "Retirer l'accès"
+    },
+    "errors": {
+      "grant": "L'accès n'a pas été ajouté",
+      "revoke": "L'accès n'a pas été retiré",
+      "search": "La recherche a échoué"
+    }
+  },
   "zodI18n": {
     "errors": {
       "too_small": {
@@ -2058,6 +2195,49 @@
       "missing_duration_value": "Durée : une quantité est requise pour cette unité.",
       "missing_duration_text": "Durée : le texte est requis pour une durée spéciale.",
       "concentration_instant": "Concentration : un sort instantané ne demande pas de concentration."
+    }
+  },
+  "creature_types": {
+    "humanoid": "humanoïde",
+    "fey": "fée"
+  },
+  "level_up": {
+    "multiclass_not_allowed": "Cette classe ne permet pas le multiclassage.",
+    "unavailable": "Ce contenu n'est plus disponible : ce niveau ne peut pas être pris ici.",
+    "feat_options": "Options de tes dons",
+    "new_spells": "Nouveaux sorts"
+  },
+  "builder": {
+    "background": {
+      "title": "Historique",
+      "description": "Ce que ton personnage a vécu avant l'aventure. Il peut changer les dons et les sorts proposés ensuite."
+    },
+    "spells": {
+      "off_list_rituals": "Rituels hors de ta liste",
+      "off_list_rituals_hint": "Ta classe peut les préparer. Ils comptent dans ta limite.",
+      "points": "Points",
+      "point_cost": "Coût d'un sort",
+      "point_cost_value": "niv. + {base}",
+      "max_level": "Niveau max."
+    }
+  },
+  "private_content": {
+    "badge": "Privé",
+    "subclass": "Sous-classe",
+    "choice": "Choix",
+    "no_option": "{choice} : fais d'abord les choix dont il dépend.",
+    "given_feat": "Don de l'historique",
+    "draft_pruned": "Certains choix ne sont plus disponibles et ont été retirés du brouillon.",
+    "ability_scores": {
+      "title": "Bonus de caractéristiques",
+      "hint": "Clique une caractéristique pour passer de +0 à +1, puis à +2."
+    },
+    "feat_needs": {
+      "given": "Seul un historique donne ce don.",
+      "level": "Niveau {level} requis",
+      "species": "Réservé à une autre espèce",
+      "background": "Réservé à un autre historique",
+      "feature": "Demande d'abord un autre don"
     }
   }
 }

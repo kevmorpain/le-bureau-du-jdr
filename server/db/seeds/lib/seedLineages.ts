@@ -1,9 +1,11 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import * as schema from '../../schema'
 import type { CreatureSize } from '../../schema/character_species'
 import type { Effect } from '../../schema/effects'
+import type { FeatureMeta } from '../../schema/features'
 import type { Db } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
+import { getCreatureTypes } from '../data/creatureTypes'
 import { ensureFeatureChoice, type FeatureChoice } from './featureChoice'
 
 // Moteur générique du modèle « espèce = base + lignées » (D17) : ajouter une espèce = 1 fichier de
@@ -14,6 +16,7 @@ export interface SpeciesTraitData {
   description: string
   effects?: Effect[]
   choice?: FeatureChoice
+  meta?: FeatureMeta
 }
 
 export interface LineageData {
@@ -55,10 +58,10 @@ export async function seedLineages(db: Db, data: LineageSpeciesData): Promise<Li
   const existingBase = await db
     .select()
     .from(schema.characterSpecies)
-    .where(and(eq(schema.characterSpecies.name, name), eq(schema.characterSpecies.ruleset, ruleset)))
+    .where(and(eq(schema.characterSpecies.name, name), eq(schema.characterSpecies.ruleset, ruleset), isNull(schema.characterSpecies.packId)))
     .limit(1)
     .get()
-  const base = existingBase ?? await db.insert(schema.characterSpecies).values({ name, ruleset, size, speed }).returning().get()
+  const base = existingBase ?? await db.insert(schema.characterSpecies).values({ name, ruleset, size, speed, creatureTypes: getCreatureTypes({ name, ruleset }) }).returning().get()
   if (!existingBase) speciesInserted++
 
   for (const trait of baseTraits) {
@@ -106,7 +109,7 @@ export async function seedLineages(db: Db, data: LineageSpeciesData): Promise<Li
     const existingLineage = await db
       .select()
       .from(schema.speciesLineages)
-      .where(and(eq(schema.speciesLineages.speciesId, base.id), eq(schema.speciesLineages.name, lineage.name)))
+      .where(and(eq(schema.speciesLineages.speciesId, base.id), eq(schema.speciesLineages.name, lineage.name), isNull(schema.speciesLineages.packId)))
       .limit(1)
       .get()
     const lineageRow = existingLineage ?? await db.insert(schema.speciesLineages).values({ speciesId: base.id, name: lineage.name, description: lineage.description }).returning().get()

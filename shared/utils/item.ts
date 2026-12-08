@@ -81,6 +81,8 @@ export const createInventoryEntrySchema = z.object({
   notes: z.string().max(500).optional(),
 })
 
+export const createStoreItemSchema = z.object({ itemId: z.number().int().positive() })
+
 export const updateInventoryEntrySchema = z.object({
   // 0 : pile épuisée (dernière munition tirée), gardée pour en récupérer ou en ajouter.
   quantity: z.number().int().min(0).optional(),

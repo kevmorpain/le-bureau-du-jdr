@@ -2,12 +2,17 @@ import { isPlayableFeature, toFeatureCard, toItemCard, toSpellCard, toWeaponCard
 import { hasAvailableSlot, type CharacterSpellWithSpell } from './useCharacterSpells'
 import type { SlotsByType } from './useCharacterSpellcasting'
 import type { InventoryEntry, WeaponStats } from './useCharacterInventory'
+import { getPayingGroups } from '~~/shared/rules/classResources'
+import type { useGrantedCasting } from './useGrantedCasting'
+import type { usePointCasting } from './usePointCasting'
 import { isArcanumFeature, type useSpellCasting } from './useSpellCasting'
 
 type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
 type PlayCardsDeps = Pick<CharacterSheetApi, 'characterSpells' | 'allCharacterFeatures' | 'resourceGroups' | 'equippedWeaponStats' | 'inventory'> & {
   spellSlots: Ref<SlotsByType>
-  spellCasting: Pick<ReturnType<typeof useSpellCasting>, 'isCastable' | 'isArcanumSpell' | 'isRitualOnly' | 'getArcanumRemaining'>
+  spellCasting: Pick<ReturnType<typeof useSpellCasting>, 'isCastable' | 'canPayCast' | 'isArcanumSpell' | 'isRitualOnly' | 'getArcanumRemaining'>
+  pointCasting: Pick<ReturnType<typeof usePointCasting>, 'usesPoints' | 'canPay'>
+  grantedCasting: Pick<ReturnType<typeof useGrantedCasting>, 'canCastByGrant'>
 }
 
 type PlayFeature = CharacterSheetApi['allCharacterFeatures']['value'][number]
@@ -23,20 +28,24 @@ type FeatureCost = NonNullable<NonNullable<PlayFeature['meta']>['cost']>
 type ResourceGroup = CharacterSheetApi['resourceGroups']['value'][number]
 
 // A cost that depends on the spell being cast (Twinned Spell) is paid from the reserve's window.
-const getFeaturePayment = (cost: FeatureCost | undefined, resourceGroups: ResourceGroup[]): PlayCardPayment | null => {
-  const group = cost && resourceGroups.find(({ key }) => key === cost.resource)
-  if (!group || typeof cost.amount !== 'number') return null
-  const remaining = group.unlimited || group.max === null ? null : Math.max(0, group.max - group.spent)
-  return { resource: group.key, name: group.name, amount: cost.amount, remaining }
+const getFeaturePayment = (feature: PlayFeature, resourceGroups: ResourceGroup[]): PlayCardPayment | null => {
+  const { id, meta } = feature
+  const cost: FeatureCost | undefined = meta?.cost
+  const groups = getPayingGroups({ tag: feature.tag, meta }, resourceGroups)
+  const group = groups[0]
+  if (!cost || !group || typeof cost.amount !== 'number') return null
+  const remainings = groups.map(({ unlimited, max, spent }) => (unlimited || max === null ? null : Math.max(0, max - spent)))
+  const remaining = remainings.reduce<number | null>((sum, left) => (sum === null || left === null ? null : sum + left), 0)
+  return { resource: group.key, resources: groups.map(({ key }) => key), name: group.name, amount: cost.amount, remaining, upgrades: group.costs.find(({ featureId }) => featureId === id)?.upgrades ?? [] }
 }
 
-// Pact Magic and Mystic Arcanum are spent from the spell cards; a pooled feature counts its pool's uses.
+// Pact Magic, Mystic Arcanum and free casts are spent from the spell cards; a pooled feature counts its pool's uses.
 const projectFeatures = (features: PlayFeature[], resourceGroups: ResourceGroup[]) => features
-  .filter(feature => !isSpellSlotFeature(feature.meta) && !isArcanumFeature(feature.name))
+  .filter(feature => !isSpellSlotFeature(feature.meta) && !isArcanumFeature(feature.name) && !feature.meta?.freeCast)
   .map((feature) => {
     const pool = resourceGroups.find(group => group.featureIds.includes(feature.id))
     const ownMaxUses = hasInformativeCounter(feature.meta) ? null : feature.maxUses ?? null
-    const payment = getFeaturePayment(feature.meta?.cost, resourceGroups)
+    const payment = getFeaturePayment(feature, resourceGroups)
     return {
       feature,
       projected: {
@@ -54,23 +63,13 @@ const projectFeatures = (features: PlayFeature[], resourceGroups: ResourceGroup[
     }
   })
 
-export interface PassiveFeatureGroup {
-  label: string
-  features: PlayFeature[]
-}
-
-// What the play view leaves out: features with nothing to do during play, grouped by where they come from.
+// What the play view leaves out: features with nothing to do during play.
 export const usePassiveFeatures = ({ allCharacterFeatures, resourceGroups }: Pick<CharacterSheetApi, 'allCharacterFeatures' | 'resourceGroups'>) =>
-  computed<PassiveFeatureGroup[]>(() => {
-    const groups = new Map<string, PlayFeature[]>()
-    for (const { feature, projected } of projectFeatures(allCharacterFeatures.value, resourceGroups.value)) {
-      if (isPlayableFeature(projected)) continue
-      groups.set(feature.origin.label, [...(groups.get(feature.origin.label) ?? []), feature])
-    }
-    return [...groups].map(([label, features]) => ({ label, features }))
-  })
+  computed<PlayFeature[]>(() => projectFeatures(allCharacterFeatures.value, resourceGroups.value)
+    .filter(({ projected }) => !isPlayableFeature(projected))
+    .map(({ feature }) => feature))
 
-export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGroups, equippedWeaponStats, inventory, spellSlots, spellCasting }: PlayCardsDeps) => {
+export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGroups, equippedWeaponStats, inventory, spellSlots, spellCasting, pointCasting, grantedCasting }: PlayCardsDeps) => {
   const entryById = computed(() => new Map((inventory.value ?? []).map(entry => [entry.id, entry])))
 
   const spellCards = computed(() => (characterSpells.value ?? [])
@@ -81,7 +80,9 @@ export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGr
         spellId: characterSpell.spellId,
         isArcanum: spellCasting.isArcanumSpell(characterSpell),
         isRitualOnly: spellCasting.isRitualOnly(characterSpell),
-        hasSlotAvailable: hasAvailableSlot(spellSlots.value, characterSpell.spell.level),
+        hasSlotAvailable: grantedCasting.canCastByGrant(characterSpell) || (spellCasting.canPayCast(characterSpell) && (pointCasting.usesPoints(characterSpell)
+          ? pointCasting.canPay(characterSpell)
+          : hasAvailableSlot(spellSlots.value, characterSpell.spell.level))),
         arcanumUses: arcanumRemaining === null ? null : { max: 1, remaining: arcanumRemaining },
         spell: characterSpell.spell,
       })

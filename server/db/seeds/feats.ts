@@ -1,6 +1,6 @@
 import { db, schema } from '~~/server/utils/db'
 import { effectIdFor } from '~~/server/utils/effectRows'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import type { Effect } from '../schema/effects'
 import { boonsData } from './data/boons'
 import { featsData } from './data/feats'
@@ -22,6 +22,7 @@ export default async function seed() {
         eq(schema.features.name, feat.name),
         eq(schema.features.featureType, featureType),
         eq(schema.features.ruleset, rulesetOf(feat)),
+        isNull(schema.features.packId),
       ),
     })
 

@@ -1,12 +1,14 @@
 import type { Effect } from '~~/server/db/schema/effects'
 import type { ArmorProperties, EquipmentProperties, ToolProperties, WeaponProperties } from '~~/server/db/schema/items'
 import { matchesSearch } from '~~/shared/utils/search'
+import { ConnectionRequiredError } from '../useOfflineMutation'
 import type { InventoryItem } from './useCharacterInventory'
 
 export type CatalogItemType = InventoryItem['itemType']
 
 export interface CatalogItem {
   id: number
+  packId?: number | null
   name: string
   itemType: CatalogItemType
   properties: Record<string, unknown>
@@ -116,7 +118,11 @@ export type CustomItemForm = ReturnType<typeof emptyForm>
 const scaled = (value: unknown, factor: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.round(value * factor) : null
 
-export const useItemCatalogSearch = () => {
+/** `hasPrivateItems`: also reads the private catalog of the account, if it has one. */
+export const useItemCatalogSearch = ({ hasPrivateItems = false } = {}) => {
+  const { loadAccess } = useContentAccess()
+  const accountUrl = useCatalogUrl('items')
+
   const query = ref('')
   const typeFilter = ref<CatalogItemType | 'all'>('all')
   const items = ref<CatalogItem[]>([])
@@ -129,8 +135,10 @@ export const useItemCatalogSearch = () => {
   const fetchItems = async () => {
     isSearching.value = true
     try {
+      if (hasPrivateItems) await loadAccess()
+      const url = hasPrivateItems ? accountUrl.value : getPublicCatalogUrl('items')
       const type = typeFilter.value === 'all' ? '' : `?type=${typeFilter.value}`
-      items.value = await $fetch<CatalogItem[]>(`/api/items${type}`)
+      items.value = await $fetch<CatalogItem[]>(`${url}${type}`)
     } finally {
       isSearching.value = false
     }
@@ -247,6 +255,7 @@ export type AddItemsError = 'update' | 'create' | 'add'
 export const useAddItems = (characterSheet: Ref<CharacterSheet>) => {
   const { addItem, refreshInventory } = useCharacterSheet(characterSheet)
   const { online } = useOfflineSync()
+  const isPrivate = ({ item }: CatalogSelection) => item.packId != null
 
   // The inventory POST answers without the item's effects; offline, the queued entries must not be refetched away.
   const refreshAddedItems = async () => {
@@ -254,8 +263,11 @@ export const useAddItems = (characterSheet: Ref<CharacterSheet>) => {
   }
 
   const addSelection = async (selection: CatalogSelection[]) => {
-    for (const { item, quantity, equipped, magicBonus } of selection) {
-      await addItem(item.id, { quantity: quantity || 1, equipped, magicBonus })
+    // Checked first: otherwise the items before the private one would be added, then added again by a retry.
+    if (selection.some(isPrivate) && (!online.value || hasPending(characterSheet.value.id))) throw new ConnectionRequiredError()
+    for (const entry of selection) {
+      const { item, quantity, equipped, magicBonus } = entry
+      await addItem(item.id, { quantity: quantity || 1, equipped, magicBonus, isPrivate: isPrivate(entry) })
     }
     await refreshAddedItems()
   }

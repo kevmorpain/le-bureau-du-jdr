@@ -1303,6 +1303,90 @@
       "when": 1797300000000,
       "tag": "0185_character_sheets_hp_adjustment",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "6",
+      "when": 1797400000000,
+      "tag": "0186_content_packs",
+      "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "6",
+      "when": 1797500000000,
+      "tag": "0187_missing_starting_gear",
+      "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "6",
+      "when": 1797600000000,
+      "tag": "0188_spell_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "6",
+      "when": 1797700000000,
+      "tag": "0189_spell_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "6",
+      "when": 1797800000000,
+      "tag": "0190_content_pack_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "6",
+      "when": 1797900000000,
+      "tag": "0191_point_casting",
+      "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "6",
+      "when": 1797986400000,
+      "tag": "0192_granted_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "6",
+      "when": 1798072800000,
+      "tag": "0193_spell_uses",
+      "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "6",
+      "when": 1798159200000,
+      "tag": "0194_content_descriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "6",
+      "when": 1798245600000,
+      "tag": "0195_store_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "6",
+      "when": 1798332000000,
+      "tag": "0196_feature_sheet_display",
+      "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "6",
+      "when": 1798418400000,
+      "tag": "0197_gift_of_the_protectors",
+      "breakpoints": true
     }
   ]
 }

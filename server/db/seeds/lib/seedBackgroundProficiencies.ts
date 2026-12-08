@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import * as schema from '../../schema'
 import type { Effect } from '../../schema/effects'
 import { skillEnum } from '~~/shared/rules/skills'
@@ -58,7 +58,7 @@ export async function seedBackgroundProficiencies(
     const background = await db
       .select({ id: schema.backgrounds.id })
       .from(schema.backgrounds)
-      .where(eq(schema.backgrounds.name, bg.name))
+      .where(and(eq(schema.backgrounds.name, bg.name), isNull(schema.backgrounds.packId)))
       .limit(1)
       .get()
     if (!background) continue // historique pas encore seedé → skip (le seed backgrounds tourne avant)

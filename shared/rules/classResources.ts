@@ -5,13 +5,14 @@ import type { Formula, FormulaContext } from '~~/shared/utils/formula'
 import { REST_RECHARGE_MAP } from '~~/shared/utils/rest'
 import type { RestType } from '~~/shared/utils/rest'
 
-export const RESOURCE_KEYS = ['rage', 'ki', 'sorcery_points', 'bardic_inspiration', 'channel_divinity', 'wild_shape', 'lay_on_hands', 'superiority_dice'] as const
+export const RESOURCE_KEYS = ['rage', 'ki', 'sorcery_points', 'bardic_inspiration', 'channel_divinity', 'wild_shape', 'lay_on_hands', 'superiority_dice', 'spell_points', 'option_points'] as const
 export type ResourceKey = typeof RESOURCE_KEYS[number]
 
 export interface ResourceFeature {
   id: number
   name: string
   featureType: string
+  tag?: string | null
   classId?: number | null
   subclassId?: number | null
   levelRequired?: number | null
@@ -37,6 +38,7 @@ interface CharacterFeatureRow {
   feature?: {
     name: string
     featureType: string
+    tag?: string | null
     classId?: number | null
     subclassId?: number | null
     levelRequired?: number | null
@@ -53,6 +55,7 @@ export const resourceFeaturesOf = (rows: readonly CharacterFeatureRow[]): Resour
         id: featureId,
         name: feature.name,
         featureType: feature.featureType,
+        tag: feature.tag,
         classId: feature.classId,
         subclassId: feature.subclassId,
         levelRequired: feature.levelRequired,
@@ -253,6 +256,37 @@ export const slotDamageDiceCount = (damage: SlotDamage, slotLevel: number, bonus
   return Math.min(base + damage.bonus.dice, damage.bonus.maxDice)
 }
 
+export type CostUpgrade = Pick<NonNullable<NonNullable<FeatureMeta['cost']>['upgrades']>[number], 'label' | 'amount'>
+
+/** Stronger versions of a paid feature that the level of its class allows. Their amount comes on top of the cost. */
+export const getCostUpgrades = (
+  feature: Pick<ResourceFeature, 'featureType' | 'classId' | 'subclassId' | 'meta'>,
+  classes: readonly OwnerClass[],
+): CostUpgrade[] => (feature.meta?.cost?.upgrades ?? [])
+  .filter(({ minClassLevel = 1 }) => (ownerClassOf(feature, classes)?.level ?? 0) >= minClassLevel)
+  .map(({ label, amount }) => ({ label, amount }))
+
+type PaidFeature = Pick<ResourceFeature, 'tag' | 'meta'>
+
+// `option_points` only pay for the options that `spell_points` pay for.
+const isPaidBy = ({ tag, meta }: PaidFeature, key: ResourceKey): boolean =>
+  meta?.cost?.resource === key || (key === 'option_points' && tag === 'class_option' && meta?.cost?.resource === 'spell_points')
+
+/** Reserves that pay for a feature together. Points that can pay for nothing else go first. */
+export const getPayingGroups = <T extends Pick<ResourceGroup, 'key'>>(feature: PaidFeature, groups: readonly T[]): T[] =>
+  groups.filter(({ key }) => isPaidBy(feature, key)).sort((a, b) => Number(b.key === 'option_points') - Number(a.key === 'option_points'))
+
+/** What each reserve pays, in order; `null` when they cannot pay it all. `null` available: it never runs out. */
+export const splitPayment = (amount: number, available: readonly (number | null)[]): number[] | null => {
+  let due = amount
+  const parts = available.map((left) => {
+    const part = left === null ? due : Math.min(due, left)
+    due -= part
+    return part
+  })
+  return due === 0 ? parts : null
+}
+
 export interface ResourceGroup {
   key: ResourceKey
   name: string
@@ -267,7 +301,7 @@ export interface ResourceGroup {
   spends: NonNullable<FeatureMeta['spends']>
   regains: NonNullable<FeatureMeta['regains']>
   // Capacités d'AUTRES features payées par cette réserve (options de Métamagie).
-  costs: { featureId: number, name: string, amount: number | 'spell_level' }[]
+  costs: { featureId: number, name: string, amount: number | 'spell_level', upgrades: CostUpgrade[] }[]
 }
 
 const rechargeUpgrades = (features: readonly ResourceFeature[], classes: readonly OwnerClass[]) =>
@@ -304,7 +338,7 @@ export const resourceGroups = (features: readonly ResourceFeature[], base: Formu
         .filter(s => (ownerClassOf(m.feature, classes)?.level ?? 0) >= (s.minClassLevel ?? 0))),
       regains: members.flatMap(m => (m.feature.meta?.regains ?? [])
         .filter(r => (ownerClassOf(m.feature, classes)?.level ?? 0) >= (r.minClassLevel ?? 0))),
-      costs: unlocked.flatMap(f => (f.meta?.cost?.resource === key ? [{ featureId: f.id, name: f.name, amount: f.meta.cost.amount }] : [])),
+      costs: unlocked.flatMap(f => (f.meta?.cost && isPaidBy(f, key) ? [{ featureId: f.id, name: f.name, amount: f.meta.cost.amount, upgrades: getCostUpgrades(f, classes) }] : [])),
     }
   })
 }

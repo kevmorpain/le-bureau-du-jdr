@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, isNull } from 'drizzle-orm'
 import * as schema from '~~/server/db/schema'
 import type { Db } from '~~/server/utils/db'
 import { rollTables, type RollTableDef } from '../data/rollTables'
@@ -6,7 +6,7 @@ import { rulesetOf } from './rulesetOf'
 
 // Keyé par (key, ruleset) et resynchronisé : une table corrigée dans le seed met à jour la base peuplée.
 export async function seedRollTables(db: Db, defs: RollTableDef[] = rollTables) {
-  const existing = await db.select().from(schema.rollTables)
+  const existing = await db.select().from(schema.rollTables).where(isNull(schema.rollTables.packId))
   let inserted = 0
   let updated = 0
 

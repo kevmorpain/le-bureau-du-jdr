@@ -1,6 +1,6 @@
 import type { ActionType, RechargeType } from '~~/server/db/schema/features'
 import type { SpellComponent } from '~~/server/db/schema/spells'
-import type { ResourceKey } from '~~/shared/rules/classResources'
+import type { CostUpgrade, ResourceKey } from '~~/shared/rules/classResources'
 import { ACTION_COSTS, featureCostOf, spellCostOf, type ActionCost } from '~~/shared/rules/actionCost'
 import { matchesSearch } from '~~/shared/utils/search'
 import { isCastableWithout, type SpellComponentKey } from './spellComponents'
@@ -27,8 +27,12 @@ export interface PlayCardPayment {
   resource: ResourceKey
   name: string
   amount: number
-  // null: the reserve never runs out.
+  // Every reserve that can pay, in the order they do.
+  resources: readonly ResourceKey[]
+  // Of all of them together. null: one never runs out.
   remaining: number | null
+  // Stronger versions; their amount comes on top of `amount`.
+  upgrades: readonly CostUpgrade[]
 }
 
 export interface PlayCardPoints extends PlayCardUses {
@@ -179,8 +183,20 @@ export const toItemCard = (item: PlayCardItem): PlayCard => {
   }
 }
 
+// What the turn under way has already spent; null out of combat.
+export interface PlayTurn {
+  spentCosts: readonly ActionCost[]
+  // Attacks the Attack action still grants after the first one (Extra Attack).
+  attacksLeft: number
+}
+
+export const isSpentThisTurn = (card: PlayCard, turn: PlayTurn | null): boolean =>
+  !!turn
+  && turn.spentCosts.includes(card.cost)
+  && !(card.kind === 'weapon' && card.cost === 'action' && turn.attacksLeft > 0)
+
 export const PLAY_FACETS = {
-  available: (card: PlayCard) => card.isAvailable,
+  available: (card: PlayCard, turn: PlayTurn | null) => card.isAvailable && !isSpentThisTurn(card, turn),
   concentration: (card: PlayCard) => card.isConcentration,
   ritual: (card: PlayCard) => card.isRitual,
   cantrip: (card: PlayCard) => card.spellLevel === 0,
@@ -189,7 +205,7 @@ export const PLAY_FACETS = {
   long_rest: (card: PlayCard) => card.rechargeType === 'long_rest',
   melee: (card: PlayCard) => card.reach === 'melee',
   ranged: (card: PlayCard) => card.reach === 'ranged',
-} satisfies Record<string, (card: PlayCard) => boolean>
+} satisfies Record<string, (card: PlayCard, turn: PlayTurn | null) => boolean>
 
 export type PlayFacet = keyof typeof PLAY_FACETS
 
@@ -197,7 +213,7 @@ export const FACETS_BY_KIND: Record<PlayCardKind | 'all', PlayFacet[]> = {
   all: ['available', 'concentration'],
   spell: ['available', 'cantrip', 'leveled', 'concentration', 'ritual'],
   feature: ['available', 'short_rest', 'long_rest'],
-  weapon: ['melee', 'ranged'],
+  weapon: ['available', 'melee', 'ranged'],
   item: ['available'],
 }
 
@@ -210,13 +226,14 @@ export interface PlayCardFilters {
   facets: readonly PlayFacet[]
   missingComponents: readonly SpellComponentKey[]
   search: string
+  turn?: PlayTurn | null
 }
 
-export const filterPlayCards = (cards: readonly PlayCard[], { kind, cost, facets, missingComponents, search }: PlayCardFilters): PlayCard[] =>
+export const filterPlayCards = (cards: readonly PlayCard[], { kind, cost, facets, missingComponents, search, turn = null }: PlayCardFilters): PlayCard[] =>
   cards.filter(card =>
     (kind === 'all' || card.kind === kind)
     && (cost === 'all' || card.cost === cost)
-    && facets.every(facet => PLAY_FACETS[facet](card))
+    && facets.every(facet => PLAY_FACETS[facet](card, turn))
     && isCastableWithout(card.components ?? [], missingComponents)
     && matchesSearch(card.name, search))
 

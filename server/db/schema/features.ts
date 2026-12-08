@@ -1,16 +1,18 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { relations } from 'drizzle-orm'
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { relations, sql } from 'drizzle-orm'
 import type { Formula } from '~~/shared/utils/formula'
 import type { FeatureTag } from '~~/shared/rules/featureTags'
 import type { FeatCategory } from '~~/shared/rules/featCategories'
 import type { Ruleset } from '~~/shared/rules/ruleset'
 import type { Source } from '~~/shared/rules/source'
 import type { ResourceKey } from '~~/shared/rules/classResources'
+import type { FeatureFamily } from '~~/shared/rules/featureFamilies'
 import type { AbilityScoreKey, Effect } from './effects'
 import classes from './classes'
 import subclasses from './subclasses'
 import speciesLineages from './species_lineages'
 import rollTables from './roll_tables'
+import contentPacks from './content_packs'
 import featureEffects from './feature_effects'
 import speciesFeatures from './species_features'
 import characterFeatures from './character_features'
@@ -57,8 +59,30 @@ export interface FeatureMeta {
   spends?: { label: string, amount: number, minClassLevel?: number }[]
   /** Points que la réserve regagne sur décision du joueur ; `whenEmpty` : seulement réserve vide (Perfection de l'être : 4 ki à l'initiative). */
   regains?: { label: string, amount: number, minClassLevel?: number, whenEmpty?: boolean }[]
-  /** Capacité payée par la réserve d'une AUTRE feature (options de Métamagie) ; `spell_level` : coût = niveau du sort, minimum 1. */
-  cost?: { resource: ResourceKey, amount: number | 'spell_level' }
+  /**
+   * Capacité payée par la réserve d'une AUTRE feature (options de Métamagie) ; `spell_level` : coût = niveau du sort, minimum 1.
+   * `upgrades` : versions plus fortes, dont le montant s'ajoute au coût.
+   */
+  cost?: { resource: ResourceKey, amount: number | 'spell_level', upgrades?: { label: string, amount: number, minClassLevel?: number }[] }
+  /** Casts a spell of the class list, up to this level, at this level and without points; `maxUsesFormula` counts the uses. */
+  freeCast?: { spellLevel: number }
+  /** Spells may be cast for fewer points with a lesser effect. The app applies the cost and the smaller dice only. */
+  reducedCasting?: { reduction: Formula, minCost: number, ignoresOneFromClassLevel?: number }
+  /**
+   * Keeps points of this pool, rests included: `currentUses` counts what it HOLDS, up to `maxUsesFormula`. With `items`
+   * (keys of the same pack), it needs one of these objects, which only the feature creates.
+   */
+  pointStore?: { resource: ResourceKey, items?: string[] }
+  /**
+   * How the spells this feature gives are cast: with the best of `abilities`, or with the ability chosen on the feature
+   * of the same pack that has the `abilityFrom` key. `castLevel`: they are only cast with the uses of this feature, at
+   * this level.
+   */
+  grantedSpells?: { abilities?: AbilityScoreKey[], abilityFrom?: string, castLevel?: Formula }
+  /** On a short rest, hit dice of the class give points back; `maxUsesFormula` counts the dice. */
+  hitDiceExchange?: { resource: ResourceKey }
+  /** Where the character view lists the feature, when its effects alone would place it wrong. */
+  sheetDisplay?: FeatureFamily
 }
 
 export interface FeaturePrerequisite {
@@ -69,6 +93,10 @@ export interface FeaturePrerequisite {
   minAbilityScore?: { abilities: AbilityScoreKey[], score: number }
   requiredArmorProficiency?: 'light' | 'medium' | 'heavy'
   requiresSpellcasting?: boolean
+  // Keys of elements of the same pack, unlike the names above: the server refuses the feat without them.
+  requiredSpeciesKey?: string
+  requiredBackgroundKey?: string
+  requiredFeatureKey?: string
 }
 
 const features = sqliteTable(
@@ -79,6 +107,8 @@ const features = sqliteTable(
     description: text('description'),
     ruleset: text('ruleset').$type<Ruleset>().notNull().default('5'),
     source: text('source').$type<Source>().notNull().default('core'),
+    packId: integer('pack_id').references(() => contentPacks.id),
+    contentKey: text('content_key'),
     featureType: text('feature_type').$type<FeatureType>().notNull(),
     // class/subclass features only
     classId: integer('class_id').references(() => classes.id, { onDelete: 'set null' }),
@@ -90,6 +120,8 @@ const features = sqliteTable(
     levelRequired: integer('level_required'),
     // Groupe d'options auquel la feature appartient. Indexé : résout `optionSource:{feature_group}`.
     tag: text('tag').$type<FeatureTag>(),
+    // Group of a `class_option`, as named by `optionSource.key`.
+    optionKey: text('option_key'),
     // Seuls les dons 2024 en portent une ; NULL ⇒ proposé par tout `optionSource:{feats}` sans catégorie.
     featCategory: text('feat_category').$type<FeatCategory>(),
     actionType: text('action_type').$type<ActionType>(),
@@ -105,6 +137,7 @@ const features = sqliteTable(
     index('features_subclass_id_idx').on(table.subclassId),
     index('features_lineage_id_idx').on(table.lineageId),
     index('features_tag_idx').on(table.tag),
+    uniqueIndex('features_pack_content_key_idx').on(table.packId, table.contentKey).where(sql`content_key IS NOT NULL`),
   ],
 )
 

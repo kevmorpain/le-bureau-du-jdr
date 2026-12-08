@@ -63,9 +63,8 @@
               :aria-label="$t('sheet.character.roll_save', { ability: ability.name })"
               @click="rollSave(ability.key)"
             >
-              <span
-                class="mark"
-                :class="`mark--${ability.saveProficiency}`"
+              <SheetProficiencyMark
+                :level="ability.saveProficiency"
                 :title="$t(`sheet.character.proficiency.${ability.saveProficiency}`)"
               />
               {{ $t('sheet.character.save') }}
@@ -92,47 +91,28 @@
       </DsBlock>
 
       <DsBlock :ribbon="$t('sheet.character.skills')">
-        <p class="legend">
-          <span
-            v-for="level in PROFICIENCY_LEVELS"
-            :key="level"
-          >
+        <div class="row">
+          <p class="legend">
             <span
-              class="mark"
-              :class="`mark--${level}`"
-            />
-            {{ $t(`sheet.character.proficiency.${level}`) }}
-          </span>
-        </p>
-        <ul class="skills">
-          <li
-            v-for="skill in skillRows"
-            :key="skill.key"
-          >
-            <button
-              type="button"
-              class="skill"
-              :disabled="!rollsEnabled"
-              :aria-label="$t('sheet.character.roll_skill', { skill: skill.name, modifier: formatModifier(skill.modifier) })"
-              @click="rollSkill(skill.ability, skill.key, skill.name)"
+              v-for="level in PROFICIENCY_LEVELS"
+              :key="level"
             >
-              <span
-                class="mark"
-                :class="`mark--${skill.proficiency}`"
-                :title="$t(`sheet.character.proficiency.${skill.proficiency}`)"
-              />
-              <span class="skill__name">
-                {{ skill.name }}
-                <small
-                  v-if="skill.key === 'stealth' && armorStealthDisadvantage"
-                  class="warning"
-                >{{ $t('sheet.character.stealth_disadvantage') }}</small>
-              </span>
-              <span class="ds-label skill__ability">{{ $t(`sheet.rail.abilities.${skill.ability}`) }}</span>
-              <b class="ds-number skill__value">{{ formatModifier(skill.modifier) }}</b>
-            </button>
-          </li>
-        </ul>
+              <SheetProficiencyMark :level="level" />
+              {{ $t(`sheet.character.proficiency.${level}`) }}
+            </span>
+          </p>
+          <DsLinkButton
+            :label="$t(areSkillsDetailed ? 'sheet.character.hide_detail' : 'sheet.character.show_detail')"
+            :aria-expanded="areSkillsDetailed"
+            @click="areSkillsDetailed = !areSkillsDetailed"
+          />
+        </div>
+        <SheetSkillList
+          :character-sheet="characterSheet"
+          :columns="2"
+          :has-check-warning="false"
+          :origins="areSkillsDetailed ? skillOrigins : undefined"
+        />
       </DsBlock>
     </section>
 
@@ -143,20 +123,38 @@
             v-for="row in proficiencyRows"
             :key="row.key"
             class="row"
+            :class="{ 'row--stacked': areProficienciesDetailed }"
           >
             <dt class="ds-label">
               {{ $t(`sheet.character.proficiency_kinds.${row.key}`) }}
             </dt>
-            <dd class="row__text">
-              {{ row.values.length ? row.values.join(', ') : $t('sheet.character.none') }}
+            <dd
+              v-if="!areProficienciesDetailed || !row.values.length"
+              class="row__text"
+            >
+              {{ row.values.length ? row.values.map(value => value.label).join(', ') : $t('sheet.character.none') }}
+            </dd>
+            <dd
+              v-for="value in areProficienciesDetailed ? row.values : []"
+              :key="value.label"
+              class="row origin-line"
+            >
+              <span>{{ value.label }}</span>
+              <span class="row__hint">{{ value.origins.join(', ') }}</span>
             </dd>
           </div>
         </dl>
-        <DsLinkButton
-          class="self-center"
-          :label="$t('sheet.character.edit_proficiencies')"
-          @click="openWindow('proficiencies')"
-        />
+        <div class="actions">
+          <DsLinkButton
+            :label="$t(areProficienciesDetailed ? 'sheet.character.hide_detail' : 'sheet.character.show_detail')"
+            :aria-expanded="areProficienciesDetailed"
+            @click="areProficienciesDetailed = !areProficienciesDetailed"
+          />
+          <DsLinkButton
+            :label="$t('sheet.character.edit_proficiencies')"
+            @click="openWindow('proficiencies')"
+          />
+        </div>
       </DsBlock>
 
       <DsBlock :ribbon="$t('sheet.character.senses')">
@@ -167,6 +165,7 @@
           >
             <dt class="ds-label">
               {{ $t('sheet.character.darkvision') }}
+              <small class="origin">{{ darkvisionOrigins.join(', ') }}</small>
             </dt>
             <dd class="ds-number row__value">
               {{ $t('sheet.rail.speed_value', { n: visionRange }) }}
@@ -174,11 +173,12 @@
           </div>
           <div
             v-for="sense in otherSenses"
-            :key="sense"
+            :key="sense.label"
             class="row"
           >
             <dt class="ds-label">
-              {{ sense }}
+              {{ sense.label }}
+              <small class="origin">{{ sense.origins.join(', ') }}</small>
             </dt>
           </div>
           <div
@@ -188,6 +188,7 @@
           >
             <dt class="ds-label">
               {{ $t(`sheet.character.movements.${movement.key}`) }}
+              <small class="origin">{{ movement.origins.join(', ') }}</small>
             </dt>
             <dd class="ds-number row__value">
               {{ $t('sheet.rail.speed_value', { n: movement.speed }) }}
@@ -254,82 +255,99 @@
               :label="entry.label"
             />
           </span>
+          <p
+            v-if="group.origins"
+            class="row__hint defense-origins"
+          >
+            {{ group.origins }}
+          </p>
         </div>
       </DsBlock>
 
       <DsBlock :ribbon="$t('sheet.character.passives')">
         <div v-if="selectedBackground">
           <DsGroupTitle :label="$t('sheet.character.background')" />
-          <button
-            type="button"
-            class="accordion"
-            :aria-expanded="openPassive === BACKGROUND_KEY"
-            @click="togglePassive(BACKGROUND_KEY)"
+          <SheetTraitAccordion
+            :title="selectedBackground.name"
+            :is-open="openPassive === BACKGROUND_KEY"
+            :facts="[{ label: $t('sheet.character.skills'), value: backgroundSkills || $t('sheet.character.none') }]"
+            :description="backgroundText"
+            :character-sheet="characterSheet"
+            @toggle="togglePassive(BACKGROUND_KEY)"
           >
-            <span class="accordion__title">{{ selectedBackground.name }}</span>
-            <span
-              class="accordion__chevron"
-              aria-hidden="true"
-            >{{ openPassive === BACKGROUND_KEY ? '−' : '+' }}</span>
-          </button>
-          <template v-if="openPassive === BACKGROUND_KEY">
-            <dl class="accordion__facts">
-              <div class="row">
-                <dt>{{ $t('sheet.character.skills') }}</dt>
-                <dd>{{ backgroundSkills || $t('sheet.character.none') }}</dd>
-              </div>
-            </dl>
-            <LightMarkdown
-              class="accordion__body"
-              :source="backgroundText"
-            />
-          </template>
+            <p
+              v-if="backgroundWarning"
+              class="row__hint"
+              role="note"
+            >
+              {{ backgroundWarning }}
+            </p>
+          </SheetTraitAccordion>
         </div>
         <p
-          v-if="!passiveGroups.length"
+          v-if="!reminderGroups.length"
           class="row__hint"
         >
           {{ $t('sheet.character.no_passives') }}
         </p>
         <div
-          v-for="group in passiveGroups"
-          :key="group.label"
+          v-for="group in traitSections"
+          :key="group.key"
         >
           <DsGroupTitle :label="group.label" />
-          <div
+          <SheetTraitAccordion
             v-for="feature in group.features"
-            :key="`${feature.origin.kind}-${feature.id}`"
-          >
-            <button
-              type="button"
-              class="accordion"
-              :aria-expanded="openPassive === passiveKey(feature)"
-              @click="handleTogglePassive(feature)"
-            >
-              <span class="accordion__title">{{ feature.name }}</span>
-              <span
-                class="accordion__chevron"
-                aria-hidden="true"
-              >{{ openPassive === passiveKey(feature) ? '−' : '+' }}</span>
-            </button>
-            <template v-if="openPassive === passiveKey(feature)">
-              <dl class="accordion__facts">
-                <div
-                  v-for="fact in getFacts(feature)"
-                  :key="fact.label"
-                  class="row"
-                >
-                  <dt>{{ fact.label }}</dt>
-                  <dd>{{ fact.value }}</dd>
-                </div>
-              </dl>
-              <LightMarkdown
-                class="accordion__body"
-                :source="feature.description ?? ''"
-              />
-            </template>
-          </div>
+            :key="passiveKey(feature)"
+            :title="feature.name"
+            :is-open="openPassive === passiveKey(feature)"
+            :facts="getTraitFacts(feature)"
+            :description="feature.description"
+            :roll-table-id="feature.rollTableId"
+            :character-sheet="characterSheet"
+            :store="getStore(feature.id)"
+            @toggle="togglePassive(passiveKey(feature))"
+          />
         </div>
+        <DsLinkButton
+          v-if="countedGroups.length"
+          class="self-center"
+          :label="areCountedShown ? $t('sheet.character.hide_counted') : $t('sheet.character.show_counted', { n: countedCount })"
+          :aria-expanded="areCountedShown"
+          @click="areCountedShown = !areCountedShown"
+        />
+      </DsBlock>
+
+      <DsBlock :ribbon="$t('sheet.character.progression')">
+        <DsLinkButton
+          class="self-center"
+          :label="$t(isProgressionShown ? 'sheet.character.hide_progression' : 'sheet.character.show_progression')"
+          :aria-expanded="isProgressionShown"
+          @click="isProgressionShown = !isProgressionShown"
+        />
+        <template v-if="isProgressionShown">
+          <p
+            v-if="!progressionGroups.length"
+            class="row__hint"
+          >
+            {{ $t('sheet.character.no_progression') }}
+          </p>
+          <div
+            v-for="group in progressionGroups"
+            :key="group.label"
+          >
+            <DsGroupTitle :label="group.label" />
+            <SheetTraitAccordion
+              v-for="entry in group.entries"
+              :key="entry.key"
+              :title="entry.level != null ? `${$t('sheet.character.level_short', { n: entry.level })} · ${entry.name}` : entry.name"
+              :is-open="openPassive === entry.key"
+              :facts="entry.facts"
+              :description="entry.feature?.description"
+              :character-sheet="characterSheet"
+              @toggle="togglePassive(entry.key)"
+            />
+          </div>
+        </template>
       </DsBlock>
     </section>
   </div>
@@ -338,12 +356,17 @@
 <script lang="ts" setup>
 import type { ProficiencyLevel } from '~/composables/character/useCharacterAbilities'
 import { useFeatureFacts } from '~/composables/character/useFeatureFacts'
-import { usePassiveFeatures } from '~/composables/character/usePlayCards'
+import { useCharacterTraits } from '~/composables/character/useCharacterTraits'
+import { useEffectOrigins } from '~/composables/character/useEffectOrigins'
+import { usePointStores } from '~/composables/character/usePointStores'
 import { useSheetWindows } from '~/composables/character/useSheetWindows'
 import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
+import { meetsBackgroundPrerequisite } from '~~/shared/rules/creatureTypes'
 import { hitDiceTotals, remainingHitDice, setRemainingHitDice } from '~~/shared/rules/hitDice'
 import { languageLabel } from '~~/shared/rules/languages'
 import { armorProficiencyLabels, weaponProficiencyLabels } from '~~/shared/utils/item'
+import { SIGHT_MODIFIER_LABELS } from '~~/shared/rules/senses'
+import type { Effect } from '~~/server/db/schema/effects'
 
 const characterSheet = defineModel<CharacterSheet>('characterSheet', { required: true })
 
@@ -355,9 +378,8 @@ const {
   abilityModifiers,
   abilityCheckModifiers,
   abilitySkillKeys,
-  savingThrows,
   getEffectiveProficiency,
-  getSkillModifier,
+  savingThrows,
   senses,
   visionRange,
   passivePerception,
@@ -374,7 +396,6 @@ const {
   saveStatuses,
   savingThrowBonuses,
   skillDisadvantageReasons,
-  armorStealthDisadvantage,
   flyingSpeed,
   swimmingSpeed,
   climbingSpeed,
@@ -383,8 +404,15 @@ const {
 } = sheet
 const { open: openWindow } = useSheetWindows(characterSheet)
 const { getFacts } = useFeatureFacts(characterSheet)
+const { getStore } = usePointStores(sheet)
+const { originsOf, ownerLabel } = useEffectOrigins(characterSheet, sheet)
+const { reminderGroups, countedGroups, progressionGroups, getTraitFacts } = useCharacterTraits(characterSheet, sheet, getFacts, ownerLabel)
 
 const isDetailed = ref(false)
+const areSkillsDetailed = ref(false)
+const areProficienciesDetailed = ref(false)
+const areCountedShown = ref(false)
+const isProgressionShown = ref(false)
 
 const summary = computed(() => {
   const lineage = (species.value as { lineageName?: string | null } | undefined)?.lineageName
@@ -405,15 +433,17 @@ const getScoreDetail = (ability: AbilityKey): string => {
   return [...parts, ...(score.capped ? [t('sheet.character.score_parts.capped', { max: score.maximum, value: score.capped })] : [])].join(' · ')
 }
 
-const movements = computed(() => [
+const movements = computed(() => ([
   { key: 'flying', speed: flyingSpeed.value },
   { key: 'swimming', speed: swimmingSpeed.value },
   { key: 'climbing', speed: climbingSpeed.value },
   { key: 'burrowing', speed: burrowingSpeed.value },
-].filter(movement => movement.speed > 0))
+] as const)
+  .filter(movement => movement.speed > 0)
+  .map(movement => ({ ...movement, origins: originsOf(effect => effect.type === `${movement.key}_speed`) })))
 
 const backgroundSkills = computed(() => (selectedBackground.value?.skillProficiencies ?? [])
-  .map(skill => skillRows.value.find(row => row.key === skill)?.name ?? skill)
+  .map(skill => skillNames.value.get(skill) ?? skill)
   .join(', '))
 const backgroundText = computed(() => {
   const background = selectedBackground.value
@@ -421,7 +451,14 @@ const backgroundText = computed(() => {
   const feature = background.featureName ? `**${background.featureName}**\n\n${background.featureDescription}` : ''
   return [background.description, feature].filter(Boolean).join('\n\n')
 })
-const passiveGroups = usePassiveFeatures(sheet)
+// A warning only: the game master has the last word.
+const backgroundWarning = computed(() => {
+  const prerequisite = selectedBackground.value?.prerequisite
+  if (!prerequisite || meetsBackgroundPrerequisite(prerequisite, species.value?.creatureTypes) === true) return null
+  const type = t(`creature_types.${prerequisite.creatureType}`)
+  if (!species.value?.creatureTypes) return t('sheet.character.background_type_unknown', { type })
+  return t(prerequisite.isExcluded ? 'sheet.character.background_type_excluded' : 'sheet.character.background_type_required', { type })
+})
 const { roll, rollsEnabled } = useDiceRoller()
 
 const PROFICIENCY_LEVELS = ['proficient', 'expert', 'none'] as const satisfies ProficiencyLevel[]
@@ -436,28 +473,42 @@ const abilityRows = computed(() => ABILITY_KEYS.map(key => ({
   save: savingThrows.value[key]?.modifier ?? 0,
   saveProficiency: savingThrows.value[key]?.proficiency ?? 'none',
   reasons: saveStatuses.value[key]?.reasons ?? [],
-  detail: [getScoreDetail(key), ...(savingThrowBonuses.value[key] ?? []).map(part => t('sheet.character.save_bonus', { label: part.label, amount: formatModifier(part.amount) }))],
+  detail: [getScoreDetail(key), ...saveOriginOf(key), ...(savingThrowBonuses.value[key] ?? []).map(part => t('sheet.character.save_bonus', { label: part.label, amount: formatModifier(part.amount) }))],
 })))
 
-const skillRows = computed(() => ABILITY_KEYS
-  .flatMap(ability => (abilitySkillKeys[ability] ?? []).map(key => ({
-    key,
-    ability,
-    name: t(`skills.${ability}.${key}`),
-    modifier: getSkillModifier(ability, key),
-    proficiency: getEffectiveProficiency(key),
-  })))
-  .sort((a, b) => a.name.localeCompare(b.name, 'fr')))
+const skillNames = computed(() => new Map(ABILITY_KEYS
+  .flatMap(ability => (abilitySkillKeys[ability] ?? []).map(key => [key, t(`skills.${ability}.${key}`)] as const))))
+
+const skillOrigins = computed(() => Object.fromEntries([...skillNames.value.keys()]
+  .filter(key => getEffectiveProficiency(key) !== 'none')
+  .map(key => [key, originsOf(effect => (effect.type === 'skill_proficiency' || effect.type === 'skill_expertise') && effect.value.skill === key, { type: 'skill', value: key })])))
+
+const withOrigins = (values: string[], label: (value: string) => string, type: Effect['type'], overrideType: string) =>
+  values.map(value => ({
+    label: label(value),
+    origins: originsOf(effect => effect.type === type && effect.value === value, { type: overrideType, value }),
+  }))
 
 const proficiencyRows = computed(() => [
-  { key: 'armor', values: armorProficiencies.value.map(value => armorProficiencyLabels[value] ?? value) },
-  { key: 'weapons', values: weaponProficiencies.value.map(value => weaponProficiencyLabels[value] ?? value) },
-  { key: 'tools', values: toolProficiencies.value },
-  { key: 'languages', values: languageProficiencies.value.map(value => languageLabel(value)) },
+  { key: 'armor', values: withOrigins(armorProficiencies.value, value => armorProficiencyLabels[value] ?? value, 'proficiency', 'armor') },
+  { key: 'weapons', values: withOrigins(weaponProficiencies.value, value => weaponProficiencyLabels[value] ?? value, 'weapon_proficiency', 'weapon') },
+  { key: 'tools', values: withOrigins(toolProficiencies.value, value => value, 'tool_proficiency', 'tool') },
+  { key: 'languages', values: withOrigins(languageProficiencies.value, languageLabel, 'language_proficiency', 'language') },
 ])
 
+const saveOriginOf = (ability: AbilityKey): string[] => {
+  if ((savingThrows.value[ability]?.proficiency ?? 'none') === 'none') return []
+  const origins = originsOf(effect => effect.type === 'saving_throw_proficiency' && effect.value.ability === ability, { type: 'saving_throw', value: ability })
+  return origins.length ? [t('sheet.character.save_origin', { origins: origins.join(', ') })] : []
+}
+
+const darkvisionOrigins = computed(() => originsOf(effect => effect.type === 'darkvision'))
+
 // `sensesOf` lists darkvision first, already shown with its range.
-const otherSenses = computed(() => (visionRange.value ? senses.value.slice(1) : senses.value))
+const otherSenses = computed(() => (visionRange.value ? senses.value.slice(1) : senses.value).map(label => ({
+  label,
+  origins: originsOf(effect => effect.type === 'sight_modifier' && SIGHT_MODIFIER_LABELS[effect.value.kind] === label),
+})))
 
 const hitDiceTotalsOfSheet = computed(() =>
   hitDiceTotals((characterSheet.value.classes ?? []).map(cls => ({ level: cls.level, hitDice: cls.class?.hitDice }))))
@@ -475,27 +526,49 @@ const handleHitDiceChange = (die: string, count: number) => {
   characterSheet.value.currentHitDie = setRemainingHitDice(characterSheet.value.currentHitDie, hitDiceTotalsOfSheet.value, die, count)
 }
 
+const DAMAGE_EFFECT_BY_LEVEL = { resistance: 'damage_resistance', immunity: 'damage_immunity', vulnerability: 'vulnerability' } as const
+
+// The keys of `defenseEntries`: `dmg:fire`, `cond:charmed`, `imm:…`, or a roll and its situation (`save:poison`).
+const defenseMatcher = (key: string, level: typeof DEFENSE_LEVELS[number]) => (effect: Effect): boolean => {
+  const [kind, value] = key.split(':')
+  if (kind === 'dmg') return effect.type === DAMAGE_EFFECT_BY_LEVEL[level] && effect.value.damageType === value
+  if (kind === 'cond') return effect.type === 'condition_immunity' && effect.value.condition === value
+  if (kind === 'imm') return effect.type === 'immunity' && effect.value === value
+  return effect.type === 'advantage' && effect.value.condition === value
+}
+
 const defenseGroups = computed(() => DEFENSE_LEVELS
   .map(level => ({ level, entries: defenseEntries.value.filter(entry => entry.level === level) }))
-  .filter(group => group.entries.length))
+  .filter(group => group.entries.length)
+  .map(group => ({
+    ...group,
+    origins: group.entries
+      .flatMap((entry) => {
+        const origins = entry.temporary ? [] : originsOf(defenseMatcher(entry.key, group.level))
+        return origins.length ? [`${entry.label} : ${origins.join(', ')}`] : []
+      })
+      .join(' · '),
+  })))
 
-type PassiveFeature = (typeof passiveGroups.value)[number]['features'][number]
+type PassiveFeature = (typeof reminderGroups.value)[number]['features'][number]
 const passiveKey = (feature: PassiveFeature) => `${feature.origin.kind}-${feature.id}`
 const openPassive = ref<string | null>(null)
 const BACKGROUND_KEY = 'background'
 const togglePassive = (key: string) => {
   openPassive.value = openPassive.value === key ? null : key
 }
-const handleTogglePassive = (feature: PassiveFeature) => togglePassive(passiveKey(feature))
+
+const traitSections = computed(() => [
+  ...reminderGroups.value.map(group => ({ ...group, key: `reminder-${group.label}` })),
+  ...(areCountedShown.value ? countedGroups.value.map(group => ({ ...group, key: `counted-${group.label}` })) : []),
+])
+const countedCount = computed(() => countedGroups.value.reduce((sum, group) => sum + group.features.length, 0))
 
 const rollCheck = (ability: AbilityKey) =>
   roll(t('sheet.character.check_label', { ability: t(`ability_scores.${ability}`) }), abilityCheckModifiers.value[ability] ?? 0, 20, 1, { d20: { type: 'check', ability } })
 
 const rollSave = (ability: AbilityKey) =>
   roll(t('sheet.character.save_label', { ability: t(`ability_scores.${ability}`) }), savingThrows.value[ability]?.modifier ?? 0, 20, 1, { d20: { type: 'save', ability } })
-
-const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
-  roll(name, getSkillModifier(ability, skill), 20, 1, { d20: { type: 'check', ability, skill } })
 </script>
 
 <style scoped>
@@ -563,22 +636,35 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   color: var(--color-ds-bad);
 }
 
-.accordion__facts {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 6px;
-  font-size: 12px;
-}
-
-.accordion__facts dt { color: var(--color-ds-mute); }
-
-.accordion__facts dd {
-  font-weight: 700;
-  text-align: right;
-}
-
 .row__value { font-size: 17px; }
+
+.row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.origin-line { font-size: 12px; }
+
+.origin {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--color-ds-faint);
+}
+
+.defense-origins {
+  flex-basis: 100%;
+  font-size: 11px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
 
 .row__text {
   font-size: 12px;
@@ -613,8 +699,7 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
 }
 
 .tile__check,
-.tile__save,
-.skill {
+.tile__save {
   display: flex;
   align-items: center;
   width: 100%;
@@ -649,12 +734,10 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
 }
 
 .tile__check:enabled:hover .tile__mod,
-.tile__save:enabled:hover .tile__save-value,
-.skill:enabled:hover .skill__value { color: var(--color-ds-gold); }
+.tile__save:enabled:hover .tile__save-value { color: var(--color-ds-gold); }
 
 .tile__check:disabled,
-.tile__save:disabled,
-.skill:disabled { cursor: default; }
+.tile__save:disabled { cursor: default; }
 
 .legend {
   display: flex;
@@ -670,59 +753,6 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   gap: 6px;
 }
 
-.mark {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid var(--color-ds-faint);
-  transform: rotate(45deg);
-}
-
-.mark--proficient {
-  background: var(--color-ds-gold);
-  border-color: var(--color-ds-gold);
-}
-
-.mark--expert {
-  padding: 1.5px;
-  background: var(--color-ds-gold);
-  background-clip: content-box;
-  border-color: var(--color-ds-gold);
-}
-
-.skills {
-  display: grid;
-  grid-template-rows: repeat(9, auto);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: column;
-  column-gap: 22px;
-}
-
-.skill {
-  gap: 7px;
-  padding: 4px 2px;
-  font-size: 12.5px;
-  border-bottom: 1px solid var(--color-ds-line);
-}
-
-.skill__name {
-  flex: 1;
-  min-width: 0;
-}
-
-.skill__ability {
-  width: 30px;
-  font-size: 9.5px;
-  color: var(--color-ds-faint);
-}
-
-.skill__value {
-  width: 26px;
-  font-size: 14px;
-  text-align: right;
-}
-
 .state-row {
   display: flex;
   flex-direction: column;
@@ -735,33 +765,6 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   gap: 4px;
 }
 
-.accordion {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 2px;
-  font-size: 12.5px;
-  font-weight: 700;
-  text-align: left;
-  color: inherit;
-  border-bottom: 1px solid var(--color-ds-line);
-}
-
-.accordion__title { flex: 1; }
-
-.accordion__chevron {
-  font-size: 13px;
-  color: var(--color-ds-gold);
-}
-
-.accordion__body {
-  padding: 4px 2px 8px;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--color-ds-mute);
-}
-
 @media (max-width: 767px) {
   .manage {
     flex-direction: column;
@@ -771,12 +774,6 @@ const rollSkill = (ability: AbilityKey, skill: string, name: string) =>
   .manage__side {
     flex: none;
     min-width: 0;
-  }
-
-  .skills {
-    grid-template-rows: none;
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: row;
   }
 }
 </style>

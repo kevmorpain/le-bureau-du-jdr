@@ -12,8 +12,10 @@
       </div>
     </div>
 
+    <SpellRulesMissing v-if="areSpellRulesMissing" />
+
     <div
-      v-if="!spellcastingInfo"
+      v-else-if="!spellcastingInfo"
       class="rounded-xl border border-(--ui-border) bg-(--ui-bg-elevated) p-8 text-center text-sm text-muted"
     >
       Votre classe ({{ classData?.name ?? '—' }}) n'utilise pas de magie. Passez à l'étape suivante.
@@ -291,7 +293,9 @@
         <template v-else>
           En tant que {{ classData!.name }}, vous préparez vos sorts chaque matin. Vous pouvez préparer
           <strong class="text-(--ui-text)">{{ spellsNeeded }}</strong> {{ $t('sort', spellsNeeded) }}
-          (mod {{ ABILITY_SHORT[spellcastingInfo.ability] }} + niveau{{ isHalfCaster ? '/2' : '' }}).
+          <template v-if="preparedLevelDivisor !== null">
+            (mod {{ ABILITY_SHORT[spellcastingInfo.ability] }} + niveau{{ preparedLevelDivisor > 1 ? `/${preparedLevelDivisor}` : '' }})
+          </template>.
           Vous avez accès à toute la liste jusqu'au niveau {{ maxSpellLevel }}.
         </template>
       </div>
@@ -459,7 +463,29 @@
           </div>
         </template>
         <div
-          v-if="!Object.keys(filteredSpellsByLevel).length"
+          v-if="offListRituals.length"
+          class="mb-4"
+        >
+          <p class="text-xs font-bold uppercase tracking-wider text-muted mb-1">
+            {{ $t('builder.spells.off_list_rituals') }}
+          </p>
+          <p class="text-xs text-muted mb-2">
+            {{ $t('builder.spells.off_list_rituals_hint') }}
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <SpellCardBuilder
+              v-for="spell in offListRituals"
+              :key="spell.id"
+              :spell="spell"
+              :selected="state.selectedSpells.includes(spell.id)"
+              :character-level="state.level"
+              :spellcasting-mod="spellcastingMod"
+              @click="toggleSpell(spell.id)"
+            />
+          </div>
+        </div>
+        <div
+          v-if="!Object.keys(filteredSpellsByLevel).length && !offListRituals.length"
           class="text-sm text-muted italic py-4"
         >
           Aucun sort correspondant.
@@ -470,12 +496,12 @@
 </template>
 
 <script lang="ts" setup>
-import { spellLearningOf } from '~~/shared/rules/spellsKnown'
-
 const {
   state,
   classData,
   spellcastingInfo,
+  spellRules,
+  areSpellRulesMissing,
   finalAbilities,
   profBonus,
   spellSlots,
@@ -484,7 +510,10 @@ const {
   spellsNeeded,
   preparedLimit,
   freeListPicks,
-  spellListClassName,
+  classSpellQuery,
+  hasPrivateContent,
+  classDbId,
+  details,
   schoolRestriction,
   pactBoon,
   ABILITY_SHORT,
@@ -502,8 +531,9 @@ const filterRitual = ref(false)
 
 const catalogQuery = useCatalogQuery(ruleset)
 
-const { data: allSpells, pending } = useFetch<Spell[]>('/api/spells', {
-  query: computed(() => ({ className: spellListClassName.value, ...catalogQuery.value })),
+const spellsUrl = useCatalogUrl('spells')
+const { data: allSpells, pending } = useFetch<Spell[]>(spellsUrl, {
+  query: computed(() => ({ ...classSpellQuery.value, ...catalogQuery.value })),
   immediate: true,
 })
 
@@ -518,7 +548,8 @@ function mergeSpellNames(spells: Spell[] | null | undefined) {
 
 watch(allSpells, mergeSpellNames, { immediate: true })
 
-const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>('/api/spells', {
+const { data: allCantripsData, pending: pactCantripsPending } = useFetch<Spell[]>(spellsUrl, {
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
@@ -571,6 +602,21 @@ function applyFilters(list: Spell[]) {
 
 const filteredCantrips = computed(() => applyFilters(cantrips.value))
 
+// A class may prepare the rituals of every class list. A spell in no list is only added by hand, on the sheet.
+const canPrepareAnyRitual = computed(() => hasPrivateContent.value && spellRules.value?.ritualCasting === 'any')
+const { data: unlistedSpells } = useAsyncData<Spell[] | null>(
+  () => `builder-unlisted-spells-${canPrepareAnyRitual.value}-${JSON.stringify(catalogQuery.value)}`,
+  () => canPrepareAnyRitual.value
+    ? $fetch<Spell[]>('/api/private-catalog/spells', { query: { ...catalogQuery.value, unlisted: '1' } })
+    : Promise.resolve(null),
+)
+const offListRituals = computed<Spell[]>(() => {
+  if (!canPrepareAnyRitual.value || !unlistedSpells.value || !allSpells.value) return []
+  const excludedIds = new Set([...allSpells.value, ...unlistedSpells.value].map(spell => spell.id))
+  return applyFilters(allCantripsData.value ?? [])
+    .filter(spell => spell.ritual && spell.level >= 1 && spell.level <= maxSpellLevel.value && !excludedIds.has(spell.id))
+})
+
 const filteredSpellsByLevel = computed(() => {
   const result: Record<number, Spell[]> = {}
   for (const [lvl, list] of Object.entries(spellsByLevel.value)) {
@@ -594,10 +640,10 @@ const schoolOptions = computed(() => {
   return options
 })
 
-const spellLearning = computed(() => spellLearningOf(ruleset.value, state.value.classId ?? ''))
-const isPrepared = computed(() => spellLearning.value === 'prepared' || spellLearning.value === 'spellbook')
-const isGrimoire = computed(() => spellLearning.value === 'spellbook')
-const isHalfCaster = computed(() => spellcastingInfo.value?.type === 'half')
+// null: the class has a table instead of a formula.
+const preparedLevelDivisor = computed(() => (spellRules.value && 'preparedLevelDivisor' in spellRules.value ? spellRules.value.preparedLevelDivisor ?? null : null))
+const isPrepared = computed(() => spellRules.value?.learning === 'prepared' || isGrimoire.value)
+const isGrimoire = computed(() => spellRules.value?.learning === 'spellbook')
 
 const hasSpellsTab = computed(() => Object.keys(spellsByLevel.value).length > 0)
 
@@ -627,6 +673,13 @@ const spellcastingMod = computed(() => {
   return abilityMod(finalAbilities.value[ab] ?? 10)
 })
 
+const pointStats = useSpellPointStats(() => ({
+  rules: spellRules.value,
+  formula: details.value.classes.find(cls => cls.id === classDbId.value)?.spellPoints,
+  abilities: finalAbilities.value,
+  levels: [{ level: state.value.level, classLevel: state.value.level, profBonus: profBonus.value }],
+}))
+
 const spellCastStats = computed(() => {
   if (!spellcastingInfo.value) return []
   const mod = spellcastingMod.value ?? 0
@@ -634,6 +687,7 @@ const spellCastStats = computed(() => {
     { label: 'DD de sort', value: String(8 + profBonus.value + mod) },
     { label: 'Attaque de sort', value: `+${profBonus.value + mod}` },
     { label: 'Caractéristique', value: ABILITY_SHORT[spellcastingInfo.value.ability] },
+    ...pointStats.value,
   ]
 })
 
@@ -696,12 +750,14 @@ function toggleArcanumSpell(level: number, id: number) {
 
 // Livre des secrets anciens : sorts rituels niv 1 toutes classes
 
-const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>('/api/spells', {
+const { data: allRitualSpellsData, pending: ritualsPending } = useFetch<Spell[]>(spellsUrl, {
+  ...useSharedRequest(),
   query: catalogQuery,
   immediate: true,
 })
 
-const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>('/api/catalog/invocations', {
+const { data: allInvocationsData } = useFetch<Array<{ id: number, name: string }>>(useCatalogUrl('invocations'), {
+  ...useSharedRequest(),
   query: catalogQuery,
   default: () => [],
 })

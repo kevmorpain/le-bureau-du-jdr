@@ -8,17 +8,24 @@ import type { PactBoon } from '~~/shared/rules/pactBoon'
 import { resolveExpertiseProgressionId, expertiseWriteStmts, expertiseGainedAtLevel } from '~~/server/utils/expertise'
 import { CharacterValidationError, featChoicesSchema } from '~~/server/utils/characterCreate'
 import { buildCatalog } from '~~/server/utils/catalog'
+import { chunkRows } from '~~/server/utils/chunkRows'
+import { getContentAccessError, isAccessible, loadSheetPackIds, type ContentRefs, type PackIds } from '~~/server/utils/contentPacks'
+import { loadGrantedSpellIds } from '~~/server/utils/grantedSpells'
+import { learnGivenSpell } from '~~/server/utils/learnGivenSpell'
 import { levelUpReplacements } from '~~/server/utils/duplicateProficiencies'
 import { hitDieSidesOf } from '~~/shared/rules/hitDice'
 import { hitPointGain } from '~~/shared/rules/hitPoints'
 import { loadSheetRelations, sheetHitPointsOf } from '~~/server/utils/characterSheetLoader'
+import { getFeatError } from '~~/server/utils/feats'
+import { getFeatChoices } from '~~/server/utils/featChoices'
+import { getMulticlassError } from '~~/server/utils/multiclass'
 import { combinedSpellSlots } from '~~/shared/rules/spellSlots'
 import { multiclassSkillGrant } from '~~/shared/rules/multiclass'
+import { isGrantSource } from '~~/shared/rules/spellGrants'
 import { choicesGainedAtLevelUp, isPickChoice, type ResolvedChoice } from '~~/shared/rules/resolve'
+import { loadBackgroundFeatureIds } from '~~/server/utils/sheetFeatures'
 import { learnedSpellsError, replacedSpellError } from '~~/server/utils/spellLearning'
-import { subclassNamesById } from '~~/server/utils/subclassNames'
-import { classSlugFromName } from '~~/shared/rules/classSlugs'
-import { effectiveCasterType } from '~~/shared/rules/subclassCasting'
+import { loadSpellcastings, spellcastingClassColumns } from '~~/server/utils/classSpellcasting'
 import { ABILITY_KEYS, type AbilityKey } from '~~/shared/rules/abilities'
 import { isValidAsiDistribution } from '~~/shared/rules/composite'
 import { alreadyPickedError, choicePickSchema, choicePicksError, choicePickWriteStmts, type ChoicePick } from '~~/server/utils/choicePicks'
@@ -62,6 +69,20 @@ export const levelUpSchema = z.object({
 
 export type LevelUpInput = z.infer<typeof levelUpSchema>
 
+const getContentRefs = (d: LevelUpInput, subclassId: number | null): ContentRefs => ({
+  subclass: [subclassId],
+  feature: [d.featureId, ...(d.featurePicks ?? []).map(p => p.featureId)],
+  spell: [
+    ...(d.newCantripIds ?? []),
+    ...(d.newSpellIds ?? []),
+    ...(d.pactBoonCantripIds ?? []),
+    d.arcaneMysteriumSpellId,
+    ...(d.bookOfAncientSecretsSpellIds ?? []),
+    d.featChoices?.spellId,
+    ...(d.choicePicks ?? []).map(p => p.spellId),
+  ],
+})
+
 async function validateLevelUp(db: Db, d: LevelUpInput, classId: number, subclassId: number | null): Promise<void> {
   if (subclassId != null) {
     const [sub] = await db
@@ -77,9 +98,9 @@ async function validateLevelUp(db: Db, d: LevelUpInput, classId: number, subclas
 // « Compétence maîtrisée » reste front-autoritaire : la fiche permet déjà de passer n'importe quelle
 // compétence en 'expert' à la main (override), et le set maîtrisé complet n'est composé que côté front.
 // Borne haute seulement, comme à la création : le nombre exact est imposé par l'assistant.
-async function validateLevelUpExpertise(db: Db, characterSheetId: number, classId: number, newLevel: number, skills: SkillKey[]): Promise<void> {
+async function validateLevelUpExpertise(db: Db, characterSheetId: number, classId: number, newLevel: number, skills: SkillKey[], packIds: PackIds): Promise<void> {
   if (!skills.length) return
-  const gained = await expertiseGainedAtLevel(db, classId, newLevel)
+  const gained = await expertiseGainedAtLevel(db, classId, newLevel, packIds)
   if (skills.length > gained) {
     throw new CharacterValidationError(gained === 0
       ? `Cette classe ne gagne pas d'expertise au niveau ${newLevel}.`
@@ -110,10 +131,10 @@ async function expertSkillsOf(db: Db, characterSheetId: number): Promise<string[
 // « Déjà maîtrisée » reste front-autoritaire : le set maîtrisé complet (octrois d'espèce, dons) n'est
 // composé que côté front. Borne haute seulement, comme les autres choix : l'assistant impose le nombre exact.
 // Rend le point « Compétences de classe » de la classe rejointe, sur lequel les compétences sont consignées.
-async function validateMulticlassSkills(db: Db, cls: { id: number, multiclassSkillCount: number }, joinsNewClass: boolean, skills: SkillKey[]): Promise<number | null> {
+async function validateMulticlassSkills(db: Db, cls: { id: number, multiclassSkillCount: number }, joinsNewClass: boolean, skills: SkillKey[], packIds: PackIds): Promise<number | null> {
   if (!skills.length) return null
   if (!joinsNewClass) throw new CharacterValidationError(`Aucune compétence à choisir : seul le multiclassage vers une nouvelle classe en octroie au level-up.`)
-  const grant = multiclassSkillGrant(cls.id, cls.multiclassSkillCount, await buildCatalog(db, { classIds: [cls.id] }))
+  const grant = multiclassSkillGrant(cls.id, cls.multiclassSkillCount, await buildCatalog(db, { classIds: [cls.id], packIds }))
   if (skills.length > grant.count) {
     throw new CharacterValidationError(grant.count === 0
       ? `Rejoindre cette classe par multiclassage n'octroie aucune compétence.`
@@ -143,12 +164,12 @@ type LevelUpClass = Parameters<typeof learnedSpellsError>[1]['cls']
 
 const ARCANUM_SPELL_LEVEL: Record<number, number> = { 11: 6, 13: 7, 15: 8, 17: 9 }
 
-async function validateLevelUpSpells(db: Db, characterSheetId: number, d: LevelUpInput, cls: LevelUpClass, newLevel: number, subclassId: number | null, gained: ResolvedChoice[], pactBoon: PactBoon | null): Promise<void> {
+async function validateLevelUpSpells(db: Db, characterSheetId: number, d: LevelUpInput, cls: LevelUpClass, newLevel: number, subclassId: number | null, backgroundId: number | null, gained: ResolvedChoice[], pactBoon: PactBoon | null): Promise<void> {
   const known = await db
-    .select({ spellId: schema.characterSpells.spellId })
+    .select({ spellId: schema.characterSpells.spellId, source: schema.characterSpells.source })
     .from(schema.characterSpells)
     .where(eq(schema.characterSpells.characterSheetId, characterSheetId))
-  const alreadyKnownIds = known.map(k => k.spellId)
+  const alreadyKnownIds = known.filter(k => !isGrantSource(k.source)).map(k => k.spellId)
 
   if (d.replacedSpellId != null) {
     const replaceError = await replacedSpellError(db, { cls, characterSheetId, fromLevel: newLevel - 1, replacedSpellId: d.replacedSpellId, subclassId })
@@ -163,6 +184,7 @@ async function validateLevelUpSpells(db: Db, characterSheetId: number, d: LevelU
     alreadyKnownIds,
     replacing: d.replacedSpellId != null,
     subclassId,
+    backgroundId,
   })
   if (error) throw new CharacterValidationError(error)
 
@@ -244,11 +266,13 @@ async function validateLevelUpRulesetCoherence(db: Db, d: LevelUpInput, ruleset:
 }
 
 export async function characterLevelUp(db: Db, characterSheetId: number, d: LevelUpInput): Promise<{ success: true, newLevel: number, hpGained: number }> {
+  const packIds = await loadSheetPackIds(db, characterSheetId)
+
   // 1. Classe (hitDice pour les PV)
   const [cls] = await db
-    .select({ id: schema.classes.id, name: schema.classes.name, hitDice: schema.classes.hitDice, ruleset: schema.classes.ruleset, spellcastingType: schema.classes.spellcastingType, multiclassSkillCount: schema.classes.multiclassSkillCount })
+    .select({ ...spellcastingClassColumns, hitDice: schema.classes.hitDice, multiclassSkillCount: schema.classes.multiclassSkillCount })
     .from(schema.classes)
-    .where(eq(schema.classes.id, d.classId))
+    .where(and(eq(schema.classes.id, d.classId), isAccessible(schema.classes.packId, packIds)))
     .limit(1)
   if (!cls) throw new CharacterValidationError(`Classe introuvable (id=${d.classId}).`)
 
@@ -262,8 +286,12 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   const existingClass = currentClasses.find(c => c.classId === cls.id)
   const newLevel = (existingClass?.level ?? 0) + 1
 
+  // Before any other validation: their messages name spells and features.
+  const accessError = await getContentAccessError(db, packIds, getContentRefs(d, subclassId ?? existingClass?.subclassId ?? null))
+  if (accessError) throw new CharacterValidationError(accessError)
+
   const [charSheet] = await db
-    .select({ hpBase: schema.characterSheets.hpBase, currentHitDie: schema.characterSheets.currentHitDie, ruleset: schema.characterSheets.ruleset })
+    .select({ hpBase: schema.characterSheets.hpBase, currentHitDie: schema.characterSheets.currentHitDie, ruleset: schema.characterSheets.ruleset, speciesId: schema.characterSheets.speciesId, backgroundId: schema.characterSheets.backgroundId })
     .from(schema.characterSheets)
     .where(eq(schema.characterSheets.id, characterSheetId))
     .limit(1)
@@ -277,6 +305,8 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
       ? `La classe (id=${cls.id}) est déjà au niveau ${existingClass.level} sur la fiche : ce n'est pas un multiclassage.`
       : `La classe (id=${cls.id}) n'est pas sur la fiche : seul un multiclassage peut l'ajouter.`)
   }
+  const multiclassError = await getMulticlassError(db, characterSheetId, [...new Set([...currentClasses.map(c => c.classId), cls.id])])
+  if (multiclassError) throw new CharacterValidationError(multiclassError)
   const hitDieSides = hitDieSidesOf(cls.hitDice)
   if (hitDieSides && d.hpDie > Number(hitDieSides)) throw new CharacterValidationError(`Le dé de vie (${d.hpDie}) dépasse le d${hitDieSides} de la classe.`)
   const hpGained = hitPointGain(d.hpDie, sheetHitPointsOf(await loadSheetRelations(db, characterSheetId)).naturalConMod)
@@ -284,12 +314,12 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   if (cls.ruleset !== ruleset) throw new CharacterValidationError(`La classe (id=${cls.id}, éd. ${cls.ruleset}) est incompatible avec l'édition de la fiche (${ruleset}).`)
   await validateLevelUpRulesetCoherence(db, d, ruleset)
   await validateLevelUp(db, d, cls.id, subclassId)
-  await validateLevelUpExpertise(db, characterSheetId, cls.id, newLevel, d.expertiseSkills ?? [])
-  const multiclassSkillProgressionId = await validateMulticlassSkills(db, cls, existingClass == null && currentClasses.length > 0, d.newSkills ?? [])
+  await validateLevelUpExpertise(db, characterSheetId, cls.id, newLevel, d.expertiseSkills ?? [], packIds)
+  const multiclassSkillProgressionId = await validateMulticlassSkills(db, cls, existingClass == null && currentClasses.length > 0, d.newSkills ?? [], packIds)
   const mainClassId = currentClasses.find(c => c.isMain)?.classId ?? currentClasses[0]?.classId ?? cls.id
   const subclassIdsBefore = existingClass?.subclassId != null ? [existingClass.subclassId] : []
   const subclassAfter = subclassId ?? existingClass?.subclassId
-  const gained = choicesGainedAtLevelUp(await buildCatalog(db, { classIds: [cls.id] }), {
+  const gainedByClass = choicesGainedAtLevelUp(await buildCatalog(db, { classIds: [cls.id], packIds }), {
     classId: cls.id,
     fromLevel: newLevel - 1,
     toLevel: newLevel,
@@ -297,13 +327,30 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     subclassIdsBefore,
     subclassIdsAfter: subclassAfter != null ? [subclassAfter] : [],
   })
+  const totalLevel = currentClasses.reduce((sum, { level }) => sum + level, 0) + 1
+  const heldIds = [...new Set([...await ownedFeatureIds(db, characterSheetId), ...await loadBackgroundFeatureIds(db, charSheet.backgroundId)])]
+  if (d.asiChoice === 'feat' && d.featureId != null) {
+    const featError = await getFeatError(db, [{ featureId: d.featureId, level: totalLevel }], {
+      speciesId: charSheet.speciesId, backgroundId: charSheet.backgroundId, level: totalLevel, heldIds,
+    })
+    if (featError) throw new CharacterValidationError(featError)
+  }
+  const gained = [...gainedByClass, ...await getFeatChoices(db, {
+    newFeatId: d.asiChoice === 'feat' ? d.featureId ?? null : null,
+    heldIds,
+    // A feat lets its options change at the levels that give an improvement.
+    isImprovementLevel: gainedByClass.some(choice => choice.kind === 'asi_or_feat'),
+    classLevels: { ...Object.fromEntries(currentClasses.map(owner => [owner.classId, owner.level])), [cls.id]: newLevel },
+    subclassIds: [...currentClasses.filter(owner => owner.classId !== cls.id).flatMap(owner => owner.subclassId ?? []), ...(subclassAfter != null ? [subclassAfter] : [])],
+    packIds,
+  })]
   const replacements = existingClass == null && currentClasses.length > 0
     ? (await levelUpReplacements(db, characterSheetId, cls.id)).choices
     : []
   await validateLevelUpChoicePicks(db, characterSheetId, gained, replacements, d.choicePicks ?? [])
   await validateLevelUpFeaturePicks(db, characterSheetId, gained, d.featurePicks ?? [], d.featureReplacements ?? [])
   const pactBoon = await pickedPactBoon(db, d.featurePicks ?? [], gained)
-  await validateLevelUpSpells(db, characterSheetId, d, cls, newLevel, subclassAfter ?? null, gained, pactBoon)
+  await validateLevelUpSpells(db, characterSheetId, d, cls, newLevel, subclassAfter ?? null, charSheet.backgroundId, gained, pactBoon)
   validateLevelUpAsi(d, newLevel, gained)
 
   // 4. Lectures dépendantes (features débloquées, familier, slots)
@@ -315,6 +362,7 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
       eq(schema.features.featureType, 'class_feature'),
       eq(schema.features.levelRequired, newLevel),
       isPassiveGrant(),
+      isAccessible(schema.features.packId, packIds),
     ))
 
   const effectiveSubclassId = subclassId ?? existingClass?.subclassId ?? null
@@ -327,18 +375,15 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
           eq(schema.features.featureType, 'subclass_feature'),
           subclassId !== null ? lte(schema.features.levelRequired, newLevel) : eq(schema.features.levelRequired, newLevel),
           isPassiveGrant(),
+          isAccessible(schema.features.packId, packIds),
         ))
     : []
   const newFeatureIds = [...newClassFeatures, ...newSubclassFeatures].map(f => f.id)
 
   let familiarSpellId: number | null = null
   if (pactBoon === 'chain') {
-    const [familiar] = await db
-      .select({ id: schema.spells.id })
-      .from(schema.spells)
-      .where(eq(schema.spells.name, 'Appel de familier'))
-      .limit(1)
-    familiarSpellId = familiar?.id ?? null
+    const [familiarId] = await loadGrantedSpellIds(db, [{ spellName: 'Appel de familier', packId: null }], ruleset)
+    familiarSpellId = familiarId ?? null
   }
 
   let subclassProgressionId: number | null = null
@@ -362,17 +407,18 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
   newClassesList.push({ classId: cls.id, level: newLevel })
 
   const classRows = await db
-    .select({ id: schema.classes.id, name: schema.classes.name, ruleset: schema.classes.ruleset, spellcastingType: schema.classes.spellcastingType })
+    .select(spellcastingClassColumns)
     .from(schema.classes)
     .where(inArray(schema.classes.id, newClassesList.map(c => c.classId)))
   const subclassOfClass = new Map<number, number | null>(currentClasses.map(c => [c.classId, c.subclassId]))
   subclassOfClass.set(cls.id, subclassAfter ?? null)
-  const subclassNames = await subclassNamesById(db, [...subclassOfClass.values()])
-  const classesForSlots = newClassesList.map((c) => {
-    const row = classRows.find(r => r.id === c.classId)
-    const subclassName = subclassNames.get(subclassOfClass.get(c.classId) ?? -1) ?? null
-    return { casterType: row ? effectiveCasterType(row.ruleset, row.spellcastingType, classSlugFromName(row.name) ?? '', subclassName) : 'none' as const, level: c.level }
-  })
+  const owners = classRows.map(row => ({
+    cls: row,
+    subclassId: subclassOfClass.get(row.id),
+    level: newClassesList.find(c => c.classId === row.id)?.level ?? 0,
+  }))
+  const spellcastings = await loadSpellcastings(db, owners)
+  const classesForSlots = owners.map(({ level }, i) => ({ casterType: spellcastings[i]!.type, level }))
   const { regular: regSlots, pact: pactSlots } = combinedSpellSlots(classesForSlots)
 
   const existingSlots = await db
@@ -455,11 +501,9 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     choices: gained,
   }))
 
-  if (newFeatureIds.length) {
-    stmts.push(db.insert(schema.characterFeatures)
-      .values(newFeatureIds.map(featureId => ({ characterSheetId, featureId, currentUses: 0 })))
-      .onConflictDoNothing())
-  }
+  const newFeatureRows = newFeatureIds.map(featureId => ({ characterSheetId, featureId, currentUses: 0 }))
+  stmts.push(...chunkRows(schema.characterFeatures, newFeatureRows)
+    .map(rows => db.insert(schema.characterFeatures).values(rows).onConflictDoNothing()))
 
   stmts.push(db.update(schema.characterSheets)
     .set({ hpBase: charSheet.hpBase + hpGained, currentHitDie: updatedHitDie as unknown as typeof charSheet.currentHitDie })
@@ -487,12 +531,13 @@ export async function characterLevelUp(db: Db, characterSheetId: number, d: Leve
     )))
   }
 
-  const allNewSpellIds = [...(d.newCantripIds ?? []), ...(d.newSpellIds ?? [])]
-  if (allNewSpellIds.length) {
-    stmts.push(db.insert(schema.characterSpells)
-      .values(allNewSpellIds.map(spellId => ({ characterSheetId, spellId, classId: cls.id, isKnown: true, isPrepared: false })))
-      .onConflictDoNothing())
-  }
+  const newSpellRows = [...(d.newCantripIds ?? []), ...(d.newSpellIds ?? [])]
+    .map(spellId => ({ characterSheetId, spellId, classId: cls.id, isKnown: true, isPrepared: false }))
+  stmts.push(...chunkRows(schema.characterSpells, newSpellRows)
+    .map(rows => db.insert(schema.characterSpells).values(rows).onConflictDoUpdate({
+      target: [schema.characterSpells.characterSheetId, schema.characterSpells.spellId],
+      set: learnGivenSpell,
+    })))
 
   if (pactBoon === 'chain' && familiarSpellId != null) {
     stmts.push(db.insert(schema.characterSpells)

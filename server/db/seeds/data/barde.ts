@@ -2,6 +2,7 @@ import { fixed, lookup, max, variable } from '~~/shared/utils/formula'
 import type { FeatureDef, SubclassDef } from '../lib/seedClass'
 import { expertiseProgression } from './expertise'
 import { asiFeatures } from './asi'
+import { loreCollegeSpellRules } from './spellRules'
 
 export const bardeName = 'Barde'
 
@@ -129,6 +130,7 @@ export const bardeSubclasses: SubclassDef[] = [
   {
     name: 'Collège du savoir',
     description: `Les bardes du Collège du Savoir connaissent quelque chose sur la plupart des choses, accumulant des bribes de connaissance de sources aussi diverses que des écrits anciens et des anecdotes. Ils utilisent leurs talents pour captiver le public.`,
+    spellRules: loreCollegeSpellRules,
     features: [
       {
         name: 'Maîtrises supplémentaires',

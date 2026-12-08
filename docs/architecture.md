@@ -55,8 +55,8 @@ De même, `resolvedFeatures`, `classFeatureEffects` et `allEffects` sont constru
   effets temporaires, en `activeEffectSources`, via une forward-declaration car l'inventaire est instancié
   après la couche 2.
 - Ce que le serveur doit lire **comme la fiche** (PV max au repos, au level-up, à la création) vit dans `shared/rules/`,
-  pas dans un composable : `computeAbilityScores` et `shared/rules/characterEffects.ts` (effets d'espèce, de capacités,
-  d'ASI, objets actifs, effets temporaires) sont appelés par les composables **et** par `sheetHitPoints`
+  pas dans un composable : `computeAbilityScores` et `shared/rules/characterEffects.ts` (effets d'espèce et bonus de
+  caractéristiques choisis avec elle, effets de capacités, d'ASI, objets actifs, effets temporaires) sont appelés par les composables **et** par `sheetHitPoints`
   (`shared/rules/hitPoints.ts`), alimenté côté serveur par `server/utils/characterSheetLoader.ts` — le chargement du GET,
   partagé avec `characterRest`, `characterLevelUp` et `createCharacter` (cf. [D19](decisions.md#d19)).
 - Les constantes module-level (listes, maps) vont en tête de fichier, avant le composable.
@@ -100,9 +100,9 @@ En multiclasse lanceur, chaque sort porte sa classe (`character_spells.class_id`
 et les dégâts d'un sort se calculent avec la caractéristique de SA classe (`statsForCasterClass`), la classe « active »
 choisie sur la fiche ne servant que de repli (sort d'espèce, de don, ou antérieur à la colonne).
 
-**Lanceurs du tiers** (`shared/rules/subclassCasting.ts`) : le Chevalier occulte et l'Escroc arcanique incantent à partir du
-niveau 3 de leur classe alors que `classes.spellcasting_type` reste `none`. Leurs faits (table de sorts, école, liste du
-Magicien) sont indexés par édition puis par nom de sous-classe ([D38](decisions.md#d38)) ; le type d'incantation effectif
-d'une classe s'obtient par `effectiveCasterType`, utilisé partout où le serveur calcule les emplacements.
+**Lanceurs du tiers** (`subclasses.spell_rules`, champ `casting`) : le Chevalier occulte et l'Escroc arcanique incantent à
+partir du niveau 3 de leur classe alors que `classes.spellcasting_type` reste `none` ([D44](decisions.md#d44)). Le type
+d'incantation effectif d'une classe s'obtient par `resolveClassSpellcasting`, aussi utilisé partout où le serveur calcule
+les emplacements.
 
 > Le cas occultiste multiclasse (emplacement de pacte → Cha obligatoire vs emplacement d'une autre classe → caractéristique de cette classe) est une règle UI à gérer séparément, non modélisée pour l'instant.

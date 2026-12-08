@@ -105,6 +105,7 @@ describe('deriveClassGrants — classe rejointe : sous-ensemble du multiclassage
     const grants = await deriveClassGrants(orm, sheet('Magicien', 'Guerrier'))
     expect(norm(grants.proficiencies)).toEqual(norm([...expectedStart('Magicien'), ...expectedMulticlass('Guerrier')]))
     expect(grants.proficiencies.filter(e => e.type === 'proficiency').map(e => e.value).sort()).toEqual(['light', 'medium', 'shield'])
+    expect(grants.sources.map(s => norm(s.effects))).toEqual([norm([...expectedStart('Magicien'), ...expectedSaves('Magicien')]), norm(expectedMulticlass('Guerrier'))])
   })
 
   it('Guerrier qui rejoint Roublard puis Magicien : outils de voleur, rien du Magicien', async () => {
@@ -141,10 +142,10 @@ describe('deriveClassGrants — choix de la classe principale', () => {
 
 describe('deriveClassGrants — cas vides', () => {
   it('rend [] sans classe', async () => {
-    expect(await deriveClassGrants(orm, [])).toEqual({ proficiencies: [], savingThrows: [] })
+    expect(await deriveClassGrants(orm, [])).toEqual({ proficiencies: [], savingThrows: [], sources: [] })
   })
 
   it('rend [] pour une classe sans porteur (aucune régression pré-seed)', async () => {
-    expect(await deriveClassGrants(orm, sheet(BARE))).toEqual({ proficiencies: [], savingThrows: [] })
+    expect(await deriveClassGrants(orm, sheet(BARE))).toEqual({ proficiencies: [], savingThrows: [], sources: [{ classId: classIdByName.get(BARE), effects: [] }] })
   })
 })

@@ -1,4 +1,5 @@
 import { db, schema } from '~~/server/utils/db'
+import { getSheetContentError } from '~~/server/utils/contentPacks'
 import { createInventoryEntrySchema } from '~~/shared/utils/item'
 
 export default defineEventHandler(async (event) => {
@@ -9,6 +10,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readValidatedBody(event, createInventoryEntrySchema.parse)
+
+  const accessError = await getSheetContentError(db, Number(id), { item: [body.itemId] })
+  if (accessError) throw createError({ statusCode: 404, statusMessage: accessError })
 
   const inserted = await db
     .insert(schema.characterInventory)

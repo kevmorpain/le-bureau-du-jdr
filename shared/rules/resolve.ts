@@ -14,6 +14,10 @@ export interface ResolvedOption {
   lineageId?: number // lineages : sous-race 2014 / lignée 2024 (D17)
   spellId?: number // spells
   value?: string // enum / skills / languages / tools (valeur typée sans table)
+  /** Subclass that gives access to the option. Always checked, unlike the prerequisites. */
+  requiredSubclassId?: number
+  /** Options that give access to this one: one of them is enough. Always checked too. */
+  requiredFeatureIds?: number[]
   prerequisites?: FeaturePrerequisite | null
   /** Comparé au niveau de la classe propriétaire, pas au niveau total. */
   levelRequired?: number
@@ -24,13 +28,14 @@ export interface ResolvedOption {
 export type ClassGrant = 'start' | 'multiclass'
 
 // Propriétaire d'un point de choix : au plus un de classe (précisée par `ownerSubclassId` / `classGrant`),
-// espèce, lignée ou historique. Aucun pour une règle générale (`global`), due à tout personnage.
+// espèce, lignée, historique ou don. Aucun pour une règle générale (`global`), due à tout personnage.
 export interface ProgressionOwner {
   ownerFeatureId?: number
   ownerClassId?: number
   ownerSpeciesId?: number
   ownerLineageId?: number
   ownerBackgroundId?: number
+  ownerFeatId?: number
   ownerSubclassId?: number
   classGrant?: ClassGrant
   global?: boolean
@@ -61,6 +66,10 @@ export interface CharacterProjection {
   speciesId?: number
   lineageId?: number
   backgroundId?: number
+  /** Feats whose own choices are resolved. */
+  featIds?: number[]
+  /** Features already held, or picked at the same time. */
+  featureIds?: number[]
   subclassIds?: number[]
   /** Maîtrises reçues en double de deux sources fixes, à remplacer (cf. `duplicateGrants`). */
   duplicates?: { skills: number, tools: number }
@@ -151,6 +160,7 @@ export function resolveChoices(projection: CharacterProjection, catalog: Catalog
       if (p.ownerSpeciesId != null && projection.speciesId !== p.ownerSpeciesId) continue
       if (p.ownerLineageId != null && projection.lineageId !== p.ownerLineageId) continue
       if (p.ownerBackgroundId != null && projection.backgroundId !== p.ownerBackgroundId) continue
+      if (p.ownerFeatId != null && !projection.featIds?.includes(p.ownerFeatId)) continue
       // Acquis dès la création, sans classe propriétaire : niveau total, au moins 1 (builder avant la classe).
       ownerLevel = Math.max(1, totalLevel)
     }
@@ -176,12 +186,15 @@ export function resolveChoices(projection: CharacterProjection, catalog: Catalog
     const made = picks.filter(x => x.progressionId === p.progressionId).length
     const remaining = Math.max(0, count - made)
 
-    const rawOptions = p.optionSource.type === 'proficient_skills'
+    const rawOptions: ResolvedOption[] = p.optionSource.type === 'proficient_skills'
       ? proficientSkills.map(skill => ({ value: skill }))
       : p.optionSource.type === 'proficient_weapons'
         ? proficientWeapons.map(weapon => ({ value: weapon }))
         : (p.options ?? [])
-    const options = rawOptions.filter(o => isOptionEligible(o, ownerLevel, projection))
+    const options = rawOptions
+      .filter(o => o.requiredSubclassId == null || subclassIds.includes(o.requiredSubclassId))
+      .filter(o => !o.requiredFeatureIds || o.requiredFeatureIds.some(id => projection.featureIds?.includes(id)))
+      .filter(o => isOptionEligible(o, ownerLevel, projection))
 
     choices.push({
       progressionId: p.progressionId,
@@ -190,6 +203,7 @@ export function resolveChoices(projection: CharacterProjection, catalog: Catalog
       ownerSpeciesId: p.ownerSpeciesId,
       ownerLineageId: p.ownerLineageId,
       ownerBackgroundId: p.ownerBackgroundId,
+      ownerFeatId: p.ownerFeatId,
       ownerSubclassId: p.ownerSubclassId,
       classGrant: p.classGrant,
       global: p.global,
@@ -223,6 +237,31 @@ export const classSkillChoice = (choices: readonly ResolvedChoice[], classId: nu
 // Choix de maîtrise, de sort mineur ou de libellé (terrain) passant par le chemin générique des picks.
 export function isPickChoice(c: ResolvedChoice): boolean {
   return PICK_CHOICE_KINDS.includes(c.kind) && !isClassSkillChoice(c)
+}
+
+export interface FeatLevelUp {
+  newFeatId: number | null
+  /** Features already held, the feats that the background gives included. */
+  heldIds: readonly number[]
+  isImprovementLevel: boolean
+  classLevels: Record<number, number>
+  subclassIds: number[]
+}
+
+/** Choices of the feat taken at this level, and those of the older ones whose option may now be replaced. */
+export function featChoicesAtLevelUp(catalog: Catalog, levelUp: FeatLevelUp): ResolvedChoice[] {
+  const { newFeatId, heldIds, isImprovementLevel, classLevels, subclassIds } = levelUp
+  const featIds = [...(newFeatId === null ? [] : [newFeatId]), ...(isImprovementLevel ? heldIds : [])]
+  const { choices } = resolveChoices({
+    classLevels, subclassIds, featIds, featureIds: [...heldIds, ...featIds], ignorePrerequisites: true,
+  }, catalog)
+  return choices.flatMap((choice) => {
+    if (choice.ownerFeatId === undefined) return []
+    if (choice.ownerFeatId === newFeatId) return [choice]
+    return choice.replaceable && (REPLACEABLE_EVERY_LEVEL_KINDS as readonly ChoiceKind[]).includes(choice.kind)
+      ? [{ ...choice, count: 0, remaining: 0 }]
+      : []
+  })
 }
 
 // Points de choix d'une classe devenus dus en la passant de `fromLevel` à `toLevel` (level-up). Une classe

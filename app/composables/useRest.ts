@@ -1,4 +1,5 @@
 import { hitDiceTotals, recoverHitDice, spendHitDice } from '~~/shared/rules/hitDice'
+import { getHitDiceExchangeGain, type HitDiceExchange } from '~~/shared/rules/spellPoints'
 import { resourceFeaturesOf, restRecovery } from '~~/shared/rules/classResources'
 import type { RestType } from '~~/shared/utils/rest'
 
@@ -21,6 +22,8 @@ const refillSlots = (slots: Record<number, SlotState>, { dropCreated = false } =
 }
 
 type RestResponse = { rechargedItems?: { name: string, rolled: number }[] }
+
+export interface HitDiceExchangeRoll { exchange: HitDiceExchange, rolls: number[], conModifier: number }
 
 export type RechargeRoll = { inventoryId: number, rolled: number }
 
@@ -62,7 +65,20 @@ export const useRest = (
     characterSheet.value.deathSaveFailures = 0
   }
 
-  const shortRest = async (hitDiceSpent: { die: string, count: number, healAmount: number }[] = [], rechargeRolls: RechargeRoll[] = []) => {
+  const applyExchange = ({ exchange, rolls, conModifier }: HitDiceExchangeRoll) => {
+    const gain = getHitDiceExchangeGain(rolls, conModifier)
+    for (const cf of characterSheet.value.features ?? []) {
+      if (cf.featureId === exchange.featureId) cf.currentUses += rolls.length
+      else if (cf.feature?.meta?.resource === exchange.resource) cf.currentUses = Math.max(0, cf.currentUses - gain)
+    }
+    characterSheet.value.currentHitDie = spendHitDice(characterSheet.value.currentHitDie, hitDiceTotalsOf(), [{ die: exchange.die, count: rolls.length }])
+  }
+
+  const shortRest = async (
+    hitDiceSpent: { die: string, count: number, healAmount: number }[] = [],
+    rechargeRolls: RechargeRoll[] = [],
+    exchanged: HitDiceExchangeRoll | null = null,
+  ) => {
     isResting.value = true
     let summary: string | undefined
     try {
@@ -70,11 +86,17 @@ export const useRest = (
         onServerResponse: (res) => { summary = rechargeSummary(res) },
         endpoint: `/api/character_sheets/${characterSheet.value.id}/rest`,
         method: 'POST',
-        body: { type: 'short', hitDiceSpent, rechargeRolls },
+        body: {
+          type: 'short',
+          hitDiceSpent,
+          rechargeRolls,
+          ...(exchanged && { hitDiceExchange: { featureId: exchanged.exchange.featureId, rolls: exchanged.rolls } }),
+        },
         label: 'Repos court',
       })
 
       recoverFeatures('short')
+      if (exchanged) applyExchange(exchanged)
 
       if (spellSlots?.value) refillSlots(spellSlots.value.pact_magic)
       characterSheet.value.spellSlots
@@ -129,6 +151,7 @@ export const useRest = (
         slot.used = 0
         slot.created = 0
       })
+      characterSheet.value.spellUses = []
 
       characterSheet.value.currentHitDie = recoverHitDice(characterSheet.value.currentHitDie, hitDiceTotalsOf())
 

@@ -24,6 +24,12 @@ gestes passent par `useSpellCasting` (lancement, emplacement, Arcanum, rituel, j
 plus, Châtiment, coût de l'attaque) sont dans `SheetWeaponOptions`. En combat, l'action utilisée se coche et les attaques de
 l'action Attaquer se comptent (`useCombatTracker`) ; un état qui empêche d'agir grise les cartes et bloque leurs actions
 ([D41](decisions.md#d41)). Les emplacements sont ceux que la page fournit (`provide('spellSlots')`).
+Un lanceur à points choisit le niveau de lancement et son paiement (points ou utilisation gratuite,
+`usePointCasting`) et peut lancer moins cher (`SheetReducedCasting`) ; le paiement passe **avant** le sort, qui ne part pas
+s'il est refusé ([D46](decisions.md#d46)).
+Un sort donné par un trait, un don ou un historique peut se lancer avec les utilisations de cette capacité
+(`useGrantedCasting`, [D47](decisions.md#d47)), avec sa propre caractéristique. Une option se paye d'abord avec les points
+réservés aux options.
 
 Rail (`SheetRail`) : identité, PV, CA et vitesse (détail au toucher), concentration, magie, **ressources**
 (une ligne par réserve : cases jusqu'à 20, nombre et barre au-delà, ∞ si illimitée ; le nom ouvre sa fenêtre) et effets. Un effet
@@ -32,8 +38,8 @@ montre ses conséquences (trois lignes, puis « Tout voir ») et se désactive s
 Fenêtres de jeu (`app/components/sheet/Sheet*Window.vue`, montées une fois par `SheetWindows` et
 ouvertes depuis le rail ou l'en-tête du téléphone par `useSheetWindows`, qui n'en laisse qu'une ouverte) : points de
 vie (dégâts par source et par type, soins, PV temporaires, maximum), jets contre la mort, jet de concentration, concentration
-(rompre, commencer), réserve (`SheetReserveWindow` : quantité, dépenses nommées, métamagie, emplacements), maîtrises, repos (court,
-long, aube, avec le récapitulatif de `useRestRecap`), états et effets ; plus la fenêtre de dégâts d'un sort (depuis le
+(rompre, commencer), réserve (`SheetReserveWindow` : quantité, dépenses nommées et leurs versions plus chères, métamagie, emplacements, transferts avec la réserve secondaire par `SheetPointStore`, partagé avec la capacité et l'inventaire), création de l'objet d'une réserve (`SheetStoreItemWindow`, `usePointStores`), bonus de cet objet sur un sort (`SheetStoreSpellBonus`, `useStoreSpellBonuses`), maîtrises, repos (court,
+long, aube, avec le récapitulatif de `useRestRecap` ; au repos court, les dés de vie se partagent entre les soins et leur échange contre des points), états et effets ; plus la fenêtre de dégâts d'un sort (depuis le
 tiroir) et le panneau de jets (`SheetRollPanel` : mode, situations, critique, historique, notifications). Leur logique
 est dans `useHitPointActions`, `useConcentrationCheck`, `useDeathSaves`, `useTemporaryEffectDraft`, `useRollPanel`,
 `useRest` et `damageRollLevels`. Une source de dégâts = un appel à `applyDamage` : un échec aux jets contre la mort et un jet de
@@ -43,8 +49,12 @@ Vues de gestion, en deux colonnes (contenu, côté) :
 - **Personnage** (`SheetCharacterView`) : montée de niveau, caractéristiques (détail du score sur demande), sauvegardes et
   compétences (un toucher lance le jet) avec leurs désavantages, autres maîtrises (`SheetProficienciesWindow`,
   `useProficiencyEditor` : on ajoute à ce que donnent les règles), historique, sens et vitesses, choix faits dans une capacité
-  (`useFeatureFacts`), dés de vie et épuisement réglables, défenses, et les traits passifs. Ce sont les capacités que la vue
-  En jeu écarte (`usePassiveFeatures`, même projection que `usePlayCards`), groupées par origine.
+  (`useFeatureFacts`), dés de vie et épuisement réglables, défenses, et les traits passifs, avec leur table à lancer et, s'ils en ont une, leur réserve secondaire (`SheetPointStore`). Un type de créature que l'historique ne prévoit pas est signalé. Ce sont les capacités que la vue
+  En jeu écarte (`usePassiveFeatures`, même projection que `usePlayCards`), groupées par origine et triées en trois familles
+  (`useCharacterTraits`, [D51](./decisions.md#d51)) : les rappels restent affichés, ce que la fiche compte déjà est replié
+  dans « Déjà comptés sur la fiche », et les choix niveau par niveau vont dans le bloc « Parcours » (`choiceHistory`).
+  La provenance (`useEffectOrigins`) s'affiche à côté des compétences et des maîtrises (« Voir le détail »), des sens, des
+  déplacements, des défenses et des sauvegardes.
 - **Notes** (`SheetNotesView`) : notes de session (`useQuickNotes`), avec une
   recherche qui ne garde que les paragraphes concernés, et la fiche d'identité en accordéon. « Modifier » ouvre
   `SheetIdentityWindow` (nom, alignement, portrait via `usePortraitUpload`, apparence, personnalité, histoire).
@@ -57,9 +67,10 @@ Vues de gestion, en deux colonnes (contenu, côté) :
 - **Grimoire** (`SheetGrimoireView`) : classes lanceuses (DD, attaque), emplacements, sorts préparés
   (`usePreparedSpells`), onglets par niveau, classe active au choix en multiclassé, filtres Concentration, Rituel, Préparés et composantes absentes, liste par
   niveau. Le tiroir est celui de la vue En jeu, sans le choix du niveau de lancement : source
-  (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. `SheetAddSpellWindow`
-  filtre le catalogue par classe, école et niveau (`useSpellCatalogSearch`) ; un
-  sort ajouté pendant la visite se reprend au même endroit.
+  (`app/utils/spellSources.ts`), statut, et les actions lancer en rituel, préparer, retirer. Les sorts lancés sans points ont leur section : dérivés, ils ne se préparent pas et ne se retirent pas. `SheetAddSpellWindow`
+  filtre le catalogue par classe, école, niveau et rituel (`useSpellCatalogSearch`) ; un sort ajouté pendant la visite se reprend au même endroit. Un compte qui a du
+  contenu privé voit aussi ses classes, ses sorts et le filtre « Sans liste de classe » ; un sort ou un objet privé ne
+  s'ajoute qu'en ligne ([D49](./decisions.md#d49)).
 - **Réglages** (`SheetSettingsView`) : préférences de jeu de la fiche (Compte / Oui / Non), thème de fond
   (`DsThemePicker`, posé sur `<html>` par `index.vue` dès le rendu serveur), défauts du compte
   (`SheetAccountPreferencesWindow`, logique `useAccountPreferences` partagée avec `AccountPreferencesModal`) et
@@ -103,7 +114,7 @@ de classe, remplacement d'une maîtrise en double) arrivent dérivées dans `cho
 Libellés (jetons d'armure et de catégorie d'arme) : `proficiencyEffectLabel` et les tables de `shared/utils/item.ts` ;
 langues : `languageLabel` (`shared/rules/languages.ts`, libellés AideDD), qui affiche tel quel un ancien ajout
 manuel stocké par son libellé.
-**API overrides :** `GET/PUT/DELETE /api/character_sheets/{id}/proficiency-overrides`
+**API overrides :** `PUT /api/character_sheets/{id}/proficiency-overrides` et `DELETE /api/character_sheets/{id}/proficiency-overrides?proficiencyType=…&value=…` ; la lecture passe par le GET de la fiche.
 
 ### Statistiques
 
@@ -147,7 +158,7 @@ désactivés, et surligne les deux derniers (Chaos contrôlé fait lancer deux f
 - Caractéristique d'incantation (celle de la sous-classe, sinon de la classe ; en multiclassé lanceur, le Grimoire choisit la classe active)
 - DD de sauvegarde : 8 + bonus de maîtrise + modificateur
 - Bonus d'attaque avec un sort : bonus de maîtrise + modificateur
-- Sorts préparés : « n / limite » pour un lanceur qui prépare (Clerc, Druide, Magicien : mod + niveau ; Paladin : mod + niveau/2). Non bloquant :
+- Sorts préparés : « n / limite » pour un lanceur qui prépare (modificateur + niveau ÷ `preparedLevelDivisor`, ou table `preparedSpells`, [D44](decisions.md#d44) et [D46](decisions.md#d46)). Non bloquant :
   un dépassement est signalé. Les sorts mineurs, les sorts toujours préparés et ceux d'une autre source n'y comptent pas.
 
 La description est en Markdown léger (paragraphes, puces, gras), rendu par `LightMarkdown` sans `v-html`
@@ -157,12 +168,13 @@ Chaque sort est calculé avec la caractéristique de SA classe (`character_spell
 Les sorts de domaine (Clerc), de serment (Paladin) et de cercle (Druide, selon le terrain choisi) s'ajoutent à la liste, marqués
 « Toujours préparé » : ils sont dérivés de la sous-classe et du niveau, jamais stockés, et ne se préparent ni ne se retirent.
 
-**API :** `GET /api/character_sheets/{id}/spells` (fetch séparé — **non inclus** dans le GET principal) : sorts stockés + sorts toujours préparés (`alwaysPrepared`).
+**API :** `GET /api/character_sheets/{id}/spells` (fetch séparé — **non inclus** dans le GET principal) : sorts stockés + sorts toujours préparés (`alwaysPrepared`) + sorts lancés sans points (`freeCast`) + sorts donnés (`grants`), réunis par `loadSheetSpells`.
 
 | Action | API |
 |---|---|
 | Ajouter un sort, préparer ou non | `PUT /api/character_sheets/{id}/spells` |
-| Retirer un sort | `DELETE /api/character_sheets/{id}/spells` |
+| Retirer un sort | `DELETE /api/character_sheets/{id}/spells?spellId=…` |
+| Lancer un sort donné | `PUT /api/character_sheets/{id}/spell-uses` (total, file hors ligne) ; `PUT …/features` pour une réserve commune |
 | Lancer (consommer un emplacement) | Décrémente `spellSlots` localement → sync DB (debounce de 500 ms, `useCharacterSpellcasting`) |
 
 ### Inventaire

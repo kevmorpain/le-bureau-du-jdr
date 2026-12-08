@@ -24,13 +24,15 @@ export default defineEventHandler(async (event) => {
     .where(eq(schema.characterInventory.characterSheetId, charId))
     .orderBy(asc(schema.characterInventory.id))
 
-  const itemIds = rows.map(r => r.items?.id).filter((i): i is number => i !== undefined)
-  const itemEffectsRows = itemIds.length
+  const itemEffectsRows = rows.length
     ? await db
         .select({ itemId: schema.itemEffects.itemId, effect: schema.effects })
         .from(schema.itemEffects)
         .innerJoin(schema.effects, eq(schema.itemEffects.effectId, schema.effects.id))
-        .where(inArray(schema.itemEffects.itemId, itemIds))
+        .where(inArray(schema.itemEffects.itemId, db
+          .select({ itemId: schema.characterInventory.itemId })
+          .from(schema.characterInventory)
+          .where(eq(schema.characterInventory.characterSheetId, charId))))
     : []
 
   const effectsByItem = new Map<number, typeof schema.effects.$inferSelect[]>()

@@ -27,7 +27,7 @@
         </li>
         <li>
           <TargetIcon class="flex-none size-6 mx-auto" />
-          {{ formatRange(spell.range) }}
+          {{ formatSpellRange(spell) }}
         </li>
         <li>
           <HourglassIcon class="flex-none size-6 mx-auto" />

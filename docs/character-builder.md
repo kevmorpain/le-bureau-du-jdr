@@ -1,6 +1,6 @@
 # Character Builder — Document de référence
 
-Formulaire de création de personnage D&D 5e (2014) en 6 à 8 étapes, inspiré de l'interface de Baldur's Gate 3.
+Formulaire de création de personnage D&D 5e (2014) en 7 à 9 étapes, inspiré de l'interface de Baldur's Gate 3.
 Accessible via `/characters/new`.
 
 ## Contexte technique
@@ -14,6 +14,7 @@ Accessible via `/characters/new`.
   qui l'emporte à l'hydratation — et la première modification écraserait le brouillon.
   L'étape courante n'est pas persistée : un rechargement repart de l'étape Race, brouillon intact.
 - **Données riches** : `app/data/character-builder.ts` (races, classes, backgrounds) — hardcodées côté frontend car la DB ne stocke pas ces infos détaillées
+- **Contenu privé** ([D49](./decisions.md#d49)) : pour un compte qui y a accès, `useContentCards` ajoute ses cartes (`private-<id>`) à celles du code, et `useCatalogUrl` lit `/api/private-catalog/**`. Un nom ne désigne qu'une ligne publique. `useDraftAccess` et `pruneDraft` enlèvent du brouillon ce qu'un retrait d'accès confirmé interdit, et gardent les textes
 - **Soumission** : POST `/api/character_sheets` étendu, crée character_sheets + character_classes + character_ability_scores + character_choices + character_proficiency_overrides + character_spells + character_inventory
 
 ---
@@ -32,10 +33,14 @@ app/components/character_builder/
   BuilderSummary.vue                           ← écran final avant soumission
   StepRace.vue                                 ← Étape 1
   StepClass.vue                                ← Étape 2
-  StepAbilities.vue                            ← Étape 3
-  StepSpells.vue                               ← Étape 4 (casters uniquement)
-  StepDescription.vue                          ← Étape 5
-  StepEquipment.vue                            ← Étape 6
+  StepBackground.vue                           ← Étape 3
+  StepAbilities.vue                            ← Étape 4
+  StepSpells.vue                               ← Étape 5 (casters uniquement)
+  StepDescription.vue                          ← Étape 6
+  StepEquipment.vue                            ← Étape 7
+  FeatCards.vue                                ← dons à prendre, verrouillés si un prérequis manque
+  BuilderChoices.vue                           ← choix d'un historique ou d'un don
+  AbilityScorePicker.vue                       ← bonus au choix d'une espèce (`ability_scores`)
 ```
 
 ---
@@ -54,11 +59,14 @@ interface BuilderState {
   selectedLanguages: string[]     // langue au choix de l'Humain variant (clé : 'elvish'…)
   choicePicks: Record<number, Array<string | number>> // picks des points de choix (espèce, lignée, historique, classe, règle générale), par id de progression
   featurePicks: Record<number, number[]> // options de feature (style de combat, 2ᵉ style du Champion, pacte, manifestations, Métamagie, manœuvres, disciplines élémentaires), par id de progression
+  abilityScorePicks: Record<number, Partial<Record<AbilityKey, number>>> // bonus au choix de l'espèce, par id de progression
+  hadPrivateContent: boolean      // le brouillon peut contenir du contenu privé : il est contrôlé à l'ouverture
   dragonAncestry: string | null   // ex: 'red', 'gold'
 
   // Étape 2 — Classe
   classId: string | null          // ex: 'wizard', 'fighter'
-  subclass: string | null         // nom de la sous-classe ex: 'École d\'Évocation'
+  subclass: string | null         // nom affiché de la sous-classe ex: 'École d\'Évocation'
+  subclassId: number | null       // son identifiant ; null dans un ancien brouillon : `subclass` désigne alors une sous-classe publique
   skills: string[]                // compétences choisies ex: ['arcana', 'history']
   level: number                   // 1–20
 
@@ -229,7 +237,33 @@ Sous-classes : résolution par `name` dans la table `subclasses`.
 
 ---
 
-### Étape 3 — Caractéristiques (`StepAbilities.vue`)
+### Étape 3 — Historique (`StepBackground.vue`)
+
+**But** : choisir l'historique **avant** les dons et les sorts, qu'il peut changer (prérequis, don donné, sorts ajoutés
+aux listes). Même place pour tous les comptes.
+
+**UI** :
+- **Historique** : grille de cartes (nom, description courte, compétences en amber)
+  - Carte sélectionnée : affiche bonus de compétences + feature de l'historique
+  - Les variantes PHB d'un historique sont des historiques à part entière (ex. **Marchand de guilde**,
+    variante de l'Artisan de guilde) : une variante ne fait que substituer des valeurs
+- **Choix de l'historique** : un sélecteur par point de choix de l'historique (langues, outil « au choix »),
+  lus dans le catalogue ; le Marchand de guilde prend les outils de navigateur OU une langue (`orLanguages`).
+  Obligatoires pour passer l'étape.
+- **Maîtrise en double** : une compétence d'espèce que l'historique accorde aussi, ou un outil de classe
+  aussi accordé par l'historique, est signalé ; un remplacement de même nature est proposé, facultatif
+  (AideDD : « il peut choisir »).
+- **Historique privé** : ses options, le don qu'il donne et les choix de ce don, obligatoires. Un type de créature
+  qui ne convient pas est signalé, sans bloquer. Le choisir ou le quitter vide les sorts choisis
+  (`selectBackground`).
+
+**Validation step** : un historique (nom et 2 compétences s'il est personnalisé), et tous les choix obligatoires.
+
+**DB mapping** : `name` parmi les lignes publiques de `backgrounds`, ou l'identifiant de la carte privée
+
+---
+
+### Étape 4 — Caractéristiques (`StepAbilities.vue`)
 
 **But** : Définir les 6 valeurs de carac. via 3 méthodes. Les bonus raciaux s'ajoutent automatiquement dans l'aperçu.
 
@@ -249,15 +283,15 @@ ABILITIES.every(ab => abilities[ab] !== null)
 
 ---
 
-### Étape 4 — Sorts (`StepSpells.vue`)
+### Étape 5 — Sorts (`StepSpells.vue`)
 
 **But** : Choisir les sorts de départ pour les classes incantateurs.
 
-**Affiché uniquement si** : la classe incante (`classes.spellcasting_type` du catalogue, lu par `classCastingOf`) ou sa sous-classe est lanceuse
+**Affiché uniquement si** : la classe incante (`classes.spellcasting_type` du catalogue, lu par `resolveClassSpellcasting`) ou sa sous-classe est lanceuse, ou leurs règles de sorts manquent ([D44](./decisions.md#d44)) : l'étape propose alors de recharger et reste bloquée
 
 **UI** :
 - Bandeau stats d'incantation : DD de sort, bonus d'attaque, carac. d'incantation, emplacements par niveau
-- Onglets : Sorts mineurs | Sorts connus (ou "Grimoire" pour Magicien, "Sorts préparés" pour Clerc/Druide/Paladin/Rôdeur)
+- Onglets : Sorts mineurs | Sorts connus (ou "Grimoire", "Sorts préparés" selon `spell_rules.learning`)
 - Cartes sorts : nom, école (colorée), portée, concentration/rituel, ▾ pour description
 - Sélection par clic (dot amber si sélectionné)
 
@@ -268,28 +302,18 @@ const spellsOk = spellsNeeded === 0 || selectedSpells.length >= spellsNeeded
 cantripsOk && spellsOk
 ```
 
-**Données** : API call `/api/spells?classId=X` pour récupérer les sorts filtrés par classe
+**Données** : `/api/spells?className=X&subclassId=Y`, ou `/api/private-catalog/spells?classId=X&subclassId=Y&backgroundId=Z` avec du contenu privé (`getClassSpellQuery`). Une classe à points affiche ses points au lieu des emplacements. Si son mode de rituel est `any`, les rituels des autres listes de classe ont leur section et comptent dans la limite
 
 **Sidebar** : affiche le nombre de sorts sélectionnés
 
 ---
 
-### Étape 5 — Description (`StepDescription.vue`)
+### Étape 6 — Description (`StepDescription.vue`)
 
-**But** : Donner une identité au personnage : nom, historique, alignement, traits de personnalité.
+**But** : Donner une identité au personnage : nom, alignement, traits de personnalité.
 
 **UI** :
 - **Nom** : grand input (font-size 18px, fond panel)
-- **Historique** : grille 3 colonnes de cartes (nom, description courte, compétences en amber)
-  - Carte sélectionnée : affiche bonus de compétences + feature de l'historique
-  - Les variantes PHB d'un historique sont des historiques à part entière (ex. **Marchand de guilde**,
-    variante de l'Artisan de guilde) : une variante ne fait que substituer des valeurs
-- **Choix de l'historique** : un sélecteur par point de choix de l'historique (langues, outil « au choix »),
-  lus dans le catalogue ; le Marchand de guilde prend les outils de navigateur OU une langue (`orLanguages`).
-  Obligatoires pour passer l'étape.
-- **Maîtrise en double** : une compétence d'espèce que l'historique accorde aussi, ou un outil de classe
-  aussi accordé par l'historique, est signalé ; un remplacement de même nature est proposé, facultatif
-  (AideDD : « il peut choisir »).
 - **Alignement** : grille 3×3 (code court LB/NB/CB…, nom complet, description)
 - **Traits de personnalité** : 4 textareas (Personnalité, Idéaux, Liens, Défauts)
   - Chaque textarea a un bouton "+ Suggestions" qui affiche les suggestions de l'historique
@@ -301,16 +325,14 @@ cantripsOk && spellsOk
 
 **Validation step** :
 ```ts
-name.trim().length >= 1 && backgroundId !== null && alignment !== null
+name.trim() !== '' && alignment !== null
 ```
 
-**Sidebar** : affiche nom + historique
-
-**DB mapping** : résolution historique par `name` dans la table `backgrounds`
+**Sidebar** : affiche le nom
 
 ---
 
-### Étape 6 — Équipement (`StepEquipment.vue`)
+### Étape 7 — Équipement (`StepEquipment.vue`)
 
 **But** : Choisir l'équipement de départ de la classe + celui de l'historique, tels que les écrit AideDD.
 
@@ -327,7 +349,7 @@ un sac (`EQUIPMENT_PACKS`, déplié en objets), de l'or. Un groupe est fixe (`fi
 
 **Validation step** : tous les choix d'objet sont faits (`startingEquipment.missingPicks` vide).
 
-**DB mapping** : `resolveLines` joint chaque ligne au catalogue (nom exact, `itemType` si la référence le précise) ; une
+**DB mapping** : `resolveLines` joint chaque ligne au catalogue (nom exact, `itemType` si la référence le précise), dans le paquet de la classe ou de l'historique d'abord, puis parmi les objets publics ; un objet privé choisi garde son identifiant (`getPickValue`) ; une
 ligne introuvable bloque la création avec un message, rien n'est jeté. Les choix mémorisés sont préfixés par l'origine
 (`class:<id>`, `background:<id>`) : changer de classe ne garde pas les choix de la précédente.
 
@@ -337,7 +359,7 @@ ligne introuvable bloque la création avec un message, rien n'est jeté. Les cho
 
 ## Écran de résumé (`BuilderSummary.vue`)
 
-Affiché après validation de l'étape 6 (bouton "Terminer").
+Affiché après validation de l'étape 7 (bouton "Terminer").
 
 **UI** :
 - Emoji + Nom du personnage (large)
@@ -471,7 +493,7 @@ Mobile (<lg) :
 `server/api/character_sheets/index.post.ts` crée en séquence :
 1. `character_sheets` insert (name, speciesId, alignment, backgroundId)
 2. `character_classes` insert (classId, level, isMain, subclassId)
-3. `character_ability_scores` × 6 insert (scores de **base** — les bonus d'espèce sont dérivés sur la fiche via les `effects`, PAS stockés ici. Seuls les bonus d'espèce *au choix* (Demi-elfe, Humain variant, Fadette : `chosenRaceAbilityBonuses`) sont cuits dans la base.)
+3. `character_ability_scores` × 6 insert (scores de **base** — les bonus d'espèce sont dérivés sur la fiche via les `effects`, PAS stockés ici. Seuls les bonus d'espèce *au choix* (Demi-elfe, Humain variant, Fadette : `chosenRaceAbilityBonuses`) sont cuits dans la base. Ceux d'un point de choix `ability_scores` n'y sont jamais : ils sont enregistrés dans `character_choices`, et la fiche les ajoute à la lecture, avec ceux de l'espèce.)
 4. Compétences : choix de classe et d'expertise en `character_choices` ; compétences d'un historique personnalisé dans cet historique ; compétence et langues de l'Humain variant en `character_proficiency_overrides` ([D27](./decisions.md#d27))
 5. `character_spells` insert (isKnown: true, `classId` = la classe créée ; isPrepared: true, sauf grimoire du Magicien où seuls les sorts de `preparedSpellIds` le sont) — après `learnedSpellsError` (liste, niveau, nombre, écoles)
 6. `character_inventory` insert (`inventory: [{ itemId, quantity }]`, ids vérifiés au catalogue par `validateInventory` avant toute écriture)

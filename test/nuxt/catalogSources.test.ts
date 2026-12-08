@@ -20,6 +20,7 @@ import { replayMigrations } from '../fixtures/migrations'
 
 const FIGHTER = 1
 const WARLOCK = 2
+const SUBCLASS_WITH_SPELLS = 10
 
 let orm: ReturnType<typeof drizzle>
 
@@ -169,7 +170,12 @@ beforeAll(async () => {
   await orm.insert(schema.subclasses).values({ id: 12, classId: FIGHTER, name: 'Sous-classe gatée', description: 'desc gatée', source: 'tasha' })
   await orm.insert(schema.backgrounds).values({ id: 5, name: 'Historique gaté', source: 'tasha' })
   await orm.insert(schema.spells).values({ id: 4, name: 'Sort gaté', level: 1, castingTime: '1 action', range: 36, duration: 'Instantané', schoolId: 1, source: 'tasha' })
-  await orm.insert(schema.spellClasses).values({ spellId: 4, classId: FIGHTER }) // sort gaté sur la liste Guerrier 2014
+  await orm.insert(schema.spellClasses).values([
+    { spellId: 4, classId: FIGHTER }, // sort gaté sur la liste Guerrier 2014
+    { spellId: 3, classId: FIGHTER, source: 'tasha' }, // sort socle ajouté à la liste par un autre livre
+  ])
+  // Spell 1 is on the class list too, and spell 4 stays hidden without the extended content.
+  await orm.insert(schema.spellSubclasses).values([1, 3, 4].map(spellId => ({ spellId, subclassId: SUBCLASS_WITH_SPELLS })))
 })
 
 describe('loadClasses', () => {
@@ -391,6 +397,15 @@ describe('filtre source (gating extension : défaut = socle \'core\', extended =
     expect((await loadSpells(orm, { extended: true })).map(s => s.name)).toContain('Sort gaté')
     // Par classe : le sort gaté est lié à la liste Guerrier 2014 → caché par défaut, visible en extended.
     expect((await loadSpells(orm, { className: 'Guerrier' })).map(s => s.id)).toEqual([1])
-    expect((await loadSpells(orm, { className: 'Guerrier', extended: true })).map(s => s.id).sort()).toEqual([1, 4])
+    expect((await loadSpells(orm, { className: 'Guerrier', extended: true })).map(s => s.id).sort()).toEqual([1, 3, 4])
+  })
+
+  it('loadSpells : subclassId adds the spells of the subclass to the class list, each one once', async () => {
+    const list = async (subclassId: number | null, extended = false) =>
+      (await loadSpells(orm, { className: 'Guerrier', subclassId, extended })).map(s => s.id).sort()
+    expect(await list(null)).toEqual([1])
+    expect(await list(SUBCLASS_WITH_SPELLS)).toEqual([1, 3])
+    expect(await list(SUBCLASS_WITH_SPELLS, true)).toEqual([1, 3, 4])
+    expect(await list(9999)).toEqual([1])
   })
 })

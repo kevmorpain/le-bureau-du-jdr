@@ -5,15 +5,21 @@
 // Import explicite (plutôt que via l'auto-import Nuxt) pour rester testable hors contexte Nuxt.
 import { characterStorageKey } from './storage'
 
-export type QueuedMethod = 'PUT' | 'POST' | 'DELETE'
+export type MutationQuery = Record<string, string | number>
+
+// Nitro drops the body of a DELETE on Cloudflare, and reading it there hangs: a DELETE names its target in the query.
+export type MutationRequest
+  = | { method: 'PUT' | 'POST', body?: unknown, query?: never }
+    | { method: 'DELETE', query?: MutationQuery, body?: never }
 
 export interface QueuedMutation {
   id: string // identifiant unique de l'op (crypto.randomUUID)
   ts: number // horodatage d'enfilement
   characterId: number
   endpoint: string // ex. /api/character_sheets/12/spell-slots
-  method: QueuedMethod
+  method: MutationRequest['method']
   body?: unknown
+  query?: MutationQuery
   // Ops « remplacement complet » partageant un dedupeKey : seule la dernière est conservée
   // (ex. 'sheet', 'spell-slots'). Les ops incrémentales n'ont pas de dedupeKey.
   dedupeKey?: string
@@ -21,6 +27,12 @@ export interface QueuedMutation {
   baseVersion?: string | null
   label?: string
 }
+
+// A DELETE queued by an older version of the app holds its target in the body.
+export const getRequestOptions = ({ method, body, query }: Pick<QueuedMutation, 'method' | 'body' | 'query'>) =>
+  method === 'DELETE'
+    ? { method, query: query ?? body as MutationQuery | undefined }
+    : { method, body: body as Record<string, unknown> | undefined }
 
 const QUEUE_SUFFIX = 'syncQueue'
 const QUEUE_KEY_RE = /^char:(\d+):syncQueue$/

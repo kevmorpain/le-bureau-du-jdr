@@ -27,3 +27,7 @@ export const bestUnarmoredDefense = (
   }
   return best
 }
+
+/** Highest minimum armor class of these effects; 0: none. */
+export const getMinimumArmorClass = (effects: readonly Effect[]): number =>
+  Math.max(0, ...effects.map(effect => (effect.type === 'armor_class_minimum' ? effect.value.minimum : 0)))

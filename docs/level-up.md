@@ -8,6 +8,8 @@ Wizard de montée de niveau D&D 5e (2014). Accessible via `/characters/{id}/leve
 - **Composable :** `app/composables/useLevelUp.ts` — état global, étapes actives, validation, soumission
 - **Composants :** `app/components/level_up/`
 - **Shell partagé :** `app/components/wizard/WizardShell.vue` (réutilisé depuis le builder)
+- **Rendu :** par le navigateur seulement (`ssr: false`), car le service worker garde le HTML des pages ([D49](./decisions.md#d49))
+- **Contenu privé :** les classes se retrouvent par leur identifiant, jamais par leur nom. Après un retrait d'accès, une classe ou une sous-classe privée reste affichée mais bloquée (`isAvailable`)
 - **Soumission :** `POST /api/character_sheets/{id}/level-up`
 - **État :** `useState('level-up-state')` (partagé entre les composants de l'étape). Il survit à la
   navigation : la page le remet à zéro à chaque ouverture (`resetWizard()` dans son setup), sinon un
@@ -21,7 +23,7 @@ Wizard de montée de niveau D&D 5e (2014). Accessible via `/characters/{id}/leve
 
 ```ts
 interface LevelUpState {
-  pickedClassId: string | null       // clé frontend ex: 'wizard', 'warlock'
+  pickedClassId: string | null       // identifiant de carte : 'wizard' (publique) ou 'private-12' (privée)
   isMulticlass: boolean              // true = nouvelle classe (multiclassage)
   fromLevel: number                  // niveau actuel (0 si multiclasse)
   toLevel: number                    // niveau cible
@@ -70,7 +72,7 @@ Toutes les étapes sont dans `ALL_LU_STEPS` mais certaines sont filtrées selon 
 **UI :**
 - Bandeau "État actuel" avec badge coloré par classe existante
 - **Section A — Continuer une classe** : cartes par classe existante, affiche le niveau actuel → suivant, les features débloquées au prochain niveau (depuis `CLASSES.levelMilestones`), et les badges : ⚡ Sous-classe / ✦ ASI / ⚔ Style de combat / ★ Expertise
-- **Section B — Nouvelle classe** : grille de toutes les classes non encore prises, avec les badges de prérequis (vert = OK, rouge = insuffisant) lus dans le catalogue (colonne `classes.multiclass_prerequisites`, migration 0106). Règle (AideDD, multiclassage) : il faut ceux de la nouvelle classe **et** de chaque classe détenue — ces derniers sont rappelés dans l'encart d'aide, avec un bandeau unique s'ils ne sont pas remplis ; chaque carte affiche « Prérequis non remplis » si sa propre classe ne l'est pas. **Non bloquants** (choix produit : le MJ a le dernier mot), donc pas de validation serveur. Chaque carte liste aussi « Maîtrises : … », ce que rejoindre la classe accorde (porteur de multiclassage + nombre de compétences, `proficiencies.multiclass` et `multiclassSkillCount` du catalogue) ; le récapitulatif les reprend dans « Acquis ce niveau ».
+- **Section B — Nouvelle classe** : grille de toutes les classes non encore prises, avec les badges de prérequis (vert = OK, rouge = insuffisant) lus dans le catalogue (colonne `classes.multiclass_prerequisites`, migration 0106). Règle (AideDD, multiclassage) : il faut ceux de la nouvelle classe **et** de chaque classe détenue — ces derniers sont rappelés dans l'encart d'aide, avec un bandeau unique s'ils ne sont pas remplis ; chaque carte affiche « Prérequis non remplis » si sa propre classe ne l'est pas. **Non bloquants** (choix produit : le MJ a le dernier mot), donc pas de validation serveur. Chaque carte liste aussi « Maîtrises : … », ce que rejoindre la classe accorde (porteur de multiclassage + nombre de compétences, `proficiencies.multiclass` et `multiclassSkillCount` du catalogue) ; le récapitulatif les reprend dans « Acquis ce niveau ». La section B est masquée si une classe détenue interdit le multiclassage (`classes.allows_multiclass`, [D46](./decisions.md#d46)), cette fois contrôlé par le serveur.
 
 **Validation :** `pickedClassId !== null`
 
@@ -137,7 +139,8 @@ Guerrier `[4,6,8,12,14,16,19]` ; Roublard `[4,8,10,12,16,19]`) viennent du seed
 
 **UI :**
 - Choix ASI : 6 boutons +/− par caractéristique, budget total = 2 pts, max +2 par stat, cap à 20
-- Choix Don : grille de cartes des `LU_FEATS` (12 dons, description courte)
+- Choix Don : cartes du catalogue (`FeatCards`), verrouillées si le niveau, l'espèce, l'historique ou le don précédent manque
+- `LevelUpFeatChoices` : choix du don pris, et échange d'une option donnée par un don déjà détenu. `optionPicks`, sur la fiche, dit quel choix a donné chaque option
 
 **Validation :**
 - `asiChoice === 'feat'` → `featureId !== null`
@@ -179,10 +182,13 @@ classe. « Déjà maîtrisée » reste front-autoritaire. Elles sont consignées
 
 ### Étape 6 — Magie (`LevelUpStepSpells.vue`) — conditionnelle
 
+Une classe à points montre ses points et son niveau de sort avant et après, sans emplacements (`useSpellPointStats`, commun avec la création).
+
 **Affiché si** `hasSpellcasting` :
 ```ts
 hasSpellcasting = levelUpSpellcasting !== null && toLevel >= levelUpSpellcasting.startsAtLevel
-// levelUpSpellcasting : classCastingOf(classe du catalogue), sinon la sous-classe lanceuse ([D38](decisions.md#d38))
+// levelUpSpellcasting : resolveClassSpellcasting(classe, sous-classe) ([D44](decisions.md#d44)), lu sur la fiche si elle porte la
+// classe, sinon dans le catalogue ; règles absentes ou invalides : l'étape propose de recharger et reste bloquée
 // startsAtLevel = premier niveau à emplacement : 1 (complet, pacte), 2 (demi-lanceur), 3 (tiers)
 ```
 
@@ -191,7 +197,7 @@ hasSpellcasting = levelUpSpellcasting !== null && toLevel >= levelUpSpellcasting
 **UI :**
 - Bandeau stats d'incantation (DD, bonus d'attaque, emplacements au niveau cible)
 - Onglets : Sorts mineurs | Sorts connus (ou Grimoire / Sorts préparés)
-- Cartes sorts fetchées depuis `/api/spells?classId=X`
+- Cartes sorts de `useCatalogUrl('spells')`, avec la requête de `getClassSpellQuery`
 - Tri par école + concentration/rituel comme dans le builder
 
 **Validation :**
@@ -248,7 +254,7 @@ Corps :
 **Opérations dans l'ordre :**
 1. Charger la classe par `classId` (table `classes`) ; la sous-classe éventuelle doit lui appartenir
 2. Charger les `character_classes` actuelles : le niveau atteint est **dérivé de la DB** (niveau actuel de la classe + 1, soit 1 pour une nouvelle classe), jamais du client
-3. Rejeter (422) un `isMulticlass` qui contredit la fiche — `true` sur une classe déjà possédée, `false` sur une classe absente : le reste du payload a été composé pour un autre état (onglet périmé, multiclassage rejoué)
+3. Rejeter (422) un `isMulticlass` qui contredit la fiche — `true` sur une classe déjà possédée, `false` sur une classe absente : le reste du payload a été composé pour un autre état (onglet périmé, multiclassage rejoué) ; rejeter aussi une classe ajoutée si elle ou une classe détenue interdit le multiclassage (`getMulticlassError`)
 4. Upsert `character_classes` avec le nouveau niveau + subclassId + pactBoon (projection du pacte pris, lu dans `featurePicks`)
 5. Insérer les features de classe au nouveau niveau + features de sous-classe ≤ nouveau niveau
 6. Mettre à jour `character_sheets.hpBase` (+ gain tiré de `hpDie`) et `currentHitDie` (+1 dé de vie)
@@ -256,18 +262,20 @@ Corps :
 8. Insérer les nouveaux sorts (`isKnown: true, isPrepared: false`)
 9. Gérer les effets du pacte pris (chain → Appel de familier, tome → sorts mineurs, blade → isPactWeapon)
 9b. **Sorts appris** : `learnedSpellsError` (`server/utils/spellLearning.ts`) borne les sorts choisis — liste de la classe (ou du Magicien pour
-    un Chevalier occulte / Escroc arcanique), niveau de sort accessible, nombre au plus égal à ce que les tables accordent,
-    Secrets magiques du Barde, écoles de la sous-classe — et `replacedSpellError` le remplacement d'un sort connu
+    un Chevalier occulte / Escroc arcanique), niveau de sort accessible, nombre au plus égal à ce que `spell_rules` accorde,
+    sorts de n'importe quelle liste, écoles de la sous-classe ; tout sort est refusé si ces règles manquent — et `replacedSpellError` le remplacement d'un sort connu
     (`replacedSpellId`). Les emplacements se recalculent avec le type d'incantation effectif de chaque classe (sous-classe comprise).
 10. **Manifestations occultes** : écrites avec les autres options de feature (11b) dans le lot atomique (`featurePickStmts`, `server/utils/featurePicks.ts`) — le remplacement retire d'abord les `character_spells` `source: 'invocation'` liés aux `spell_grant` de l'ancienne, l'ajout matérialise ceux de la nouvelle (idempotent via `onConflictDoNothing`).
 11. Insérer les nouvelles compétences de multiclassage (validées au préalable : classe rejointe, nombre, liste)
     puis les `choicePicks` en `character_choices`, validés contre les points de choix que ce niveau de classe rend dus
     (`validateLevelUpChoicePicks`, porteur de multiclassage d'une classe rejointe compris). Un point de choix dont le nombre
     grandit (ennemi juré) ne rend dû que son surplus, et une valeur déjà choisie est refusée (`alreadyPickedError`).
+11a. **Don** : `getFeatError` contrôle son niveau, son espèce, son historique et le don précédent. Ses choix, et ceux dont
+    l'option peut changer à un niveau d'amélioration, s'ajoutent aux choix du niveau (`getFeatChoices`).
 11b. **Options de feature** : `featureReplacements` retire d'abord l'option échangée (`character_choices` et `character_features`),
     puis `featurePicks` s'enregistre en `character_choices.selected_feature_id` et se matérialise en `character_features` ; validé
     avant toute écriture (`featurePicksError`, `replacedPickError`) contre les points de choix que ce niveau rend dus, y compris
-    celui des manifestations détenu sans surplus quand il ne sert qu'à un remplacement.
+    celui des manifestations ou des `class_options` détenu sans surplus quand il ne sert qu'à un remplacement.
     Cf. [rules-engine.md](./rules-engine.md#chemin-générique-des-picks-doptions-de-feature).
 12. Consigner les compétences en expertise (choix sur le point d'expertise, lus en `skill_expertise`). Validées **avant** toute écriture (`validateLevelUpExpertise`) : au plus le delta du `count` cumulatif de la progression `expertise` entre `newLevel − 1` et `newLevel` (`expertiseGainedAtLevel`, même projection que le front), et aucune compétence déjà en expertise (choix d'expertise ou ajout manuel). La maîtrise préalable de la compétence reste **front-autoritaire** : la fiche permet déjà de poser `expert` à la main sur n'importe quelle compétence (ajout manuel), et le set maîtrisé complet n'est composé que côté front.
 13. Recalculer les emplacements de sort (full=niveau, half=⌊niveau/2⌋ si ≥2, pact=séparé) — **particularité Pact Magic** : tous les emplacements occultistes sont du même niveau, et ce niveau change avec le niveau d'occultiste (niv. 3 → slots niv. 2, niv. 5 → niv. 3, etc.). Le handler DELETE explicitement les anciens `pact_magic` slots aux autres niveaux avant l'upsert, avec préservation du compteur `used` du précédent niveau.

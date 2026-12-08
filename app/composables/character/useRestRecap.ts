@@ -2,6 +2,7 @@ import type { SlotsByType } from './useCharacterSpellcasting'
 import { resourceFeaturesOf, restRecovery } from '~~/shared/rules/classResources'
 import { diceBounds } from '~~/shared/rules/dice'
 import { hitDiceTotals, recoverHitDice, remainingHitDice } from '~~/shared/rules/hitDice'
+import { getSpellUsed } from '~~/shared/rules/spellGrants'
 import { REST_RECHARGE_MAP, type RestType } from '~~/shared/utils/rest'
 
 export interface RechargeDie { inventoryId: number, dice: string, min: number, max: number, spent: number }
@@ -13,7 +14,7 @@ export type RestRecapRow
 // What a rest gives back, read with the same rules the server applies (`characterRest`), before anything is applied.
 export const useRestRecap = (characterSheet: Ref<CharacterSheet>, spellSlots: Ref<SlotsByType>) => {
   const { t } = useI18n()
-  const { resolvedFeatures, resourceGroups, inventory, exhaustionLevel } = useCharacterSheet(characterSheet)
+  const { resolvedFeatures, resourceGroups, inventory, exhaustionLevel, characterSpells } = useCharacterSheet(characterSheet)
 
   // `after` counts what is available once rested, regained included, as DsCounter reads it.
   const counter = (key: string, label: string, after: number, max: number, regained: number, possible = 0, note?: string, recharge?: RechargeDie): RestRecapRow =>
@@ -49,6 +50,14 @@ export const useRestRecap = (characterSheet: Ref<CharacterSheet>, spellSlots: Re
       .filter(row => row.regained > 0)
       .map(row => counter(row.key, row.name, row.max - row.spent + row.regained, row.max, row.regained))
   }
+
+  const grantedSpellRows = () => (characterSpells.value ?? []).flatMap(({ spellId, spell, grants }) => (grants ?? []).flatMap(({ featureId, name, uses }) => {
+    if (uses?.kind !== 'spell') return []
+    const used = Math.min(uses.max, getSpellUsed(characterSheet.value.spellUses, featureId, spellId))
+    return used > 0
+      ? [counter(`granted-${featureId}-${spellId}`, t('sheet.rest.recap.granted_spell', { spell: spell.name, name }), uses.max, uses.max, used)]
+      : []
+  }))
 
   const itemRows = (rest: RestType) => (inventory.value ?? [])
     .filter(entry => entry.item?.rechargeType && REST_RECHARGE_MAP[rest].includes(entry.item.rechargeType) && entry.currentUses > 0 && entry.item.maxUses)
@@ -91,6 +100,7 @@ export const useRestRecap = (characterSheet: Ref<CharacterSheet>, spellSlots: Re
   const recapFor = (rest: RestType, { fedAndWatered = true } = {}): RestRecapRow[] => [
     ...(rest === 'long' ? hitDiceRows() : []),
     ...slotRows(rest),
+    ...(rest === 'long' ? grantedSpellRows() : []),
     ...featureRows(rest),
     ...itemRows(rest),
     ...(rest === 'long' ? longRows(fedAndWatered) : []),
