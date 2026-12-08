@@ -1,5 +1,6 @@
 import type { Effect } from '../../schema/effects'
-import type { FeaturePrerequisite } from '../../schema/features'
+import type { FeaturePrerequisite, RechargeType } from '../../schema/features'
+import type { Formula } from '~~/shared/utils/formula'
 import type { FeatureDef } from '../lib/seedClass'
 
 export type InvocationDef = {
@@ -8,6 +9,8 @@ export type InvocationDef = {
   levelRequired: number
   prerequisites: FeaturePrerequisite | null
   effects: Effect[]
+  maxUsesFormula?: Formula
+  rechargeType?: RechargeType
 }
 
 const cha = 'cha' as const
@@ -337,12 +340,14 @@ export const warlockInvocations: InvocationDef[] = [
   // Hors PHB — niveau 9
   {
     name: 'Don des protecteurs', // TCoE
-    description: 'Quand une créature visible dont le nom est inscrit dans votre Livre des Ombres tombe à 0 point de vie à 9 mètres ou moins de vous et n\'est pas tuée sur le coup, elle tombe à 1 point de vie à la place. Une fois utilisée, vous ne pouvez plus utiliser cette manifestation avant la fin de votre prochain repos long. Le nombre de noms inscrits dans le Livre est limité à votre modificateur de Charisme (minimum 1).',
+    description: 'Une nouvelle page apparaît dans votre Livre des Ombres. Si vous le lui permettez, une créature peut y inscrire son nom par une action ; la page accueille au plus autant de noms que votre bonus de maîtrise. Une créature inscrite qui tombe à 0 point de vie sans être tuée sur le coup en garde 1 à la place. Cette protection ne joue qu\'une fois : plus aucune créature n\'en profite avant la fin de votre prochain repos long. Par une action, vous pouvez effacer un nom de la page en le touchant.',
     levelRequired: 9,
     prerequisites: { requiredPactBoon: 'tome' },
     effects: [
       { type: 'other', value: { kind: 'gift_of_protectors' } },
     ],
+    maxUsesFormula: { op: 'fixed', value: 1 },
+    rechargeType: 'long_rest',
   },
   {
     name: 'Buveuse de vie',
@@ -399,8 +404,8 @@ export const warlockInvocationFeatures: FeatureDef[] = warlockInvocations.map(in
   tag: 'invocation',
   levelRequired: inv.levelRequired,
   actionType: null,
-  rechargeType: null,
-  maxUsesFormula: null,
+  rechargeType: inv.rechargeType ?? null,
+  maxUsesFormula: inv.maxUsesFormula ?? null,
   effects: inv.effects,
   prerequisites: inv.prerequisites,
 }))
