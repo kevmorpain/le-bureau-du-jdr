@@ -73,11 +73,6 @@ export function removeMutation(characterId: number, id: string): QueuedMutation[
   return ops
 }
 
-export function clearQueue(characterId: number): void {
-  if (import.meta.server) return
-  localStorage.removeItem(queueKey(characterId))
-}
-
 export function listQueuedCharacterIds(): number[] {
   if (import.meta.server) return []
   const ids: number[] = []

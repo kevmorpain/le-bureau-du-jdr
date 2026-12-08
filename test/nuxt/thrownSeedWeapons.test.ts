@@ -1,14 +1,8 @@
-import { describe, it, expect, vi } from 'vitest'
-import { reactive } from 'vue'
-import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import InventorySection from '../../app/components/character_sheet/InventorySection.vue'
+import { describe, it, expect } from 'vitest'
 import { itemsData } from '../../server/db/seeds/data/items'
 import { baseScores, inventoryEntry as entry, mountSheet as mount } from './fixtures/mountSheet'
 
-// Les armes de lancer du catalogue (hachette, javeline, dague, marteau léger…) doivent offrir un lancer, sur la fiche
-// comme à l'inventaire : le test part des objets seedés, pas de copies écrites à la main.
-
-const seedWeapon = (name: string) => itemsData.find(i => i.name === name && i.itemType === 'weapon')!
+// Les armes de lancer du catalogue (hachette, javeline, dague, marteau léger…) doivent offrir un lancer : le test part des objets seedés, pas de copies écrites à la main.
 
 const throwable = itemsData.filter(i =>
   i.itemType === 'weapon'
@@ -34,44 +28,5 @@ describe('armes de lancer du catalogue — fiche', () => {
       expect(stats.rangeChoice, item.name).not.toBeNull()
       expect(stats.rangeText, item.name).toMatch(/ m \/ \d+ m$/)
     }
-  })
-})
-
-const SHEET_ID = 9701
-
-const rowOf = (id: number, name: string, equipped: boolean) => ({
-  ...entry(SHEET_ID, id, name, 'weapon', seedWeapon(name).properties as unknown as Record<string, unknown>),
-  equipped,
-})
-
-describe('armes de lancer du catalogue — inventaire', () => {
-  registerEndpoint(`/api/character_sheets/${SHEET_ID}/inventory`, () => [rowOf(1, 'Hachette', true), rowOf(2, 'Javeline', true), rowOf(3, 'Dague', false)])
-  registerEndpoint(`/api/character_sheets/${SHEET_ID}/backgrounds`, () => [])
-  registerEndpoint(`/api/character_sheets/${SHEET_ID}/spells`, () => [])
-  registerEndpoint('/api/items', () => [])
-
-  const sheet = () => reactive({
-    id: SHEET_ID, name: 'Brom', exhaustionLevel: 0, baseAbilityScores: [], classes: [], features: [], proficiencyOverrides: [],
-    abilityScoreImprovements: [], species: null,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any) as any
-
-  it('une hachette et une javeline équipées offrent une bascule Mêlée / Lancer sans rien déplier ; une arme rangée non', async () => {
-    const wrapper = await mountSuspended(InventorySection, {
-      props: { characterSheet: sheet() },
-      global: { stubs: { UTooltip: { template: '<div><slot /></div>' } } },
-    })
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Armes (3)'))
-
-    const button = (label: string) => wrapper.findAll('button').filter(b => b.text() === label)
-    expect(button('Mêlée')).toHaveLength(2)
-    expect(button('Lancer')).toHaveLength(2)
-    expect(wrapper.findAll('button').filter(b => b.text().startsWith('Attaque'))).toHaveLength(2)
-    expect(wrapper.text()).not.toContain('Longue portée')
-
-    await button('Lancer')[0]!.trigger('click')
-    expect(wrapper.findAll('button').filter(b => b.text().startsWith('Attaque'))).toHaveLength(2)
-    expect(wrapper.text()).toContain('Longue portée')
-    expect(wrapper.text()).toContain('Ennemi à 1,50 m')
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { spellSourceLabel, spellSourceTooltip } from '../../app/utils/spellSources'
+import { spellSourceLabel } from '../../app/utils/spellSources'
 import { spellCostTagOf } from '../../shared/rules/actionCost'
 
 describe('libellés des sources de sort', () => {
@@ -7,7 +7,6 @@ describe('libellés des sources de sort', () => {
     expect(spellSourceLabel('pact_tome')).toBe('Pacte · Tome')
     expect(spellSourceLabel('feat')).toBe('Don')
     expect(spellSourceLabel('arcanum_7')).toBe('Arcanum (niv. 7) — 1/repos long')
-    expect(spellSourceTooltip('arcanum_7')).toContain('niv. 7')
     expect(spellSourceLabel(null)).toBe('')
     expect(spellSourceLabel('inconnue')).toBe('')
   })

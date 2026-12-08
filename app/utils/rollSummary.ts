@@ -23,6 +23,3 @@ export const rollNotes = (roll: DiceRoll): string[] => {
   if (roll.critDamage) notes.push('Coup critique : dés doublés')
   return notes
 }
-
-export const rollText = (roll: DiceRoll): string =>
-  [`${roll.label} : ${roll.result} (${rollDiceText(roll)})`, ...rollNotes(roll)].join(' — ')

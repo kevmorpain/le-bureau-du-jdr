@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import * as schema from '../../server/db/schema'
 import { CreatureSize } from '../../server/db/schema/character_species'
 import { createCharacter, createCharacterSchema, CharacterValidationError } from '../../server/utils/characterCreate'
-import { deleteBackgroundChoicePicks, deriveChoiceProficiencies } from '../../server/utils/choicePicks'
+import { deriveChoiceProficiencies } from '../../server/utils/choicePicks'
 import { buildCatalog } from '../../server/utils/catalog'
 import { seedElfLineages } from '../../server/db/seeds/lib/seedElfLineages'
 import { ensureFeatureChoice } from '../../server/db/seeds/lib/featureChoice'
@@ -160,22 +160,5 @@ describe('choix d\'historique — Marchand de guilde', () => {
     const effects = await deriveChoiceProficiencies(db, id)
     expect(effects.filter(e => e.type === 'language_proficiency').map(e => e.value).sort()).toEqual(['draconic', 'giant'])
     expect(effects.some(e => e.type === 'tool_proficiency')).toBe(false)
-  })
-
-  it('changer d\'historique retire ses choix, pas ceux de l\'espèce', async () => {
-    const tool = await progressionOf('Maîtrises d\'historique', 'tool')
-    const polyvalence = await progressionOf('Polyvalence', 'skill')
-    const { id } = await createCharacter(db, input({
-      speciesId: halfElfId,
-      backgroundId: merchantId,
-      choicePicks: [
-        { progressionId: tool, value: 'Outils de navigateur' },
-        { progressionId: polyvalence, value: 'stealth' },
-        { progressionId: polyvalence, value: 'arcana' },
-      ],
-    }), OWNER)
-    await deleteBackgroundChoicePicks(db, id)
-    const effects = await deriveChoiceProficiencies(db, id)
-    expect(effects.map(e => e.type)).toEqual(['skill_proficiency', 'skill_proficiency'])
   })
 })

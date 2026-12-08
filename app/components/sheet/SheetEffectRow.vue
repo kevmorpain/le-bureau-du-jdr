@@ -117,6 +117,14 @@
         :max="10"
         @update:model-value="update({ amount: $event ?? 0 })"
       />
+      <DsNumberField
+        v-if="effect.type === 'ability_increase'"
+        :model-value="effect.value.max ?? null"
+        :label="$t('sheet.effects.fields.max')"
+        :min="1"
+        :max="30"
+        @update:model-value="update({ max: $event ?? undefined })"
+      />
     </div>
     <DsCornerButton
       :label="$t('sheet.effects.remove_effect', { type: typeLabel })"

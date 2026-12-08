@@ -3,7 +3,6 @@ import {
   enqueueMutation,
   readQueue,
   removeMutation,
-  clearQueue,
   listQueuedCharacterIds,
   totalPending,
   hasPending,
@@ -76,13 +75,6 @@ describe('offlineQueue', () => {
     enqueueMutation(op({ id: 'b' }))
     removeMutation(1, 'a')
     expect(readQueue(1).map(o => o.id)).toEqual(['b'])
-  })
-
-  it('clearQueue vide la file d\'un perso', () => {
-    enqueueMutation(op({ id: 'a' }))
-    clearQueue(1)
-    expect(readQueue(1)).toEqual([])
-    expect(hasPending(1)).toBe(false)
   })
 
   it('listQueuedCharacterIds / totalPending / hasPending agrègent plusieurs persos', () => {

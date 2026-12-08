@@ -51,40 +51,14 @@ type DamageEntry = NonNullable<Spell['damages']>[number]
 const { t } = useI18n()
 
 const isSpellbook = inject<boolean>('isSpellbook', false)
-const spellContext = inject<SpellContext | null>('spellContext', null)
-const { characterLevel, spellcastingModifier } = spellContext ?? useSpellLens()
-const eldritchBlastAgonizing = spellContext?.eldritchBlastAgonizing
-const charismaModifier = spellContext?.charismaModifier
-
-const isEldritchBlast = computed(() => props.spell.name === 'Décharge occulte')
-
-// Nombre de rayons de Décharge occulte selon le niveau (PHB 5e)
-const eldritchBlastRayCount = computed(() => {
-  const lvl = characterLevel.value
-  if (lvl >= 17) return 4
-  if (lvl >= 11) return 3
-  if (lvl >= 5) return 2
-  return 1
-})
-
-// Bonus de dégâts apporté par les manifestations occultes (par exemple Coup agonisant)
-const eldritchBlastBonus = computed<number>(() => {
-  if (!isEldritchBlast.value) return 0
-  if (!eldritchBlastAgonizing?.value) return 0
-  return (charismaModifier?.value ?? 0) * eldritchBlastRayCount.value
-})
+const { characterLevel, spellcastingModifier } = useSpellLens()
 
 // Sort lancé SANS montée en puissance : la progression par emplacement est rendue à part, par
-// `UpcastSection` (l'encart « Aux niveaux supérieurs ») et par le récapitulatif de CastSpellModal
-// au moment où l'emplacement est choisi.
+// `UpcastSection` (l'encart « Aux niveaux supérieurs ») et à l'endroit où l'emplacement se choisit.
 const levels = computed(() => baseCastLevels(props.spell, characterLevel.value))
 
-const bonusForEntry = (entry: DamageEntry): number => {
-  let bonus = 0
-  if (entry.isSpellcastingModifierAdded && spellcastingModifier.value !== null) bonus += spellcastingModifier.value ?? 0
-  bonus += eldritchBlastBonus.value // = 0 pour tout sort autre que Décharge occulte
-  return bonus
-}
+const bonusForEntry = (entry: DamageEntry): number =>
+  entry.isSpellcastingModifierAdded ? spellcastingModifier.value ?? 0 : 0
 
 type Line = { key: string, label?: string, damageType: string, dieText: string, rangeText: string }
 
@@ -99,15 +73,7 @@ const lines = computed<Line[]>(() => {
     const bonus = bonusForEntry(entry)
 
     let dieText = die
-    if (bonus !== 0) {
-      if (isSpellbook) {
-        dieText += ` ${formatModifier(bonus)}`
-      } else if (entry.isSpellcastingModifierAdded && eldritchBlastBonus.value === 0) {
-        dieText += ' + mod'
-      } else {
-        dieText += ` ${formatModifier(bonus)}`
-      }
-    }
+    if (bonus !== 0) dieText += isSpellbook ? ` ${formatModifier(bonus)}` : ' + mod'
     if (!isSpellbook) {
       const count = isNumeric(die) ? Number(die) : 0
       dieText += ` ${t(`damage_types.${entry.damage_type}`, count)}`

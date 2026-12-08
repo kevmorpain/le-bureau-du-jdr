@@ -240,6 +240,16 @@ describe('nouvelle fiche — vue Inventaire', () => {
     expect(groupNames(wrapper)['Équipé et lié']).toContain('Anneau de protection')
   })
 
+  it('limite de liens atteinte : on ne lie plus, mais on peut toujours rompre un lien', async () => {
+    const ring = (id: number, attuned: boolean) => entry(id, Object.assign({}, RING, { name: `Anneau ${id}` }), { attuned })
+    inventory = [ring(1, true), ring(2, true), ring(3, true), ring(4, false)]
+    const wrapper = await mountInventory()
+    const button = (drawer: Awaited<ReturnType<typeof openEntry>>, label: string) => drawer.findAll('button').find(candidate => candidate.text() === label)!
+
+    expect(button(await openEntry(wrapper, 'Anneau 4'), 'Lier').attributes('disabled')).toBeDefined()
+    expect(button(await openEntry(wrapper, 'Anneau 1'), 'Rompre le lien').attributes('disabled')).toBeUndefined()
+  })
+
   it('« Utiliser » décompte un consommable ; le dernier se retire après confirmation', async () => {
     inventory = [entry(14, RATIONS, { quantity: 2 })]
     const wrapper = await mountInventory()

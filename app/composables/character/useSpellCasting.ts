@@ -9,7 +9,6 @@ import {
   resolveAttackCount,
   resolveDamageDie,
   resolveHealDie,
-  upcastRows,
   type CastLevels,
 } from '~~/shared/rules/spellScaling'
 import type { CharacterSpellWithSpell, SlotType } from './useCharacterSpells'
@@ -19,7 +18,7 @@ type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
 
 type SpellCastingDeps = Pick<CharacterSheetApi,
   'characterLevel' | 'statsForSpell' | 'statsForGrant' | 'spellDamageBonus' | 'abilityModifiers' | 'activateSpell'
-  | 'setSelectedCaster' | 'characterSpells'
+  | 'setSelectedCaster'
 > & {
   spellSlots: Ref<SlotsByType>
   /** Called before the rolls of every cast, cantrips apart. */
@@ -46,7 +45,7 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
   const { t } = useI18n()
   const toast = useToast()
   const { roll } = useDiceRoller()
-  const { characterLevel, statsForSpell, statsForGrant, spellDamageBonus, abilityModifiers, activateSpell, setSelectedCaster, characterSpells, spellSlots } = deps
+  const { characterLevel, statsForSpell, statsForGrant, spellDamageBonus, abilityModifiers, activateSpell, setSelectedCaster, spellSlots } = deps
 
   const isAttackSpell = (cs: CharacterSpellWithSpell): boolean => cs.spell.attackType != null
   const isArcanumSpell = (cs: CharacterSpellWithSpell): boolean => getArcanumLevel(cs.source) !== null
@@ -111,18 +110,10 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     return [...levels].sort((a, b) => a - b)
   })
 
-  // A cantrip scales with the character level: only these spells have a slot level worth choosing.
-  const scalingSpellIds = computed<Set<number>>(() =>
-    new Set((characterSpells.value ?? [])
-      .filter(cs => upcastRows(cs.spell).length > 0)
-      .map(cs => cs.spellId)),
-  )
-
   // Agonizing Blast adds the Charisma modifier to each Eldritch Blast beam.
   const charismaModifier = computed<number>(() => abilityModifiers.value.cha ?? 0)
 
   const eldritchBlastMods = computed(() => {
-    const sourceNames: string[] = []
     let agonizing = false, repelling = false, rangeExtended = false
     for (const cf of characterSheet.value?.features ?? []) {
       const feature = cf.feature
@@ -134,11 +125,9 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
         if (kind === 'agonizing') agonizing = true
         else if (kind === 'repelling') repelling = true
         else if (kind === 'range_extended') rangeExtended = true
-        else continue
-        sourceNames.push(feature.name)
       }
     }
-    return { agonizing, repelling, rangeExtended, sourceNames: [...new Set(sourceNames)] }
+    return { agonizing, repelling, rangeExtended }
   })
 
   const isEldritchBlast = (cs: CharacterSpellWithSpell): boolean => cs.spell.name === 'Décharge occulte'
@@ -290,7 +279,6 @@ export const useSpellCasting = (characterSheet: Ref<CharacterSheet>, deps: Spell
     getCastLevel,
     rememberCastLevel,
     ownedSlotLevels,
-    scalingSpellIds,
     charismaModifier,
     eldritchBlastMods,
     isEldritchBlast,

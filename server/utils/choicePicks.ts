@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import { z } from 'zod'
 import * as schema from '~~/server/db/schema'
 import { chunkRows } from '~~/server/utils/chunkRows'
@@ -64,40 +64,6 @@ export function choicePickWriteStmts(db: Db, characterSheetId: number, picks: Ch
   }))
   return chunkRows(schema.characterChoices, rows)
     .map(chunk => db.insert(schema.characterChoices).values(chunk).onConflictDoNothing())
-}
-
-// Au changement d'historique : les choix faits sur ses points de choix ne valent plus, ni les remplacements de
-// maîtrises en double (règle générale, porteur sans propriétaire), qui dépendent de ses maîtrises fixes.
-export async function deleteBackgroundChoicePicks(db: Db, characterSheetId: number): Promise<void> {
-  const backgroundProgressions = db
-    .select({ id: schema.progression.id })
-    .from(schema.progression)
-    .innerJoin(schema.backgroundFeatures, eq(schema.backgroundFeatures.featureId, schema.progression.featureId))
-  const generalRuleProgressions = db
-    .select({ id: schema.progression.id })
-    .from(schema.progression)
-    .innerJoin(schema.features, eq(schema.features.id, schema.progression.featureId))
-    .where(and(
-      eq(schema.features.featureType, 'choice_carrier'),
-      isNull(schema.features.classId),
-      isNull(schema.features.subclassId),
-      isNull(schema.features.lineageId),
-    ))
-  await db
-    .delete(schema.characterChoices)
-    .where(and(
-      eq(schema.characterChoices.characterSheetId, characterSheetId),
-      or(
-        inArray(schema.characterChoices.progressionId, backgroundProgressions),
-        inArray(schema.characterChoices.progressionId, generalRuleProgressions),
-      ),
-    ))
-  await db
-    .delete(schema.characterFeatures)
-    .where(and(
-      eq(schema.characterFeatures.characterSheetId, characterSheetId),
-      inArray(schema.characterFeatures.featureId, db.select({ id: schema.backgroundFeatures.featureId }).from(schema.backgroundFeatures)),
-    ))
 }
 
 const PROFICIENCY_EFFECT_BY_KIND = {

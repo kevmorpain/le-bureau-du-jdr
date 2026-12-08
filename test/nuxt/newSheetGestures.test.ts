@@ -189,6 +189,32 @@ describe('sorts', () => {
     expect(actions[0]).toContain('Rituel')
   })
 
+  it.each([
+    { className: 'Magicien', isPrepared: false, canRitual: true },
+    { className: 'Clerc', isPrepared: false, canRitual: false },
+    { className: 'Clerc', isPrepared: true, canRitual: true },
+  ])('rituel, $className, sort préparé $isPrepared : $canRitual', async ({ className, isPrepared, canRitual }) => {
+    sheet = buildSheet(className, 5)
+    ownedSpells = [characterSpell('Détection de la magie', 911, { isPrepared })]
+    const wrapper = await mountView('grimoire')
+    await wrapper.get('.spell-row').trigger('click')
+    await flushPromises()
+    expect(!!findButton(drawer(wrapper), 'Lancer en rituel')).toBe(canRitual)
+  })
+
+  it('la zone, le DD et l\'effet par niveau d\'emplacement se lisent dans le tiroir', async () => {
+    sheet = buildSheet('Ensorceleur', 7, {
+      spellSlots: [3, 4].map(slotLevel => ({ slotType: 'spellcasting', slotLevel, total: 2, used: 0, created: 0 })),
+    })
+    ownedSpells = [characterSpell('Boule de feu', 912)]
+    const wrapper = await mountView()
+    await openCard(wrapper, 'Boule de feu')
+    expect(drawer(wrapper).textContent).toContain('Sphère de 6 m de rayon')
+    expect(drawer(wrapper).textContent).toContain('DD 14') // 8 + maîtrise 3 + Charisme +3
+    expect(drawer(wrapper).textContent).toContain('8d6')
+    expect(drawer(wrapper).textContent).toContain('9d6')
+  })
+
   it('« Sans S » retire les sorts à composante somatique, en jeu et dans le grimoire', async () => {
     sheet = buildSheet('Ensorceleur', 3)
     ownedSpells = [characterSpell('Projectile magique', 701), characterSpell('Mot de guérison', 703)]
@@ -402,6 +428,29 @@ describe('réserves', () => {
   })
 })
 
+describe('Rage', () => {
+  const rageSheet = (level: number, currentUses: number) => {
+    const rage = featureRow(named(barbareFeatures, 'Rage'), CLASS_ID, { currentUses })
+    sheet = buildSheet('Barbare', level, { features: [rage] })
+    return rage
+  }
+
+  it('ne s\'active plus quand les utilisations sont épuisées', async () => {
+    rageSheet(1, 2)
+    const wrapper = await mountView()
+    await openCard(wrapper, 'Rage')
+    expect(findButton(drawer(wrapper), 'Activer')!.disabled).toBe(true)
+  })
+
+  it('niveau 20 : illimitée, l\'activer ne dépense rien', async () => {
+    const rage = rageSheet(20, 0)
+    const wrapper = await mountView()
+    await openCard(wrapper, 'Rage')
+    await click(drawer(wrapper), 'Activer')
+    await vi.waitFor(() => expect(featurePuts).toEqual([[{ featureId: rage.featureId, active: true }]]))
+  })
+})
+
 describe('concentration', () => {
   it('se rompt depuis le bandeau', async () => {
     sheet = buildSheet('Clerc', 3, { concentratingOn: 'Ténèbres' })
@@ -462,6 +511,26 @@ describe('personnage', () => {
     await nextTick()
     level('Athlétisme', 'Maîtrise').click()
     await vi.waitFor(() => expect(proficiencyCalls.at(-1)).toMatchObject({ method: 'DELETE', value: 'athletics' }))
+  })
+})
+
+describe('jets de caractéristique', () => {
+  const lastRoll = () => useState<{ label: string }[]>('dice-toasts').value[0]?.label
+
+  it('le score, la sauvegarde et la compétence lancent chacun leur jet', async () => {
+    sheet = buildSheet('Guerrier', 1)
+    const wrapper = await mountView('character')
+    const strength = wrapper.findAll('.tile').find(tile => tile.text().includes('Force'))!
+    const labels: (string | undefined)[] = []
+    for (const button of [strength.findAll('button')[0]!, strength.get('.tile__save'), wrapper.findAll('.skill').find(skill => skill.text().includes('Athlétisme'))!]) {
+      useState('dice-toasts').value = []
+      await button.trigger('click')
+      await vi.waitFor(() => expect(lastRoll()).toBeDefined())
+      labels.push(lastRoll())
+    }
+    expect(new Set(labels).size).toBe(3)
+    expect(labels[0]).toContain('Force')
+    expect(labels[2]).toContain('Athlétisme')
   })
 })
 

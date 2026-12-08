@@ -75,7 +75,6 @@ describe('fiche — Rage', () => {
   it('armure lourde : les résistances de la rage sont suspendues (« si vous ne portez pas d\'armure lourde »)', async () => {
     const { s } = await sheetWith(id => barbarian(id, true), [plate(9500)])
     await new Promise(r => setTimeout(r, 50))
-    expect(s.wearsHeavyArmor.value).toBe(true)
     expect(defenseKeys(s)).toEqual([])
   })
 

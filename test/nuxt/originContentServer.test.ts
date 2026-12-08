@@ -9,7 +9,6 @@ import { createCharacter, createCharacterSchema } from '../../server/utils/chara
 import { characterLevelUp, levelUpSchema } from '../../server/utils/characterLevelUp'
 import { characterRest, restSchema } from '../../server/utils/characterRest'
 import { loadCharacterSheet } from '../../server/utils/characterSheetLoader'
-import { deleteBackgroundChoicePicks } from '../../server/utils/choicePicks'
 import { loadContentPack, previewContentPack } from '../../server/utils/contentPackLoader'
 import { countSheetsUsing } from '../../server/utils/contentPackUsage'
 import { getSheetContentError } from '../../server/utils/contentPacks'
@@ -208,7 +207,7 @@ describe('historique', () => {
     expect(await getSpell(id, 'trick-first')).toBeUndefined()
   })
 
-  it('suit un changement d\'historique, sans garder ni choix, ni option, ni utilisations', async () => {
+  it('ne lit plus les capacités ni les sorts d\'un historique quitté', async () => {
     const id = await createWithPath()
     await db.insert(schema.characterFeatures).values({ characterSheetId: id, featureId: await featureId('given-feat'), currentUses: 1 })
     expect(await getFeatures(id)).toContainEqual({ key: 'given-feat', source: 'background', uses: 1 })
@@ -216,10 +215,6 @@ describe('historique', () => {
     await db.update(schema.characterSheets).set({ backgroundId: await backgroundId('other-background') })
     expect((await getFeatures(id)).filter(row => row.source === 'background' || row.key?.startsWith('path'))).toEqual([])
     expect(await getSpell(id, 'trick-first')).toBeUndefined()
-
-    await deleteBackgroundChoicePicks(db, id)
-    await db.update(schema.characterSheets).set({ backgroundId: await backgroundId() })
-    expect((await getFeatures(id)).filter(row => row.source === 'background')).toEqual([{ key: 'given-feat', source: 'background', uses: 0 }])
   })
 
   it('ajoute ses sorts à la liste de la classe, à la création et ensuite', async () => {

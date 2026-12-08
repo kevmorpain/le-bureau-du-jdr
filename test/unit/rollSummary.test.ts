@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { DiceRoll } from '../../app/composables/useDiceRoller'
-import { rollDiceText, rollNotes, rollText } from '../../app/utils/rollSummary'
+import { rollDiceText, rollNotes } from '../../app/utils/rollSummary'
 
 const roll = (over: Partial<DiceRoll>): DiceRoll => ({
   id: 1,
@@ -55,12 +55,5 @@ describe('rollNotes', () => {
   it('nomme ce qu\'une situation désignée ajoute au modificateur', () => {
     expect(rollNotes(roll({ bonus: { amount: 6, label: 'Capacités — origines d\'un travail de maçonnerie' } })))
       .toEqual(['+6 : Capacités — origines d\'un travail de maçonnerie'])
-  })
-})
-
-describe('rollText', () => {
-  it('une ligne copiable : libellé, résultat, dés et remarques', () => {
-    expect(rollText(roll({ rolls: [4, 17], keptIndex: 1, natural: 17, result: 22, mode: 'advantage', advantage: ['Choix du joueur'] })))
-      .toBe('Attaque — Épée longue : 22 ((4) 17 +5) — Avantage (Choix du joueur)')
   })
 })

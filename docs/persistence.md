@@ -61,7 +61,7 @@ const name = sheetTextField(characterSheet, 'name', v => v.trim() ? v : null)
 ⚠️ La fabrique mute la fiche **en place** (`sheet[key] = v`) au lieu de la remplacer
 (`characterSheet.value = { ...characterSheet.value, [key]: v }`). C'est volontaire : les sections
 qui reçoivent la fiche par `toRef(props, 'characterSheet')` (props en lecture seule, ex.
-`QuickNotesSection`) verraient une réassignation de `.value` silencieusement perdue. Le deep watch
+`useQuickNotes`) verraient une réassignation de `.value` silencieusement perdue. Le deep watch
 de la page fiche se déclenche dans les deux cas.
 
 Pour exposer un nouveau champ via ce pattern :
@@ -134,14 +134,13 @@ const { characterSheet, refreshSheet } = await useSheetPersistence(charId)
 useSheetReconciliation(charId, [refreshSheet, refreshInventory, refreshSpells])
 ```
 
-Les deux pages de la fiche (la nouvelle, `[id]/index.vue`, et l'ancienne, `[id]/legacy.vue`) chargent et
-sauvegardent par ce composable : chargement, instantané hors ligne, version de référence, `useAutoSave` et son deep
+La page de la fiche (`[id]/index.vue`) charge et sauvegarde par ce composable : chargement, instantané hors ligne, version de référence, `useAutoSave` et son deep
 watch. `useSheetReconciliation` re-fetch la fiche quand sa file hors ligne vient d'être vidée ou qu'un conflit est
 résolu.
 
 Toute mutation sur `characterSheet.value` (y compris les sous-objets) déclenche un PUT après 2 secondes d'inactivité (au plus 10 s en saisie continue). C'est le mécanisme central de persistance pour les données de la table `character_sheets` et ses relations directes (`classes`, etc.).
 
-`useAutoSave` n'a qu'un PUT en vol à la fois (une modif arrivée pendant l'envoi en relance un autre après coup) et vide la sauvegarde en attente quand l'onglet est masqué ou la page quittée. Son `status` (`idle` / `saving` / `saved` / `error`) est fourni par `autoSaveStatusKey` ; `useSaveState` le combine à la file hors ligne en un seul état, lu par `SyncStatus` (badge de l'ancienne fiche) et `DsSaveIndicator` (tranche de la nouvelle).
+`useAutoSave` n'a qu'un PUT en vol à la fois (une modif arrivée pendant l'envoi en relance un autre après coup) et vide la sauvegarde en attente quand l'onglet est masqué ou la page quittée. Son `status` (`idle` / `saving` / `saved` / `error`) est fourni par `autoSaveStatusKey` ; `useSaveState` le combine à la file hors ligne en un seul état, lu par `DsSaveIndicator`.
 
 ## Suppressions : jamais de corps
 

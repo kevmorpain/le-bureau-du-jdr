@@ -38,7 +38,6 @@ export const useCharacterSpells = (
 
   // ─── Filters ──────────────────────────────────────────────────────────────
 
-  const showPreparedOnly = ref(false)
   const showAvailableOnly = ref(false)
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -54,7 +53,6 @@ export const useCharacterSpells = (
   const spellsByLevel = computed(() => {
     const spells = characterSpells.value ?? []
     const filtered = spells.filter((cs) => {
-      if (showPreparedOnly.value && !cs.isPrepared) return false
       if (showAvailableOnly.value && !isSpellAvailable(cs.spell)) return false
       return true
     })
@@ -136,7 +134,6 @@ export const useCharacterSpells = (
   return {
     characterSpells,
     spellsByLevel,
-    showPreparedOnly,
     showAvailableOnly,
     isSpellAvailable,
     togglePrepared,

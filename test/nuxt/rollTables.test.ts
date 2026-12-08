@@ -8,7 +8,7 @@ import { seedRollTables } from '../../server/db/seeds/lib/seedRollTables'
 import { rollTables, type RollTableDef } from '../../server/db/seeds/data/rollTables'
 import { loadRollTable } from '../../server/utils/catalogSources'
 import type { Db } from '../../server/utils/db'
-import RollTablePanel from '../../app/components/character_sheet/RollTablePanel.vue'
+import RollTablePanel from '../../app/components/spells/RollTablePanel.vue'
 import { replayMigrations } from '../fixtures/migrations'
 
 let orm: Db

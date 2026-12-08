@@ -608,7 +608,6 @@ export const useCharacterInventory = (
     activeItemSources,
     weaponProficiencies,
     armorProficiencies,
-    isWeaponProficient,
     isArmorProficient,
     computedAC,
     equippedArmorProficiencyWarning,

@@ -32,6 +32,39 @@ describe('effets propres aux objets', () => {
     expect(wrapper.find('select[aria-label="Caractéristique"]').exists()).toBe(true)
   })
 
+  it('augmentation : bonus et maximum ; caractéristique fixée : sa valeur', async () => {
+    const increase = await mountRow('ability_increase')
+    expect(increase.get<HTMLInputElement>('input[aria-label="Maximum"]').element.value).toBe('20')
+    await increase.get('input[aria-label="Maximum"]').setValue('24')
+    expect(lastValue(increase)).toEqual({ ability: 'str', amount: 2, max: 24 })
+
+    const fixed = await mountRow('ability_score_set')
+    await fixed.get('input[aria-label="Valeur"]').setValue('21')
+    expect(lastValue(fixed)).toEqual({ ability: 'str', score: 21 })
+  })
+
+  it('malus de sauvegarde et bonus de vitesse gardent la forme que lit la fiche', async () => {
+    const save = await mountRow('saving_throw_bonus')
+    await save.get('input[aria-label="Bonus"]').setValue('-2')
+    expect(lastValue(save)).toEqual({ ability: 'all', amount: -2 })
+
+    const speed = await mountRow('speed_bonus')
+    await speed.get('input[aria-label="Mètres"]').setValue('6')
+    expect(lastValue(speed)).toEqual({ amount: { op: 'fixed', value: 6 } })
+  })
+
+  it('valeurs de départ lues par la fiche', () => {
+    expect(defaultEffectValue('armor_class_bonus')).toEqual({ amount: 1 })
+    expect(defaultEffectValue('weapon_attack_bonus')).toEqual({ amount: 1, weapons: 'all' })
+    expect(defaultEffectValue('weapon_damage_bonus')).toEqual({ amount: 1, weapons: 'all' })
+    for (const type of ['swimming_speed', 'climbing_speed', 'burrowing_speed'] as const) expect(defaultEffectValue(type)).toBe(9)
+  })
+
+  it.each([...TEMPORARY_EFFECT_TYPES, ...ITEM_ONLY_EFFECT_TYPES])('%s a au moins un champ', async (type) => {
+    const wrapper = await mountRow(type)
+    expect(wrapper.findAll('input, select').length).toBeGreaterThan(0)
+  })
+
   it('une vitesse est un nombre seul, la vision dans le noir une portée', async () => {
     const speed = await mountRow('swimming_speed')
     await speed.get('input[aria-label="Mètres"]').setValue('12')

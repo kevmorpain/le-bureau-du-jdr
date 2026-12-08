@@ -1,11 +1,10 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createClient, type Client } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
-import { eq } from 'drizzle-orm'
 import * as schema from '../../server/db/schema'
 import { CreatureSize } from '../../server/db/schema/character_species'
 import { createCharacter, createCharacterSchema, CharacterValidationError } from '../../server/utils/characterCreate'
-import { deleteBackgroundChoicePicks, deriveChoiceProficiencies } from '../../server/utils/choicePicks'
+import { deriveChoiceProficiencies } from '../../server/utils/choicePicks'
 import { seedBackgroundProficiencies } from '../../server/db/seeds/lib/seedBackgroundProficiencies'
 import { DUPLICATE_REPLACEMENT_CHOICES } from '../../server/db/seeds/lib/seedDuplicateReplacement'
 import { DUPLICATE_PROFICIENCY_CARRIER_NAME } from '../../server/db/seeds/data/proficiencyCarriers'
@@ -102,12 +101,5 @@ describe('remplacement à la création', () => {
       .rejects.toThrow(CharacterValidationError)
     await expect(create(ROGUE, humanId, 'Sage', [{ progressionId: toolReplacement, value: 'Kit de déguisement' }]))
       .rejects.toThrow(CharacterValidationError)
-  })
-
-  it('changer d\'historique retire le remplacement, qui en dépendait', async () => {
-    const { id } = await create(ROGUE, humanId, 'Criminel', [{ progressionId: toolReplacement, value: 'Kit de déguisement' }])
-    await deleteBackgroundChoicePicks(db, id)
-    const picks = await db.select().from(schema.characterChoices).where(eq(schema.characterChoices.characterSheetId, id))
-    expect(picks).toEqual([])
   })
 })

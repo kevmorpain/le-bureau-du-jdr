@@ -11,6 +11,4 @@ type CounterMeta = {
 export const hasInformativeCounter = (meta: CounterMeta): boolean =>
   Boolean(meta?.slotLevelFormula) || Boolean(meta?.hideCounter) || Boolean(meta?.pointStore) || Boolean(meta?.hitDiceExchange)
 
-export const hasPoolCounter = (meta: CounterMeta): boolean => Boolean(meta?.resource)
-
 export const isSpellSlotFeature = (meta: CounterMeta): boolean => Boolean(meta?.slotLevelFormula)
