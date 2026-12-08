@@ -1380,6 +1380,13 @@
       "when": 1798332000000,
       "tag": "0196_feature_sheet_display",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "6",
+      "when": 1798418400000,
+      "tag": "0197_gift_of_the_protectors",
+      "breakpoints": true
     }
   ]
 }
