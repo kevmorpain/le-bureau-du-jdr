@@ -1,4 +1,4 @@
-import type { ResourceGroup } from '~~/shared/rules/classResources'
+import { splitPayment, type ResourceGroup } from '~~/shared/rules/classResources'
 import { transferPoints } from '~~/shared/rules/spellPoints'
 import { SORCERY_MAX_CREATED_SLOT_LEVEL, pointsAfterSlotConversion, slotCreationCost } from '~~/shared/rules/sorcery'
 
@@ -91,6 +91,12 @@ export const useClassResources = (
     return true
   }
 
+  // Nothing is spent when the reserves together cannot pay.
+  const payTogether = async (groups: readonly ResourceGroup[], amount: number): Promise<boolean> => {
+    const parts = splitPayment(amount, groups.map(remaining))
+    return !!parts && await spendParts(groups, parts)
+  }
+
   const regain = (group: ResourceGroup, amount: number) => setSpent(group, group.spent - amount)
 
   // L'état actif n'est écrit que sur la feature qui le porte ; entrer en rage coûte une utilisation (sauf illimitée).
@@ -138,5 +144,5 @@ export const useClassResources = (
     slot.created = (slot.created ?? 0) + 1
   }
 
-  return { remaining, canSpend, spend, spendParts, regain, setSpent, setFeatureSpent, setActive, transferToStore, convertSlotToPoints, createSlot }
+  return { remaining, canSpend, spend, spendParts, payTogether, regain, setSpent, setFeatureSpent, setActive, transferToStore, convertSlotToPoints, createSlot }
 }

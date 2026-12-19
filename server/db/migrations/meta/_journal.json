@@ -1387,6 +1387,13 @@
       "when": 1798418400000,
       "tag": "0197_gift_of_the_protectors",
       "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "6",
+      "when": 1798504800000,
+      "tag": "0198_reserve_spend_triggers",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createClient, type Client } from '@libsql/client'
-import { CLASS_RESOURCE_EFFECT_TYPES, LATER_KI_SPENDS, classResourcePatches } from '../fixtures/classResourcePatches'
+import { CLASS_RESOURCE_EFFECT_TYPES, LATER_KI_SPENDS, beforeSpendTriggers, classResourcePatches } from '../fixtures/classResourcePatches'
 import { paladinFeatures } from '../../server/db/seeds/data/paladin'
 import { applyMigration, replayMigrations } from '../fixtures/migrations'
 
@@ -116,7 +116,7 @@ describe('migration 0120 — ressources de classe', () => {
       const fid = featureIds.get(key(p))!
       const row = await rowOf(fid)
       expect(row.maxUsesFormula).toEqual(p.feature.maxUsesFormula ?? null)
-      expect(row.meta).toEqual(withoutLaterRageFlags(withoutLaterSpends(withoutLaterEffects(p.feature.meta ?? null))))
+      expect(row.meta).toEqual(withoutLaterRageFlags(withoutLaterSpends(withoutLaterEffects(beforeSpendTriggers(p.feature.name, p.feature.meta)))))
       const expected = (p.feature.effects ?? []).filter(e => CLASS_RESOURCE_EFFECT_TYPES.includes(e.type)).map(withoutLaterFields)
       const actual = await resourceEffectsOf(fid)
       const sortKey = (e: { type: string, value: unknown }) => `${e.type}:${JSON.stringify(e.value)}`

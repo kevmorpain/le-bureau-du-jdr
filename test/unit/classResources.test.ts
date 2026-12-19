@@ -284,7 +284,6 @@ describe('groupes de réserves', () => {
     const ki = resource(named(moineFeatures, 'Ki'), { classId: CLASS_IDS.moine })
     const labels = (level: number) => resourceGroups([ki], ctx(), [cls(CLASS_IDS.moine, level)])[0]!.spends.map(s => s.label)
     expect(labels(2)).toEqual(['Défense patiente', 'Déluge de coups', 'Déplacement aérien'])
-    expect(labels(5)).toContain('Frappe étourdissante')
     expect(labels(3)).toContain('Parade de projectiles (renvoi)')
     expect(resourceGroups([ki], ctx(), [cls(CLASS_IDS.moine, 5)])[0]!.saveDcAbility).toBe('wis')
   })

@@ -4,10 +4,12 @@ import {
   groupPlayCardsByCost,
   isPlayableFeature,
   isSpentThisTurn,
+  isWaitingForAttack,
   toFeatureCard,
   toItemCard,
   needsToAct,
   toSpellCard,
+  toSpendCard,
   toWeaponCard,
 } from '../../app/utils/playCards'
 import { SpellComponent } from '../../server/db/schema/spells'
@@ -116,7 +118,7 @@ describe('filtres et groupes', () => {
   })
 
   it('en combat, « Disponibles » écarte ce qui coûte une action déjà dépensée ce tour', () => {
-    const turn = { spentCosts: ['action'] as const, attacksLeft: 0 }
+    const turn = { spentCosts: ['action'] as const, attacksLeft: 0, hasTakenAttackAction: true }
     const available = names(filterPlayCards(cards, { ...all, facets: ['available'], turn }))
     expect(available).toEqual(['Maléfice', 'Second souffle', 'Baguette'])
     expect(isSpentThisTurn(cards[0]!, turn)).toBe(true)
@@ -125,9 +127,9 @@ describe('filtres et groupes', () => {
 
   it('l\'arme reste jouable tant que l\'action Attaque accorde encore des attaques', () => {
     const dagger = cards[4]!
-    expect(isSpentThisTurn(dagger, { spentCosts: ['action'], attacksLeft: 1 })).toBe(false)
-    expect(isSpentThisTurn(cards[0]!, { spentCosts: ['action'], attacksLeft: 1 })).toBe(true)
-    expect(isSpentThisTurn(dagger, { spentCosts: ['action'], attacksLeft: 0 })).toBe(true)
+    expect(isSpentThisTurn(dagger, { spentCosts: ['action'], attacksLeft: 1, hasTakenAttackAction: true })).toBe(false)
+    expect(isSpentThisTurn(cards[0]!, { spentCosts: ['action'], attacksLeft: 1, hasTakenAttackAction: true })).toBe(true)
+    expect(isSpentThisTurn(dagger, { spentCosts: ['action'], attacksLeft: 0, hasTakenAttackAction: true })).toBe(true)
   })
 
   it('« Sans S » garde les sorts qui n\'ont pas cette composante, et ce qui n\'est pas un sort', () => {
@@ -148,5 +150,27 @@ describe('filtres et groupes', () => {
       ['other', ['Baguette']],
     ])
     expect(groupPlayCardsByCost([cards[0]!]).map(group => group.cost)).toEqual(['action'])
+  })
+})
+
+describe('dépense nommée d\'une réserve', () => {
+  const ki = { resource: 'ki' as const, resources: ['ki' as const], name: 'Ki', amount: 1, upgrades: [] }
+  const spend = (over: Partial<Parameters<typeof toSpendCard>[0]> = {}) => toSpendCard({
+    featureId: 7, index: 1, label: 'Déluge de coups', actionType: 'bonus_action', rechargeType: 'short_rest',
+    afterAttackAction: true, summary: null, payment: { ...ki, remaining: 2 }, ...over,
+  })
+
+  it('une carte d\'action bonus par dépense, payée par la réserve', () => {
+    expect(spend()).toMatchObject({ key: 'spend-7-1', kind: 'feature', id: 7, name: 'Déluge de coups', cost: 'bonus', isAvailable: true, waitsForAttack: true })
+    expect(spend({ payment: { ...ki, remaining: 0 } }).isAvailable).toBe(false)
+  })
+
+  it('Déluge de coups attend l\'action Attaquer, en combat seulement', () => {
+    const turn = { spentCosts: [], attacksLeft: 0, hasTakenAttackAction: false }
+    expect(isWaitingForAttack(spend(), turn)).toBe(true)
+    expect(isWaitingForAttack(spend(), { ...turn, hasTakenAttackAction: true })).toBe(false)
+    expect(isWaitingForAttack(spend(), null)).toBe(false)
+    expect(isWaitingForAttack(spend({ afterAttackAction: false }), turn)).toBe(false)
+    expect(filterPlayCards([spend()], { kind: 'all', cost: 'all', facets: ['available'], missingComponents: [], search: '', turn })).toEqual([])
   })
 })

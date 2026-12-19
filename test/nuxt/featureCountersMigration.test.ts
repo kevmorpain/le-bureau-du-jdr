@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createClient, type Client } from '@libsql/client'
-import { LATER_KI_SPENDS } from '../fixtures/classResourcePatches'
+import { LATER_KI_SPENDS, beforeSpendTriggers } from '../fixtures/classResourcePatches'
 import { featureCounterPatches } from '../fixtures/featureCounterPatches'
 import { applyMigration, replayMigrations } from '../fixtures/migrations'
 
@@ -29,7 +29,7 @@ const rowOf = async (featureId: number) => {
 
 // « Ki » arrive avec la meta que lui pose la 0120 ; les autres capacités n'ont rien, mais une recharge à retirer.
 const priorMeta = (p: (typeof patches)[number]) => {
-  const meta = p.feature.meta
+  const meta = beforeSpendTriggers(p.feature.name, p.feature.meta)
   if (!meta?.spends) return null
   const { regains: _later, ...rest } = meta
   return JSON.stringify({ ...rest, spends: meta.spends.filter(s => !LATER_KI_SPENDS.includes(s.label)) })
@@ -91,7 +91,7 @@ describe('migration 0157 — compteurs et coûts des capacités de classe', () =
       const row = await rowOf(featureIds.get(key(p))!)
       expect(row.maxUsesFormula).toEqual(p.feature.maxUsesFormula ?? null)
       expect(row.rechargeType).toBe(p.feature.rechargeType ?? null)
-      expect(row.meta).toEqual(p.feature.meta ?? null)
+      expect(row.meta).toEqual(beforeSpendTriggers(p.feature.name, p.feature.meta))
     })
   }
 

@@ -60,6 +60,7 @@ const use = async (text: string) => {
 describe('ki', () => {
   const monk = (level: number, spent = 0) => buildSheet('Moine', 'Voie de la paume', level, [
     featureRow(named(moineFeatures, 'Ki'), CLASS_ID, { currentUses: spent }),
+    featureRow(named(moineFeatures, 'Frappe étourdissante'), CLASS_ID),
     subclassRow(moineSubclasses.find(s => s.name === 'Voie de la paume')!.features, 'Paume frémissante'),
     subclassRow(elementalDisciplineFeatures, 'Frappe de cendres'),
   ], { wis: 16 })
@@ -93,7 +94,7 @@ describe('ki', () => {
     { level: 18, isOffered: true },
   ])('les usages suivent le niveau de moine (niveau $level)', async ({ level, isOffered }) => {
     await openReserve(monk(level), 'ki')
-    for (const name of ['Âme de diamant', 'Vide immaculé']) expect(!!lineOf(name), name).toBe(isOffered)
+    for (const name of ['Âme de diamant', 'Désertion de l\'âme']) expect(!!lineOf(name), name).toBe(isOffered)
   })
 
   it('Perfection de l\'être rend 4 ki quand il n\'en reste plus', async () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createClient, type Client } from '@libsql/client'
 import { guerrierSubclasses } from '../../server/db/seeds/data/guerrier'
+import { beforeSpendTriggers } from '../fixtures/classResourcePatches'
 import { applyMigration, replayMigrations } from '../fixtures/migrations'
 
 // Migration 0151 : pose sur une base déployée les manœuvres, les dés de supériorité et le choix d'outil de Disciple martial,
@@ -65,7 +66,7 @@ describe('migration 0151 — Maître de guerre', () => {
       featureType: f.featureType,
       levelRequired: f.levelRequired,
       actionType: f.actionType ?? null,
-      meta: f.meta,
+      meta: beforeSpendTriggers(f.name, f.meta),
     })))
   })
 

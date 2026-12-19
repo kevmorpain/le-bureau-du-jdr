@@ -70,6 +70,7 @@ export const useCombatTracker = (characterId: number | undefined) => {
     ? (Object.keys(TURN_ACTION_BY_COST) as Exclude<ActionCost, 'other'>[]).filter(cost => usedActions.value[TURN_ACTION_BY_COST[cost]])
     : []))
   const attacksLeft = computed(() => (attacks.value.made > 0 ? Math.max(0, attacks.value.allowed - attacks.value.made) : 0))
+  const hasTakenAttackAction = computed(() => attacks.value.made > 0)
   // Only the Attack action makes several attacks; one made as a reaction is always alone.
   const recordAttack = (cost: ActionCost, allowed: number) => {
     spendAction(cost)
@@ -80,5 +81,5 @@ export const useCombatTracker = (characterId: number | undefined) => {
     movementUsed.value = Math.max(0, Math.min(speed * 2, movementUsed.value + steps * MOVE_STEP))
   }
 
-  return { initiative, round, isActive, movementUsed, usedActions, attacks, spentCosts, attacksLeft, lapseAsked, reset, start, resetTurn, nextRound, previousRound, toggleAction, spendAction, recordAttack, moveBy }
+  return { initiative, round, isActive, movementUsed, usedActions, attacks, spentCosts, attacksLeft, hasTakenAttackAction, lapseAsked, reset, start, resetTurn, nextRound, previousRound, toggleAction, spendAction, recordAttack, moveBy }
 }

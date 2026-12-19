@@ -1,4 +1,4 @@
-import { isPlayableFeature, toFeatureCard, toItemCard, toSpellCard, toWeaponCard, type PlayCard, type PlayCardPayment } from '~/utils/playCards'
+import { isPlayableFeature, toFeatureCard, toItemCard, toSpellCard, toSpendCard, toWeaponCard, type PlayCard, type PlayCardPayment } from '~/utils/playCards'
 import { hasAvailableSlot, type CharacterSpellWithSpell } from './useCharacterSpells'
 import type { SlotsByType } from './useCharacterSpellcasting'
 import type { InventoryEntry, WeaponStats } from './useCharacterInventory'
@@ -27,14 +27,16 @@ export type PlayCardSource
 type FeatureCost = NonNullable<NonNullable<PlayFeature['meta']>['cost']>
 type ResourceGroup = CharacterSheetApi['resourceGroups']['value'][number]
 
+const remainingOf = ({ unlimited, max, spent }: ResourceGroup): number | null => (unlimited || max === null ? null : Math.max(0, max - spent))
+
 // A cost that depends on the spell being cast (Twinned Spell) is paid from the reserve's window.
-const getFeaturePayment = (feature: PlayFeature, resourceGroups: ResourceGroup[]): PlayCardPayment | null => {
+export const getFeaturePayment = (feature: PlayFeature, resourceGroups: ResourceGroup[]): PlayCardPayment | null => {
   const { id, meta } = feature
   const cost: FeatureCost | undefined = meta?.cost
   const groups = getPayingGroups({ tag: feature.tag, meta }, resourceGroups)
   const group = groups[0]
   if (!cost || !group || typeof cost.amount !== 'number') return null
-  const remainings = groups.map(({ unlimited, max, spent }) => (unlimited || max === null ? null : Math.max(0, max - spent)))
+  const remainings = groups.map(remainingOf)
   const remaining = remainings.reduce<number | null>((sum, left) => (sum === null || left === null ? null : sum + left), 0)
   return { resource: group.key, resources: groups.map(({ key }) => key), name: group.name, amount: cost.amount, remaining, upgrades: group.costs.find(({ featureId }) => featureId === id)?.upgrades ?? [] }
 }
@@ -62,6 +64,28 @@ const projectFeatures = (features: PlayFeature[], resourceGroups: ResourceGroup[
       },
     }
   })
+
+// A spend of a reserve that is an action of its own gets its card, once the class level unlocks it.
+const projectSpends = (features: PlayFeature[], resourceGroups: ResourceGroup[]) => features.flatMap((feature) => {
+  const group = resourceGroups.find(({ featureIds }) => featureIds.includes(feature.id))
+  if (!group) return []
+  return (feature.meta?.spends ?? []).flatMap(({ label, amount, actionType, afterAttackAction, summary }, index) =>
+    actionType && group.spends.some(spend => spend.label === label)
+      ? [{
+          feature,
+          card: toSpendCard({
+            featureId: feature.id,
+            index,
+            label,
+            actionType,
+            rechargeType: group.rechargeType,
+            afterAttackAction: !!afterAttackAction,
+            summary: summary ?? null,
+            payment: { resource: group.key, resources: [group.key], name: group.name, amount, remaining: remainingOf(group), upgrades: [] },
+          }),
+        }]
+      : [])
+})
 
 // What the play view leaves out: features with nothing to do during play.
 export const usePassiveFeatures = ({ allCharacterFeatures, resourceGroups }: Pick<CharacterSheetApi, 'allCharacterFeatures' | 'resourceGroups'>) =>
@@ -93,6 +117,9 @@ export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGr
     .filter(({ projected }) => isPlayableFeature(projected))
     .map(({ feature, projected }) => ({ card: toFeatureCard(projected), source: { kind: 'feature', feature } as const })))
 
+  const spendCards = computed(() => projectSpends(allCharacterFeatures.value, resourceGroups.value)
+    .map(({ feature, card }) => ({ card, source: { kind: 'feature', feature } as const })))
+
   const weaponCards = computed(() => equippedWeaponStats.value.map((weapon) => {
     const entry = entryById.value.get(weapon.entryId)
     const card = toWeaponCard({
@@ -123,6 +150,7 @@ export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGr
   const projections = computed<{ card: PlayCard, source: PlayCardSource }[]>(() => [
     ...spellCards.value,
     ...featureCards.value,
+    ...spendCards.value,
     ...weaponCards.value,
     ...itemCards.value,
   ])

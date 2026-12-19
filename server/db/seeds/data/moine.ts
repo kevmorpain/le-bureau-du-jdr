@@ -62,13 +62,12 @@ DD de sauvegarde de ki = 8 + votre bonus de maîtrise + votre modificateur de Sa
       pool: true,
       saveDcAbility: 'wis',
       spends: [
-        { label: 'Défense patiente', amount: 1 },
-        { label: 'Déluge de coups', amount: 1 },
-        { label: 'Déplacement aérien', amount: 1 },
+        { label: 'Défense patiente', amount: 1, actionType: 'bonus_action', summary: 'Esquiver' },
+        { label: 'Déluge de coups', amount: 1, actionType: 'bonus_action', afterAttackAction: true, summary: 'Deux attaques à mains nues' },
+        { label: 'Déplacement aérien', amount: 1, actionType: 'bonus_action', summary: 'Se désengager ou Foncer' },
         { label: 'Parade de projectiles (renvoi)', amount: 1, minClassLevel: 3 },
-        { label: 'Frappe étourdissante', amount: 1, minClassLevel: 5 },
         { label: 'Âme de diamant', amount: 1, minClassLevel: 14 },
-        { label: 'Vide immaculé', amount: 4, minClassLevel: 18 },
+        { label: 'Désertion de l\'âme', amount: 4, minClassLevel: 18 },
         { label: 'Projection astrale', amount: 8, minClassLevel: 18 },
       ],
       regains: [{ label: 'Perfection de l\'être', amount: 4, minClassLevel: 20, whenEmpty: true }],
@@ -128,6 +127,10 @@ Si vous réduisez les dégâts à 0, vous pouvez attraper le projectile et dépe
     rechargeType: null,
     maxUsesFormula: null,
     effects: [],
+    meta: {
+      cost: { resource: 'ki', amount: 1 },
+      trigger: { on: 'hit', meleeOnly: true, save: 'con', effect: 'elle est étourdie jusqu\'à la fin de ton prochain tour' },
+    },
   },
   {
     name: 'Frappes de ki',
@@ -201,11 +204,9 @@ Si vous réduisez les dégâts à 0, vous pouvez attraper le projectile et dépe
   },
   {
     name: 'Désertion de l\'âme',
-    description: `Au niveau 18, vous maîtrisez deux façons de projeter votre ki :
+    description: `À partir du niveau 18, vous pouvez utiliser votre action et dépenser 4 points de ki pour devenir invisible pendant 1 minute. Pendant ce temps, vous avez aussi la résistance à tous les dégâts, sauf ceux de force.
 
-**Vide immaculé (4 ki) :** En utilisant votre action, vous devenez invisible pendant 1 minute et gagnez la résistance à tous les dégâts sauf contondants, tranchants et perforants.
-
-Vous pouvez également dépenser 8 points de ki pour lancer le sort projection astrale sans composantes matérielles, en vous ciblant uniquement.`,
+Vous pouvez également dépenser 8 points de ki pour lancer le sort projection astrale sans composantes matérielles. Vous ne pouvez alors emmener aucune autre créature.`,
     featureType: 'class_feature',
     levelRequired: 18,
     actionType: 'action',

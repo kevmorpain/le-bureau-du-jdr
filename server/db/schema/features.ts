@@ -29,6 +29,27 @@ export type ActionType = 'action' | 'bonus_action' | 'reaction' | 'free'
 export const RECHARGE_TYPES = ['short_rest', 'long_rest', 'dawn'] as const
 export type RechargeType = typeof RECHARGE_TYPES[number]
 
+export interface SpendTrigger {
+  /** `attack_roll`: once the d20 is seen, before the result is known. `hit`: once the attack hit. */
+  on: 'attack_roll' | 'hit'
+  meleeOnly?: boolean
+  /** `die`: the reserve's die (superiority die). */
+  adds?: { to: 'attack' | 'damage', amount: 'die' | number }
+  /** The target's save, against the reserve's DC, and what failing it does. */
+  save?: AbilityScoreKey
+  effect?: string
+}
+
+export interface NamedSpend {
+  label: string
+  amount: number
+  minClassLevel?: number
+  /** A spend that is an action of its own (Flurry of Blows) gets a card. */
+  actionType?: ActionType
+  afterAttackAction?: boolean
+  summary?: string
+}
+
 export interface FeatureMeta {
   slotLevelFormula?: Formula
   /** `maxUsesFormula` purement informatif : n'affiche pas de compteur d'utilisations sur la fiche. */
@@ -56,7 +77,7 @@ export interface FeatureMeta {
   /** DD que propose la réserve : 8 + maîtrise + modificateur (DD de ki) ; avec plusieurs caractéristiques, la meilleure (Force ou Dextérité). */
   saveDcAbility?: AbilityScoreKey | AbilityScoreKey[]
   /** Usages que la feature décrit en texte et qu'elle paie à même sa réserve (Défense patiente, Déluge de coups…). */
-  spends?: { label: string, amount: number, minClassLevel?: number }[]
+  spends?: NamedSpend[]
   /** Points que la réserve regagne sur décision du joueur ; `whenEmpty` : seulement réserve vide (Perfection de l'être : 4 ki à l'initiative). */
   regains?: { label: string, amount: number, minClassLevel?: number, whenEmpty?: boolean }[]
   /**
@@ -64,6 +85,8 @@ export interface FeatureMeta {
    * `upgrades` : versions plus fortes, dont le montant s'ajoute au coût.
    */
   cost?: { resource: ResourceKey, amount: number | 'spell_level', upgrades?: { label: string, amount: number, minClassLevel?: number }[] }
+  /** When the weapon drawer offers the cost, and what paying it does. */
+  trigger?: SpendTrigger
   /** Casts a spell of the class list, up to this level, at this level and without points; `maxUsesFormula` counts the uses. */
   freeCast?: { spellLevel: number }
   /** Spells may be cast for fewer points with a lesser effect. The app applies the cost and the smaller dice only. */

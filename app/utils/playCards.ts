@@ -57,6 +57,8 @@ export interface PlayCard {
   payment: PlayCardPayment | null
   // A pool of points (Lay on Hands): spent by any amount, from its own window.
   points: PlayCardPoints | null
+  waitsForAttack: boolean
+  summary: string | null
 }
 
 export interface PlayCardSpell {
@@ -81,6 +83,17 @@ export interface PlayCardFeature {
   points?: PlayCardPoints | null
 }
 
+export interface PlayCardSpend {
+  featureId: number
+  index: number
+  label: string
+  actionType: ActionType
+  rechargeType: RechargeType | null
+  afterAttackAction: boolean
+  summary: string | null
+  payment: PlayCardPayment
+}
+
 export interface PlayCardWeapon {
   entryId: number
   name: string
@@ -99,7 +112,7 @@ export interface PlayCardItem {
   rechargeType: RechargeType | null
 }
 
-const emptyCard = { resource: null, uses: null, spellLevel: null, isConcentration: false, isRitual: false, rechargeType: null, reach: null, components: null, payment: null, points: null }
+const emptyCard = { resource: null, uses: null, spellLevel: null, isConcentration: false, isRitual: false, rechargeType: null, reach: null, components: null, payment: null, points: null, waitsForAttack: false, summary: null }
 
 // Stored `currentUses` counts what has been SPENT; a card shows what is left.
 const getUses = (max: number | null | undefined, spent: number): PlayCardUses | null =>
@@ -150,6 +163,20 @@ export const toFeatureCard = (feature: PlayCardFeature): PlayCard => {
   }
 }
 
+export const toSpendCard = (spend: PlayCardSpend): PlayCard => ({
+  ...emptyCard,
+  key: `spend-${spend.featureId}-${spend.index}`,
+  kind: 'feature',
+  id: spend.featureId,
+  name: spend.label,
+  cost: featureCostOf(spend.actionType),
+  isAvailable: (spend.payment.remaining ?? Infinity) >= spend.payment.amount,
+  rechargeType: spend.rechargeType,
+  payment: spend.payment,
+  waitsForAttack: spend.afterAttackAction,
+  summary: spend.summary,
+})
+
 export const toWeaponCard = (weapon: PlayCardWeapon): PlayCard => {
   const uses = getUses(weapon.maxUses, weapon.currentUses)
   return {
@@ -188,6 +215,7 @@ export interface PlayTurn {
   spentCosts: readonly ActionCost[]
   // Attacks the Attack action still grants after the first one (Extra Attack).
   attacksLeft: number
+  hasTakenAttackAction: boolean
 }
 
 export const isSpentThisTurn = (card: PlayCard, turn: PlayTurn | null): boolean =>
@@ -195,8 +223,11 @@ export const isSpentThisTurn = (card: PlayCard, turn: PlayTurn | null): boolean 
   && turn.spentCosts.includes(card.cost)
   && !(card.kind === 'weapon' && card.cost === 'action' && turn.attacksLeft > 0)
 
+export const isWaitingForAttack = (card: PlayCard, turn: PlayTurn | null): boolean =>
+  !!turn && card.waitsForAttack && !turn.hasTakenAttackAction
+
 export const PLAY_FACETS = {
-  available: (card: PlayCard, turn: PlayTurn | null) => card.isAvailable && !isSpentThisTurn(card, turn),
+  available: (card: PlayCard, turn: PlayTurn | null) => card.isAvailable && !isSpentThisTurn(card, turn) && !isWaitingForAttack(card, turn),
   concentration: (card: PlayCard) => card.isConcentration,
   ritual: (card: PlayCard) => card.isRitual,
   cantrip: (card: PlayCard) => card.spellLevel === 0,
