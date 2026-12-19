@@ -974,6 +974,7 @@
         "no_slot": "Sans emplacement",
         "arcanum": "Arcanum mystique",
         "attack": "Attaquer",
+        "bonus_attack": "Attaque bonus",
         "damage": "Dégâts",
         "offhand_damage": "Main secondaire",
         "use": "Utiliser",
@@ -2103,6 +2104,7 @@
     }
   },
   "weapon_attack": {
+    "unarmed": "Mains nues",
     "no_ammunition": {
       "title": "Plus de {ammunition}",
       "description": "{weapon} ne peut pas tirer sans munition."

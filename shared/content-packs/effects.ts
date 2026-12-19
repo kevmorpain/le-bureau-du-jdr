@@ -149,6 +149,7 @@ const EFFECT_VALUES = {
   }).strict(),
   melee_strength_damage_bonus: z.object({ amount: formulaSchema }).strict(),
   resource_die: z.object({ sides: formulaSchema }).strict(),
+  martial_arts: z.object({ die: formulaSchema }).strict(),
   resource_regain: z.object({
     resource: resourceKeySchema, amount: z.union([positiveIntSchema, z.literal('all')]), on: rechargeSchema,
   }).strict(),

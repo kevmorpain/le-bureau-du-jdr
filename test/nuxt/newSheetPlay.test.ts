@@ -107,7 +107,7 @@ describe('nouvelle fiche — vue En jeu', () => {
       group.findAll('.play-card__name').map(name => name.text()),
     ])
     expect(groups).toEqual([
-      [expect.stringContaining('Action'), ['Boule de feu', 'Décharge occulte', 'Dague']],
+      [expect.stringContaining('Action'), ['Boule de feu', 'Décharge occulte', 'Dague', 'Mains nues']],
       [expect.stringContaining('Action bonus'), ['Maléfice', 'Second souffle']],
     ])
   })
@@ -116,7 +116,7 @@ describe('nouvelle fiche — vue En jeu', () => {
     const wrapper = await mountPlay()
 
     const tabs = wrapper.findAll('[role="tab"]')
-    expect(tabs.map(tab => tab.text().replace(/\s+/g, ''))).toEqual(['Tout5', 'Sorts3', 'Capacités1', 'Armes1', 'Objets0'])
+    expect(tabs.map(tab => tab.text().replace(/\s+/g, ''))).toEqual(['Tout6', 'Sorts3', 'Capacités1', 'Armes2', 'Objets0'])
 
     await tabs[1]!.trigger('click')
     expect(getCardNames(wrapper)).toEqual(['Boule de feu', 'Décharge occulte', 'Maléfice'])

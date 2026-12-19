@@ -8,7 +8,7 @@ import type { usePointCasting } from './usePointCasting'
 import { isArcanumFeature, type useSpellCasting } from './useSpellCasting'
 
 type CharacterSheetApi = ReturnType<typeof useCharacterSheet>
-type PlayCardsDeps = Pick<CharacterSheetApi, 'characterSpells' | 'allCharacterFeatures' | 'resourceGroups' | 'equippedWeaponStats' | 'inventory'> & {
+type PlayCardsDeps = Pick<CharacterSheetApi, 'characterSpells' | 'allCharacterFeatures' | 'resourceGroups' | 'attackStats' | 'inventory'> & {
   spellSlots: Ref<SlotsByType>
   spellCasting: Pick<ReturnType<typeof useSpellCasting>, 'isCastable' | 'canPayCast' | 'isArcanumSpell' | 'isRitualOnly' | 'getArcanumRemaining'>
   pointCasting: Pick<ReturnType<typeof usePointCasting>, 'usesPoints' | 'canPay'>
@@ -93,7 +93,7 @@ export const usePassiveFeatures = ({ allCharacterFeatures, resourceGroups }: Pic
     .filter(({ projected }) => !isPlayableFeature(projected))
     .map(({ feature }) => feature))
 
-export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGroups, equippedWeaponStats, inventory, spellSlots, spellCasting, pointCasting, grantedCasting }: PlayCardsDeps) => {
+export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGroups, attackStats, inventory, spellSlots, spellCasting, pointCasting, grantedCasting }: PlayCardsDeps) => {
   const entryById = computed(() => new Map((inventory.value ?? []).map(entry => [entry.id, entry])))
 
   const spellCards = computed(() => (characterSpells.value ?? [])
@@ -120,7 +120,7 @@ export const usePlayCards = ({ characterSpells, allCharacterFeatures, resourceGr
   const spendCards = computed(() => projectSpends(allCharacterFeatures.value, resourceGroups.value)
     .map(({ feature, card }) => ({ card, source: { kind: 'feature', feature } as const })))
 
-  const weaponCards = computed(() => equippedWeaponStats.value.map((weapon) => {
+  const weaponCards = computed(() => attackStats.value.map((weapon) => {
     const entry = entryById.value.get(weapon.entryId)
     const card = toWeaponCard({
       entryId: weapon.entryId,

@@ -162,12 +162,12 @@ describe('sorts', () => {
   it('un sort connu a sa carte sans être préparé ; un sort à préparer n\'en a pas', async () => {
     sheet = buildSheet('Ensorceleur', 3, { spellSlots: [{ slotType: 'spellcasting', slotLevel: 1, total: 4, used: 0, created: 0 }] })
     ownedSpells = [characterSpell('Projectile magique', 701)]
-    expect(cardNames(await mountView())).toEqual(['Projectile magique'])
+    expect(cardNames(await mountView())).toEqual(['Projectile magique', 'Mains nues'])
 
     mounted.splice(0).forEach(wrapper => wrapper.unmount())
     clearNuxtData()
     sheet = buildSheet('Magicien', 3)
-    expect(cardNames(await mountView())).toEqual([])
+    expect(cardNames(await mountView())).toEqual(['Mains nues'])
   })
 
   it('une fiche en cache d\'avant les règles en base garde la carte d\'un sort non préparé', async () => {
@@ -175,7 +175,7 @@ describe('sorts', () => {
     const [owner] = outdated.classes
     sheet = { ...outdated, classes: [{ ...owner!, class: { ...owner!.class, spellRules: undefined as never } }] }
     ownedSpells = [characterSpell('Projectile magique', 701)]
-    expect(cardNames(await mountView())).toEqual(['Projectile magique'])
+    expect(cardNames(await mountView())).toEqual(['Projectile magique', 'Mains nues'])
   })
 
   it('un sort du Livre des secrets anciens ne se lance qu\'en rituel', async () => {
@@ -382,7 +382,7 @@ describe('réserves', () => {
     const ki = featureRow(named(moineFeatures, 'Ki'), CLASS_ID)
     sheet = buildSheet('Moine', 5, { features: [ki] })
     const wrapper = await mountView()
-    expect(cardNames(wrapper)).toEqual(['Défense patiente', 'Déluge de coups', 'Déplacement aérien'])
+    expect(cardNames(wrapper)).toEqual(['Mains nues', 'Défense patiente', 'Déluge de coups', 'Déplacement aérien'])
 
     const cells = () => rail(wrapper).querySelectorAll('.reserve .counter__cell[aria-pressed="true"]').length
     expect(cells()).toBe(5)

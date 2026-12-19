@@ -158,6 +158,7 @@ export interface ClassTraits {
   slotDamage: SlotDamage[]
   beastShape: BeastShape | null
   resourceDie: Partial<Record<ResourceKey, number>>
+  martialArtsDie: number | null
 }
 
 export const deriveClassTraits = (
@@ -174,6 +175,7 @@ export const deriveClassTraits = (
     slotDamage: [],
     beastShape: null,
     resourceDie: {},
+    martialArtsDie: null,
   }
   let shape: BeastShape | null = null
   let challengeOverride: number | null = null
@@ -207,6 +209,9 @@ export const deriveClassTraits = (
           if (key) traits.resourceDie[key] = evaluate(effect.value.sides, ctx)
           break
         }
+        case 'martial_arts':
+          traits.martialArtsDie = Math.max(traits.martialArtsDie ?? 0, evaluate(effect.value.die, ctx))
+          break
         case 'beast_shape': {
           const tier = effect.value.tiers
             .filter(t => t.fromClassLevel <= ownerLevel)
