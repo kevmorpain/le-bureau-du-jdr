@@ -2,7 +2,7 @@ import type { RollFn } from '~/composables/useDiceRoller'
 import type { WeaponStats } from './useCharacterInventory'
 
 type WeaponAttackDeps = {
-  equippedWeaponStats: Ref<WeaponStats[]>
+  attackStats: Ref<WeaponStats[]>
   spendAmmunition: (entryId: number) => boolean
   roll: RollFn | undefined
 }
@@ -12,11 +12,11 @@ const parseDice = (dice: string): { count: number, sides: number } => {
   return { count: count || 1, sides: sides || 6 }
 }
 
-export const useWeaponAttacks = ({ equippedWeaponStats, spendAmmunition, roll }: WeaponAttackDeps) => {
+export const useWeaponAttacks = ({ attackStats, spendAmmunition, roll }: WeaponAttackDeps) => {
   const { t } = useI18n()
   const toast = useToast()
 
-  const weaponStatsByEntry = computed(() => new Map(equippedWeaponStats.value.map(weapon => [weapon.entryId, weapon])))
+  const weaponStatsByEntry = computed(() => new Map(attackStats.value.map(weapon => [weapon.entryId, weapon])))
 
   // False when the attack could not be made: the caller must not count its action.
   const rollAttack = (entryId: number): boolean => {

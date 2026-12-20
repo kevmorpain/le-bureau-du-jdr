@@ -589,6 +589,7 @@ export const useCharacterSheet = (characterSheet?: Ref<CharacterSheet>) => {
     activeItemSources: inventoryLayer.activeItemSources,
     proficiencyOverrides: overrides.proficiencyOverrides,
     equippedWeaponStats: inventoryLayer.equippedWeaponStats,
+    attackStats: inventoryLayer.attackStats,
     equippedBodyArmor: inventoryLayer.equippedBodyArmor,
     equippedShield: inventoryLayer.equippedShield,
     weaponProficiencies: inventoryLayer.weaponProficiencies,

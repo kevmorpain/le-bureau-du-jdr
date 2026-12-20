@@ -4,6 +4,7 @@ import { reduceDice } from '~~/shared/rules/spellPoints'
 import { resolveAttackCount, resolveDamageDie, resolveHealDie, type CastLevels } from '~~/shared/rules/spellScaling'
 import { weaponCategoryLabels, weaponPropertyLabels } from '~~/shared/utils/item'
 import { isWaitingForAttack, needsToAct, type PlayCard, type PlayTurn } from '~/utils/playCards'
+import { UNARMED_ENTRY_ID } from '~~/shared/rules/martialArts'
 import { hasSpellComponent } from '~/utils/spellComponents'
 import type { WeaponStats } from './useCharacterInventory'
 import type { CharacterSpellWithSpell, SlotType } from './useCharacterSpells'
@@ -57,7 +58,7 @@ export interface PlaySlotOption {
   effect: string
 }
 
-export type PlayActionKey = `use-upgrade-${number}` | 'cast-slot' | 'cast-cantrip' | 'cast-arcanum' | 'cast-ritual' | 'spell-damage' | 'attack' | 'damage' | 'offhand-damage' | 'use' | 'open-reserve' | 'activate' | 'end'
+export type PlayActionKey = `use-upgrade-${number}` | 'cast-slot' | 'cast-cantrip' | 'cast-arcanum' | 'cast-ritual' | 'spell-damage' | 'attack' | 'bonus-attack' | 'damage' | 'offhand-damage' | 'use' | 'open-reserve' | 'activate' | 'end'
 
 // Rolled after the fact, or undoing something: never blocked by a condition.
 const FREE_ACTIONS: readonly PlayActionKey[] = ['spell-damage', 'damage', 'end']
@@ -147,7 +148,7 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
 
   const getWeaponDamage = (weapon: WeaponStats): string => {
     const { damageDice, damageBonus } = getWeaponAttack(weapon)
-    return `${damageDice}${formatBonus(damageBonus)} ${t(`damage_types.${weapon.damageType}`, 1)}`
+    return `${damageDice ? `${damageDice}${formatBonus(damageBonus)}` : damageBonus} ${t(`damage_types.${weapon.damageType}`, 1)}`
   }
 
   const getWeaponBreakdown = (weapon: WeaponStats): string => {
@@ -417,7 +418,8 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
       case 'weapon':
         return [
           { key: 'attack', label: t('sheet.play.actions.attack'), detail: formatModifier(getWeaponAttack(source.weapon).attackBonus), variant: 'primary', isDisabled: !card.isAvailable },
-          { key: 'damage', label: t('sheet.play.actions.damage'), variant: 'secondary', isDisabled: false },
+          ...(getWeaponAttack(source.weapon).damageDice ? [{ key: 'damage' as const, label: t('sheet.play.actions.damage'), variant: 'secondary' as const, isDisabled: false }] : []),
+          ...(source.weapon.hasMartialArts && source.weapon.entryId === UNARMED_ENTRY_ID ? [{ key: 'bonus-attack' as const, label: t('sheet.play.actions.bonus_attack'), detail: formatModifier(source.weapon.attackBonus), variant: 'secondary' as const, isDisabled: false }] : []),
           ...(source.weapon.isLight && !source.weapon.throwing ? [{ key: 'offhand-damage' as const, label: t('sheet.play.actions.offhand_damage'), detail: `${source.weapon.damageDice}${formatBonus(source.weapon.damageBonusOffhand)}`, variant: 'secondary' as const, isDisabled: false }] : []),
         ]
       case 'feature':
@@ -455,6 +457,10 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
     getAllActions(card, source, slot, isInCombat).map((action) => {
       if (blockedBy && needsToAct(card) && !FREE_ACTIONS.includes(action.key)) return { ...action, detail: blockedBy, isDisabled: true }
       if (isWaitingForAttack(card, turn)) return { ...action, detail: t('sheet.play.after_attack'), isDisabled: true }
+      if (action.key === 'bonus-attack' && turn) {
+        if (turn.spentCosts.includes('bonus')) return { ...action, isDisabled: true }
+        if (!turn.hasTakenAttackAction) return { ...action, detail: t('sheet.play.after_attack'), isDisabled: true }
+      }
       return action
     })
 

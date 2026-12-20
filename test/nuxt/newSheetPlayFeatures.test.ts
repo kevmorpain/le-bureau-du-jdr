@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { readBody } from 'h3'
 import { clearNuxtData } from '#app'
@@ -67,19 +67,22 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+const rageCard = (wrapper: VueWrapper) =>
+  wrapper.findAll('button.play-card').find(card => card.text().includes('Rage'))!
+
 describe('nouvelle fiche — vue En jeu, capacités', () => {
   it('les emplacements de pacte, le compte des manifestations et les Arcanum ne deviennent pas des cartes', async () => {
     const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
     await flushPromises()
 
-    expect(wrapper.findAll('.play-card__name').map(name => name.text())).toEqual(['Rage'])
+    expect(wrapper.findAll('.play-card__name').map(name => name.text())).toEqual(['Mains nues', 'Rage'])
   })
 
   it('une capacité qui s\'active (Rage) s\'active depuis le tiroir et dépense sa réserve', async () => {
     const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
     await flushPromises()
 
-    await wrapper.get('button.play-card').trigger('click')
+    await rageCard(wrapper).trigger('click')
     const drawer = wrapper.get('aside.drawer')
     expect(drawer.text()).toContain('3 sur 3 · Repos long')
 
@@ -95,13 +98,13 @@ describe('nouvelle fiche — vue En jeu, capacités', () => {
     useCombatTracker(SHEET_ID).start({ total: 12, natural: 10 })
     const wrapper = await mountSuspended(NewSheetPage, { route: `/characters/${SHEET_ID}` })
     await flushPromises()
-    expect(wrapper.get('button.play-card').classes()).not.toContain('play-card--spent')
+    expect(rageCard(wrapper).classes()).not.toContain('play-card--spent')
 
-    await wrapper.get('button.play-card').trigger('click')
+    await rageCard(wrapper).trigger('click')
     await wrapper.get('aside.drawer').findAll('button').find(button => button.text().startsWith('Activer'))!.trigger('click')
-    await vi.waitFor(() => expect(wrapper.get('button.play-card').classes()).toContain('play-card--spent'))
+    await vi.waitFor(() => expect(rageCard(wrapper).classes()).toContain('play-card--spent'))
 
     await wrapper.findAll('button').find(button => button.text() === 'Disponibles')!.trigger('click')
-    expect(wrapper.findAll('.play-card__name')).toEqual([])
+    expect(wrapper.findAll('.play-card__name').map(name => name.text())).toEqual(['Mains nues'])
   })
 })

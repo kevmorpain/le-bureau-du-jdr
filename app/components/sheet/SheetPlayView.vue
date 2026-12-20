@@ -438,6 +438,11 @@ const handleAction = (key: PlayActionKey) => {
       recordAttack(attackCost.value, source.weapon.attacksPerAction)
       recordLastAttack()
     }
+  } else if (key === 'bonus-attack') {
+    if (rollAttack(card.id)) {
+      spendAction('bonus')
+      recordLastAttack()
+    }
   } else if (key === 'damage') rollDamage(card.id)
   else if (key === 'offhand-damage') {
     rollOffhandDamage(card.id)

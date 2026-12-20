@@ -154,6 +154,8 @@ export type Effect
     | { type: 'melee_strength_damage_bonus', value: { amount: Formula } }
     // Taille du dé de la réserve (Inspiration bardique : d6 → d12).
     | { type: 'resource_die', value: { sides: Formula } }
+    // Unarmed strikes and monk weapons: Dexterity instead of Strength, and this die instead of their own (Martial Arts).
+    | { type: 'martial_arts', value: { die: Formula } }
     // À chaque repos du type indiqué, la réserve regagne `amount` points dépensés (ou tous).
     | { type: 'resource_regain', value: { resource: ResourceKey, amount: number | 'all', on: RechargeType } }
     // Dégâts bonus payés par un emplacement de sort (Châtiment divin) : `baseDice` pour un emplacement de

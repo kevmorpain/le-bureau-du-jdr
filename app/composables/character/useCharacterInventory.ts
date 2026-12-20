@@ -10,6 +10,7 @@ import { canAttune } from '~~/shared/rules/attunement'
 import { pactWeaponBonus, type PactWeaponBonus } from '~~/shared/rules/pactWeapon'
 import type { RollSource } from '~~/shared/rules/rolls'
 import { rangeRollSources, type RangeChoice } from '~~/shared/rules/weaponRange'
+import { UNARMED_ENTRY_ID, UNARMED_STRIKE, isMonkWeapon, martialArtsApplies, withMartialArtsDie } from '~~/shared/rules/martialArts'
 import { AMMUNITION_LABELS, ammunitionAvailable, stackToSpend, type AmmunitionStack, type AmmunitionType } from '~~/shared/rules/ammunition'
 import { withProficiencyOverrides, type ProficiencyOverrideRow } from '~~/shared/rules/proficiencyOverrides'
 import { useWeaponRange } from './useWeaponRange'
@@ -118,6 +119,18 @@ export interface WeaponStats {
   attacksPerAction: number
   // Munition tirée à chaque attaque ; null sans propriété munitions, si le type n'est pas renseigné (arme sur mesure) ou si la fiche ne décompte pas les munitions.
   ammunition: { type: AmmunitionType, label: string, available: number } | null
+  hasMartialArts: boolean
+}
+
+interface WeaponEntry {
+  entryId: number
+  name: string
+  properties: WeaponProperties
+  isProficient: boolean
+  magicBonus: number
+  usingTwoHanded: boolean
+  isPactWeapon: boolean
+  itemDamageDice: ClassTraits['weaponDamageDice']
 }
 
 export interface ArmorClassBreakdown {
@@ -142,6 +155,7 @@ export const useCharacterInventory = (
     ammunitionTracked?: ComputedRef<boolean>
   },
 ) => {
+  const { t } = useNuxtApp().$i18n
   const characterId = computed(() => characterSheet?.value?.id)
   const weaponRange = useWeaponRange(characterSheet?.value?.id)
   const { offlineMutate } = useOfflineMutation(() => characterId.value ?? 0)
@@ -334,144 +348,179 @@ export const useCharacterInventory = (
     }),
   )
 
+  const martialArtsDie = computed(() => {
+    const die = deps?.classTraits?.value.martialArtsDie ?? null
+    return martialArtsApplies(die, { body: !!equippedBodyArmor.value, shield: !!equippedShield.value }) ? die : null
+  })
+
+  const toWeaponStats = (entry: WeaponEntry): WeaponStats => {
+    const props = entry.properties
+    const martialDie = martialArtsDie.value !== null && (entry.entryId === UNARMED_ENTRY_ID || isMonkWeapon(entry.name, props)) ? martialArtsDie.value : null
+    const propList = props.weapon_properties
+    const isFinesse = propList.includes('finesse')
+    const isLight = propList.includes('light')
+    const isHeavy = propList.includes('heavy')
+    const isTwoHanded = propList.includes('two_handed')
+    const isLoading = propList.includes('loading')
+    const isVersatile = propList.includes('versatile')
+    const isThrown = propList.includes('thrown')
+    const isRanged = props.weapon_category.endsWith('ranged')
+    const strMod = deps?.abilityModifiers.value.str ?? 0
+    const dexMod = deps?.abilityModifiers.value.dex ?? 0
+    const profBonus = deps?.proficiencyBonus.value ?? 2
+    const proficient = entry.isProficient
+    const usesFinesse = isFinesse || martialDie !== null
+
+    const abilityMod = usesFinesse
+      ? Math.max(strMod, dexMod)
+      : isRanged ? dexMod : strMod
+
+    const styles = fightingStyleKinds.value
+    const archeryBonus = archeryAttackBonus(styles, isRanged)
+    const duelingBonus = duelingDamageBonus(styles, {
+      isMelee: !isRanged && entry.entryId !== UNARMED_ENTRY_ID,
+      isTwoHanded,
+      usingTwoHanded: entry.usingTwoHanded,
+      equippedWeaponCount: equippedWeapons.value.length,
+    })
+
+    const attackParts = weaponBonusParts(bonusSources.value, 'attack', { isRanged })
+    const damageParts = [
+      ...(props.damage_dice || martialDie !== null ? [] : [{ label: entry.name, amount: 1 }]),
+      ...weaponBonusParts(bonusSources.value, 'damage', { isRanged }),
+    ]
+    const effectAttackBonus = sumBonusParts(attackParts)
+    const effectDamageBonus = sumBonusParts(damageParts)
+
+    const attackBonus = abilityMod + (proficient ? profBonus : 0) + entry.magicBonus + archeryBonus + effectAttackBonus
+    // Rage : le bonus vaut pour une attaque de corps à corps avec une arme utilisant la Force.
+    const usesStrength = !isRanged && strMod >= (usesFinesse ? dexMod : strMod)
+    const rageBonus = usesStrength ? deps?.classTraits?.value.meleeStrengthDamageBonus ?? 0 : 0
+    const damageBonus = abilityMod + entry.magicBonus + duelingBonus + rageBonus + effectDamageBonus
+    // Dégâts main secondaire : normalement sans modificateur (sauf négatif, règle PHB) ; le
+    // style Combat à deux armes ajoute le modificateur de caractéristique.
+    const offhandMod = twoWeaponOffhandUsesAbilityMod(styles) ? abilityMod : (abilityMod < 0 ? abilityMod : 0)
+    const damageBonusOffhand = offhandMod + entry.magicBonus + rageBonus + effectDamageBonus
+
+    const weaponDice = isVersatile && entry.usingTwoHanded
+      ? props.versatile_damage ?? props.damage_dice
+      : props.damage_dice
+    const damageDice = martialDie === null ? weaponDice : withMartialArtsDie(weaponDice, martialDie)
+
+    const warnings: string[] = []
+    const attackRollSources: RollSource[] = []
+    // Codes de taille EN BASE (T/S/M/L/H/G) — les littéraux FR « P »/« TP » ne matchaient jamais.
+    if (isHeavy && hasHeavyWeaponDisadvantage(speciesSize.value)) {
+      warnings.push('Désavantage : arme lourde + Petite taille')
+      attackRollSources.push({ label: 'Arme lourde + Petite taille', mode: 'disadvantage' })
+    }
+    if (isTwoHanded && equippedShield.value) {
+      warnings.push('Impossible d\'utiliser cette arme avec un bouclier équipé')
+    }
+    if (isLoading) {
+      warnings.push('Une attaque par action quel que soit le nombre d\'attaques disponibles')
+    }
+    const ammunitionType = propList.includes('ammunition') && (deps?.ammunitionTracked?.value ?? true) ? props.ammunition_type ?? null : null
+    const ammunition = ammunitionType
+      ? { type: ammunitionType, label: AMMUNITION_LABELS[ammunitionType], available: ammunitionAvailable(ammunitionStacks.value, ammunitionType) }
+      : null
+    if (ammunition?.available === 0) {
+      warnings.push(`Plus de ${ammunition.label} : impossible de tirer`)
+    }
+
+    let rangeText: string | null = null
+    if (props.range && (isRanged || isThrown)) {
+      rangeText = `${props.range.normal} m / ${props.range.long} m`
+    }
+
+    // Une arme de corps à corps à lancer garde son attaque de mêlée ; le lancer est une attaque à distance à part,
+    // menée avec la même caractéristique mais sans les bonus propres au corps à corps (Rage, Duel, Archerie).
+    const canThrow = isThrown && !isRanged
+    const rangeChoice = isRanged || canThrow ? weaponRange.choiceOf(entry.entryId) : null
+    const rangeSources = rangeChoice ? rangeRollSources(rangeChoice) : []
+    const throwAttackParts = canThrow ? weaponBonusParts(bonusSources.value, 'attack', { isRanged: true }) : []
+    const throwDamageParts = canThrow ? weaponBonusParts(bonusSources.value, 'damage', { isRanged: true }) : []
+    const thrown: ThrownStats | null = canThrow
+      ? {
+          attackBonus: abilityMod + (proficient ? profBonus : 0) + entry.magicBonus + sumBonusParts(throwAttackParts),
+          damageDice: martialDie === null ? props.damage_dice : withMartialArtsDie(props.damage_dice, martialDie),
+          damageBonus: abilityMod + entry.magicBonus + sumBonusParts(throwDamageParts),
+          attackRollSources: [...attackRollSources, ...rangeSources],
+          attackParts: throwAttackParts,
+          damageParts: throwDamageParts,
+        }
+      : null
+
+    return {
+      entryId: entry.entryId,
+      name: entry.name,
+      attackBonus,
+      damageDice,
+      damageBonus,
+      damageBonusOffhand,
+      damageType: props.damage_type,
+      properties: propList,
+      versatileDamage: props.versatile_damage,
+      isVersatile,
+      isLight,
+      usingTwoHanded: entry.usingTwoHanded,
+      warnings,
+      isRanged,
+      usesStrength,
+      attackRollSources: isRanged ? [...attackRollSources, ...rangeSources] : attackRollSources,
+      rangeText,
+      rangeChoice,
+      thrown,
+      throwing: thrown !== null && weaponRange.isThrowing(entry.entryId),
+      magicBonus: entry.magicBonus,
+      isProficient: proficient,
+      rageBonus,
+      ability: usesFinesse ? (dexMod > strMod ? 'dex' : 'str') : isRanged ? 'dex' : 'str',
+      abilityModifier: abilityMod,
+      proficiencyBonus: proficient ? profBonus : 0,
+      archeryBonus,
+      duelingBonus,
+      attackParts,
+      damageParts,
+      extraDamageDice: [
+        ...(deps?.classTraits?.value.weaponDamageDice ?? [])
+          .filter(d => damageDiceAppliesToWeapon(d.weapons, { isRanged, isFinesse })),
+        ...entry.itemDamageDice,
+      ],
+      extraDamageFixed: entry.isPactWeapon ? pactWeapon.value.extraDamage : [],
+      attacksPerAction: Math.max(deps?.classTraits?.value.attacksPerAction ?? 1, entry.isPactWeapon ? pactWeapon.value.attacksPerAction : 1),
+      ammunition,
+      hasMartialArts: martialDie !== null,
+    }
+  }
+
   const equippedWeaponStats = computed<WeaponStats[]>(() =>
     equippedWeapons.value
-      .filter(e => e.item)
-      .map((entry) => {
-        const item = entry.item!
-        const props = item.properties as WeaponProperties
-        const propList = props.weapon_properties
-        const isFinesse = propList.includes('finesse')
-        const isLight = propList.includes('light')
-        const isHeavy = propList.includes('heavy')
-        const isTwoHanded = propList.includes('two_handed')
-        const isLoading = propList.includes('loading')
-        const isVersatile = propList.includes('versatile')
-        const isThrown = propList.includes('thrown')
-        const isRanged = props.weapon_category.endsWith('ranged')
-        const strMod = deps?.abilityModifiers.value.str ?? 0
-        const dexMod = deps?.abilityModifiers.value.dex ?? 0
-        const profBonus = deps?.proficiencyBonus.value ?? 2
-        const proficient = isWeaponProficient(item)
-
-        const abilityMod = isFinesse
-          ? Math.max(strMod, dexMod)
-          : isRanged ? dexMod : strMod
-
-        const styles = fightingStyleKinds.value
-        const archeryBonus = archeryAttackBonus(styles, isRanged)
-        const duelingBonus = duelingDamageBonus(styles, {
-          isMelee: !isRanged,
-          isTwoHanded,
-          usingTwoHanded: entry.usingTwoHanded ?? false,
-          equippedWeaponCount: equippedWeapons.value.length,
-        })
-
-        const attackParts = weaponBonusParts(bonusSources.value, 'attack', { isRanged })
-        const damageParts = weaponBonusParts(bonusSources.value, 'damage', { isRanged })
-        const effectAttackBonus = sumBonusParts(attackParts)
-        const effectDamageBonus = sumBonusParts(damageParts)
-
-        const attackBonus = abilityMod + (proficient ? profBonus : 0) + (entry.magicBonus ?? 0) + archeryBonus + effectAttackBonus
-        // Rage : le bonus vaut pour une attaque de corps à corps avec une arme utilisant la Force.
-        const usesStrength = !isRanged && strMod >= (isFinesse ? dexMod : strMod)
-        const rageBonus = usesStrength ? deps?.classTraits?.value.meleeStrengthDamageBonus ?? 0 : 0
-        const damageBonus = abilityMod + (entry.magicBonus ?? 0) + duelingBonus + rageBonus + effectDamageBonus
-        // Dégâts main secondaire : normalement sans modificateur (sauf négatif, règle PHB) ; le
-        // style Combat à deux armes ajoute le modificateur de caractéristique.
-        const offhandMod = twoWeaponOffhandUsesAbilityMod(styles) ? abilityMod : (abilityMod < 0 ? abilityMod : 0)
-        const damageBonusOffhand = offhandMod + (entry.magicBonus ?? 0) + rageBonus + effectDamageBonus
-
-        const damageDice = isVersatile && entry.usingTwoHanded
-          ? props.versatile_damage ?? props.damage_dice
-          : props.damage_dice
-
-        const warnings: string[] = []
-        const attackRollSources: RollSource[] = []
-        // Codes de taille EN BASE (T/S/M/L/H/G) — les littéraux FR « P »/« TP » ne matchaient jamais.
-        if (isHeavy && hasHeavyWeaponDisadvantage(speciesSize.value)) {
-          warnings.push('Désavantage : arme lourde + Petite taille')
-          attackRollSources.push({ label: 'Arme lourde + Petite taille', mode: 'disadvantage' })
-        }
-        if (isTwoHanded && equippedShield.value) {
-          warnings.push('Impossible d\'utiliser cette arme avec un bouclier équipé')
-        }
-        if (isLoading) {
-          warnings.push('Une attaque par action quel que soit le nombre d\'attaques disponibles')
-        }
-        const ammunitionType = propList.includes('ammunition') && (deps?.ammunitionTracked?.value ?? true) ? props.ammunition_type ?? null : null
-        const ammunition = ammunitionType
-          ? { type: ammunitionType, label: AMMUNITION_LABELS[ammunitionType], available: ammunitionAvailable(ammunitionStacks.value, ammunitionType) }
-          : null
-        if (ammunition?.available === 0) {
-          warnings.push(`Plus de ${ammunition.label} : impossible de tirer`)
-        }
-
-        let rangeText: string | null = null
-        if (props.range && (isRanged || isThrown)) {
-          rangeText = `${props.range.normal} m / ${props.range.long} m`
-        }
-
-        // Une arme de corps à corps à lancer garde son attaque de mêlée ; le lancer est une attaque à distance à part,
-        // menée avec la même caractéristique mais sans les bonus propres au corps à corps (Rage, Duel, Archerie).
-        const canThrow = isThrown && !isRanged
-        const rangeChoice = isRanged || canThrow ? weaponRange.choiceOf(entry.id) : null
-        const rangeSources = rangeChoice ? rangeRollSources(rangeChoice) : []
-        const throwAttackParts = canThrow ? weaponBonusParts(bonusSources.value, 'attack', { isRanged: true }) : []
-        const throwDamageParts = canThrow ? weaponBonusParts(bonusSources.value, 'damage', { isRanged: true }) : []
-        const thrown: ThrownStats | null = canThrow
-          ? {
-              attackBonus: abilityMod + (proficient ? profBonus : 0) + (entry.magicBonus ?? 0) + sumBonusParts(throwAttackParts),
-              damageDice: props.damage_dice,
-              damageBonus: abilityMod + (entry.magicBonus ?? 0) + sumBonusParts(throwDamageParts),
-              attackRollSources: [...attackRollSources, ...rangeSources],
-              attackParts: throwAttackParts,
-              damageParts: throwDamageParts,
-            }
-          : null
-
-        return {
-          entryId: entry.id,
-          name: item.name,
-          attackBonus,
-          damageDice,
-          damageBonus,
-          damageBonusOffhand,
-          damageType: props.damage_type,
-          properties: propList,
-          versatileDamage: props.versatile_damage,
-          isVersatile,
-          isLight,
-          usingTwoHanded: entry.usingTwoHanded ?? false,
-          warnings,
-          isRanged,
-          usesStrength,
-          attackRollSources: isRanged ? [...attackRollSources, ...rangeSources] : attackRollSources,
-          rangeText,
-          rangeChoice,
-          thrown,
-          throwing: thrown !== null && weaponRange.isThrowing(entry.id),
-          magicBonus: entry.magicBonus ?? 0,
-          isProficient: proficient,
-          rageBonus,
-          ability: isFinesse ? (dexMod > strMod ? 'dex' : 'str') : isRanged ? 'dex' : 'str',
-          abilityModifier: abilityMod,
-          proficiencyBonus: proficient ? profBonus : 0,
-          archeryBonus,
-          duelingBonus,
-          attackParts,
-          damageParts,
-          extraDamageDice: [
-            ...(deps?.classTraits?.value.weaponDamageDice ?? [])
-              .filter(d => damageDiceAppliesToWeapon(d.weapons, { isRanged, isFinesse })),
-            ...(isItemActive(entry) ? itemWeaponDamageDice(item.effects ?? []) : []),
-          ],
-          extraDamageFixed: entry.isPactWeapon ? pactWeapon.value.extraDamage : [],
-          attacksPerAction: Math.max(deps?.classTraits?.value.attacksPerAction ?? 1, entry.isPactWeapon ? pactWeapon.value.attacksPerAction : 1),
-          ammunition,
-        }
-      }),
+      .filter(entry => entry.item)
+      .map(entry => toWeaponStats({
+        entryId: entry.id,
+        name: entry.item!.name,
+        properties: entry.item!.properties as WeaponProperties,
+        isProficient: isWeaponProficient(entry.item!),
+        magicBonus: entry.magicBonus ?? 0,
+        usingTwoHanded: entry.usingTwoHanded ?? false,
+        isPactWeapon: entry.isPactWeapon,
+        itemDamageDice: isItemActive(entry) ? itemWeaponDamageDice(entry.item!.effects ?? []) : [],
+      })),
   )
+
+  const unarmedStrikeStats = computed<WeaponStats>(() => toWeaponStats({
+    entryId: UNARMED_ENTRY_ID,
+    name: t('weapon_attack.unarmed'),
+    properties: UNARMED_STRIKE,
+    isProficient: true,
+    magicBonus: 0,
+    usingTwoHanded: false,
+    isPactWeapon: false,
+    itemDamageDice: [],
+  }))
+
+  const attackStats = computed(() => [...equippedWeaponStats.value, unarmedStrikeStats.value])
 
   // ─── Mutations ────────────────────────────────────────────────────────────
 
@@ -615,6 +664,7 @@ export const useCharacterInventory = (
     armorSpellcastingWarning,
     armorStealthDisadvantage,
     equippedWeaponStats,
+    attackStats,
     addItem,
     removeItem,
     updateEntry,

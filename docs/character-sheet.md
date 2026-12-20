@@ -23,7 +23,7 @@ gestes passent par `useSpellCasting` (lancement, emplacement, Arcanum, rituel, j
 `useSlotDamage` (Châtiment divin), `useClassResources`. Les options d'une arme (mêlée ou lancer, distance, deux mains, dés en
 plus, Châtiment, coût de l'attaque) sont dans `SheetWeaponOptions` ; après une attaque, `SheetAttackSpends` propose ce qu'elle peut
 encore payer (manœuvres, Frappe étourdissante, Frappe guidée : [D52](decisions.md#d52)). Une dépense nommée d'une réserve qui est
-une action (Déluge de coups) a sa carte. En combat, l'action utilisée se coche et les attaques de
+une action (Déluge de coups) a sa carte. Les mains nues ont leur carte, avec l'attaque bonus d'Arts martiaux ([D53](decisions.md#d53)). En combat, l'action utilisée se coche et les attaques de
 l'action Attaquer se comptent (`useCombatTracker`) ; un état qui empêche d'agir grise les cartes et bloque leurs actions
 ([D41](decisions.md#d41)). Les emplacements sont ceux que la page fournit (`provide('spellSlots')`).
 Un lanceur à points choisit le niveau de lancement et son paiement (points ou utilisation gratuite,

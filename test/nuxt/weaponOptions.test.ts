@@ -11,6 +11,7 @@ import { useCharacterSheet } from '../../app/composables/useCharacterSheet'
 import { barbareFeatures } from '../../server/db/seeds/data/barbare'
 import { guerrierFeatures } from '../../server/db/seeds/data/guerrier'
 import { itemsData } from '../../server/db/seeds/data/items'
+import { moineFeatures } from '../../server/db/seeds/data/moine'
 import { paladinFeatures } from '../../server/db/seeds/data/paladin'
 import { roublardFeatures } from '../../server/db/seeds/data/roublard'
 import { warlockInvocationFeatures } from '../../server/db/seeds/data/warlock_invocations'
@@ -58,7 +59,7 @@ const build = async (
   await mountSuspended(defineComponent({
     setup() {
       sheet = useCharacterSheet(characterSheet)
-      attacks = useWeaponAttacks({ equippedWeaponStats: sheet.equippedWeaponStats, spendAmmunition: sheet.spendAmmunition, roll })
+      attacks = useWeaponAttacks({ attackStats: sheet.attackStats, spendAmmunition: sheet.spendAmmunition, roll })
       return () => h('div')
     },
   }))
@@ -208,6 +209,48 @@ describe('Attaque sournoise', () => {
   ])('dernier jet d\'attaque $attackMode : $text', async ({ attackMode, text }) => {
     const { weapon } = await rogue(5, 'Rapière')
     expect((await mountOptions(weapon(), { attackMode })).text()).toContain(text)
+  })
+})
+
+describe('mains nues et arts martiaux', () => {
+  const unarmed = (sheet: ReturnType<typeof useCharacterSheet>) => sheet.attackStats.value.find(stats => stats.name === 'Mains nues')!
+  const monk = (level: number, items: ReturnType<typeof seeded>[] = []) =>
+    build('Moine', level, [featureRow(named(moineFeatures, 'Arts martiaux'), CLASS_ID)], items, { baseAbilityScores: abilityScores({ str: 10, dex: 18 }) })
+
+  it('sans Arts martiaux : 1 + Force, contondant, maîtrisé, sans dé à lancer', async () => {
+    const { sheet } = await build('Guerrier', 5, [], [], { baseAbilityScores: abilityScores({ str: 16 }) })
+    expect(unarmed(sheet)).toMatchObject({ attackBonus: 6, damageDice: '', damageBonus: 4, damageType: 'bludgeoning', duelingBonus: 0, hasMartialArts: false })
+    expect(unarmed(sheet).damageParts).toEqual([{ label: 'Mains nues', amount: 1 }])
+  })
+
+  it.each([
+    { level: 1, dice: '1d4' },
+    { level: 5, dice: '1d6' },
+    { level: 11, dice: '1d8' },
+    { level: 17, dice: '1d10' },
+  ])('moine niveau $level : $dice et la Dextérité', async ({ level, dice }) => {
+    const { sheet, attacks, roll } = await monk(level)
+    expect(unarmed(sheet)).toMatchObject({ damageDice: dice, damageBonus: 4, ability: 'dex', hasMartialArts: true })
+    attacks.rollDamage(unarmed(sheet).entryId)
+    expect(roll).toHaveBeenLastCalledWith('Dégâts — Mains nues', 4, Number(dice.slice(2)), 1, { damage: { weaponDie: { melee: true } } })
+  })
+
+  it('arme de moine : la Dextérité, et le dé d\'arts martiaux s\'il est plus gros', async () => {
+    const { weapon } = await monk(11, [seeded('Bâton'), seeded('Épée courte'), seeded('Massue'), seeded('Arc court')])
+    expect(weapon('Bâton')).toMatchObject({ damageDice: '1d8', ability: 'dex', hasMartialArts: true })
+    expect(weapon('Épée courte')).toMatchObject({ damageDice: '1d8', hasMartialArts: true })
+    expect(weapon('Massue')).toMatchObject({ damageDice: '1d8', ability: 'str', hasMartialArts: false })
+    expect(weapon('Arc court')).toMatchObject({ damageDice: '1d6', hasMartialArts: false })
+  })
+
+  it('le dé de l\'arme reste s\'il est plus gros', async () => {
+    const { weapon } = await monk(1, [seeded('Bâton')])
+    expect(weapon('Bâton').damageDice).toBe('1d6')
+  })
+
+  it.each(['Armure de cuir', 'Bouclier'])('avec %s : plus d\'arts martiaux', async (armor) => {
+    const { sheet } = await monk(5, [seeded(armor)])
+    expect(unarmed(sheet)).toMatchObject({ damageDice: '', damageBonus: 1, ability: 'str', hasMartialArts: false })
   })
 })
 

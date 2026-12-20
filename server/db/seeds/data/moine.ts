@@ -15,6 +15,8 @@ export const MONK_UNARMORED_MOVEMENT = {
   while: 'no_armor_no_shield' as const,
 }
 
+export const MARTIAL_ARTS_DIE = lookup([4, 4, 4, 4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 10, 10, 10, 10])
+
 export const moineFeatures: FeatureDef[] = [
   {
     name: 'Défense sans armure',
@@ -39,7 +41,7 @@ Vous gagnez les avantages suivants quand vous êtes à mains nues ou que vous ne
     actionType: null,
     rechargeType: null,
     maxUsesFormula: null,
-    effects: [],
+    effects: [{ type: 'martial_arts', value: { die: MARTIAL_ARTS_DIE } }],
   },
   {
     name: 'Ki',

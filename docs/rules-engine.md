@@ -326,7 +326,7 @@ porte la feature (`class_feature` → sa classe, `subclass_feature` → la class
 ses rages sur 3 et son ki sur 5. Les `Formula` des effets ci-dessous s'évaluent de même.
 
 Effets : `extra_attack` (maximum, jamais cumulé), `weapon_damage_dice` (Attaque sournoise, Châtiment divin amélioré),
-`melee_strength_damage_bonus` (Rage, en `whileActive`), `resource_die` (dé d'Inspiration), `resource_regain` (regain au repos,
+`melee_strength_damage_bonus` (Rage, en `whileActive`), `resource_die` (dé d'Inspiration), `martial_arts` (dé et Dextérité des mains nues et des armes de moine, [D53](./decisions.md#d53)), `resource_regain` (regain au repos,
 partiel ou total), `slot_damage_dice` (Châtiment divin), `beast_shape` / `beast_shape_challenge` (Forme sauvage, Cercle de la lune).
 Les dérivations pures — `deriveClassTraits`, `resourceGroups`, `restRecovery` — sont dans `shared/rules/classResources.ts`
 (client **et** serveur : le repos lit la même règle) ; conversion de points de sorcellerie et coûts dans `shared/rules/sorcery.ts`.

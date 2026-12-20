@@ -16,7 +16,7 @@ const URL = `/api/character_sheets/${SHEET_ID}`
 const MONK_ID = 8
 
 const ki = featureRow(named(moineFeatures, 'Ki'), MONK_ID)
-const rows = [ki, featureRow(named(moineFeatures, 'Frappe étourdissante'), MONK_ID)]
+const rows = [ki, featureRow(named(moineFeatures, 'Frappe étourdissante'), MONK_ID), featureRow(named(moineFeatures, 'Arts martiaux'), MONK_ID)]
 
 const featurePuts: unknown[] = []
 
@@ -70,10 +70,10 @@ const mountPage = async () => {
 const cardOf = (wrapper: Awaited<ReturnType<typeof mountPage>>, name: string) =>
   wrapper.findAll('button.play-card').find(card => card.find('.play-card__name').text() === name)!
 
-describe('nouvelle fiche — dépenses de ki en jeu', () => {
+describe('nouvelle fiche — moine en jeu', () => {
   it('les dépenses qui sont des actions bonus ont leur carte ; le Ki et Frappe étourdissante n\'en ont pas', async () => {
     const wrapper = await mountPage()
-    expect(wrapper.findAll('.play-card__name').map(name => name.text())).toEqual(['Défense patiente', 'Déluge de coups', 'Déplacement aérien'])
+    expect(wrapper.findAll('.play-card__name').map(name => name.text())).toEqual(['Mains nues', 'Défense patiente', 'Déluge de coups', 'Déplacement aérien'])
     expect(cardOf(wrapper, 'Défense patiente').text()).toContain('Esquiver')
     expect(cardOf(wrapper, 'Déluge de coups').text()).toContain('Après Attaquer')
   })
@@ -103,5 +103,24 @@ describe('nouvelle fiche — dépenses de ki en jeu', () => {
     await flushPromises()
     expect(cardOf(wrapper, 'Déluge de coups').classes()).not.toContain('play-card--spent')
     expect(use().attributes('disabled')).toBeUndefined()
+  })
+
+  it('mains nues : le dé d\'arts martiaux, et l\'attaque bonus après l\'action Attaquer', async () => {
+    const tracker = useCombatTracker(SHEET_ID)
+    tracker.start({ total: 12, natural: 10 })
+    const wrapper = await mountPage()
+    expect(cardOf(wrapper, 'Mains nues').text()).toContain('1d6 + 4 contondant')
+
+    await cardOf(wrapper, 'Mains nues').trigger('click')
+    const action = (label: string) => wrapper.get('aside.drawer').findAll('button').find(button => button.text().startsWith(label))!
+    expect(action('Attaque bonus').attributes('disabled')).toBeDefined()
+
+    await action('Attaquer').trigger('click')
+    await flushPromises()
+    expect(action('Attaque bonus').attributes('disabled')).toBeUndefined()
+    await action('Attaque bonus').trigger('click')
+    await flushPromises()
+    expect(tracker.usedActions.value.bonus_action).toBe(true)
+    expect(action('Attaque bonus').attributes('disabled')).toBeDefined()
   })
 })
