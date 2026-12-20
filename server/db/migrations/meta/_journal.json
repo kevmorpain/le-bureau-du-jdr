@@ -1401,6 +1401,13 @@
       "when": 1798591200000,
       "tag": "0199_martial_arts_die",
       "breakpoints": true
+    },
+    {
+      "idx": 200,
+      "version": "6",
+      "when": 1798677600000,
+      "tag": "0200_healing_potions",
+      "breakpoints": true
     }
   ]
 }

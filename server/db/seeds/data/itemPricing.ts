@@ -81,6 +81,7 @@ export const itemPricing: Record<string, ItemPricing> = {
   'Lanterne à capote': p(1000, 500),
   'Huile (flasque)': p(500, 10),
   'Trousse de soins': p(1500, 500),
+  'Potion de guérison': p(250, 5000),
   'Carquois': p(500, 100),
   'Gourde (pleine)': p(2500, 20),
   'Boite d\'allume-feu': p(500, 50),
