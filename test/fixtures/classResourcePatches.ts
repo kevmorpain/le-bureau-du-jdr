@@ -1,3 +1,4 @@
+import type { FeatureMeta } from '../../server/db/schema/features'
 import type { FeatureDef, SubclassDef } from '../../server/db/seeds/lib/seedClass'
 import { barbareFeatures, barbareName, barbareSubclasses } from '../../server/db/seeds/data/barbare'
 import { bardeFeatures, bardeName, bardeSubclasses } from '../../server/db/seeds/data/barde'
@@ -60,6 +61,23 @@ export const COUNTER_PATCH_KEYS: readonly (readonly [string, string])[] = [
 
 // Dépenses de ki que la migration 0157 ajoute à celles que la 0120 pose sur « Ki ».
 export const LATER_KI_SPENDS = ['Âme de diamant', 'Vide immaculé', 'Projection astrale']
+
+// The seed as it stood before migration 0198: no trigger, Stunning Strike paid as a spend of « Ki », Empty Body under its
+// old name.
+export const beforeSpendTriggers = (name: string, meta: FeatureMeta | null | undefined): FeatureMeta | null => {
+  if (!meta) return null
+  const { trigger: _later, ...rest } = meta
+  if (name === 'Frappe étourdissante') {
+    const { cost: _cost, ...others } = rest
+    return Object.keys(others).length ? others : null
+  }
+  if (name !== 'Ki' || !rest.spends) return rest
+  const spends = rest.spends.map(({ label, amount, minClassLevel }) => ({
+    label: label === 'Désertion de l\'âme' ? 'Vide immaculé' : label, amount, ...(minClassLevel && { minClassLevel }),
+  }))
+  spends.splice(spends.findIndex(s => s.label === 'Âme de diamant'), 0, { label: 'Frappe étourdissante', amount: 1, minClassLevel: 5 })
+  return { ...rest, spends }
+}
 
 const isCounterPatch = (className: string, feature: FeatureDef) =>
   COUNTER_PATCH_KEYS.some(([c, name]) => c === className && name === feature.name)

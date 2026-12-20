@@ -316,6 +316,7 @@ Ce qui s'y ajoute vit dans `features.meta` (`FeatureMeta`) et dans des effets ty
 | `meta.whileActive` + `character_features.active` | effets en vigueur tant que la capacité est active (Rage) ; `suspendedByHeavyArmor` ; un repos (court ou long) y met fin |
 | `meta.endsWhenUnconscious` / `meta.endsWithoutCombat` + `persistentFromClassLevel` / `meta.blocksSpellcasting` | fin de la capacité active à l'inconscience / faute de combat depuis le tour précédent (question posée au « Nouveau tour », levée au niveau indiqué) / sorts interdits tant qu'elle dure (Rage, [D33](./decisions.md#d33)) |
 | `meta.spends` / `meta.cost` | usages décrits en texte et payés par la réserve (ki) / capacités d'une autre feature payées par elle (Métamagie, `spell_level` = niveau du sort ; options de Conduit divin, disciplines élémentaires) ; `cost.upgrades` : versions plus chères, à partir d'un niveau de classe |
+| `meta.trigger` | quand le tiroir d'arme propose le coût (jet d'attaque ou touche), au corps à corps ou non, ce qu'il ajoute et la sauvegarde de la cible ; `shared/rules/attackSpends.ts` ([D52](./decisions.md#d52)). Une dépense nommée qui a un `actionType` a sa carte, `afterAttackAction` la fait attendre l'action Attaquer |
 | `meta.regains` | points que la réserve regagne sur décision du joueur, éventuellement à réserve vide (Perfection de l'être : 4 ki) |
 | `meta.saveDcAbility` | DD de la réserve (DD de ki) |
 | `option_points` | réserve qui ne paye que les options payées par les `spell_points` ; elle part en premier (`getPayingGroups`, `splitPayment`) |

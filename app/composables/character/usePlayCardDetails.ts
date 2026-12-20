@@ -3,7 +3,7 @@ import type { ActionCost } from '~~/shared/rules/actionCost'
 import { reduceDice } from '~~/shared/rules/spellPoints'
 import { resolveAttackCount, resolveDamageDie, resolveHealDie, type CastLevels } from '~~/shared/rules/spellScaling'
 import { weaponCategoryLabels, weaponPropertyLabels } from '~~/shared/utils/item'
-import { needsToAct, type PlayCard } from '~/utils/playCards'
+import { isWaitingForAttack, needsToAct, type PlayCard, type PlayTurn } from '~/utils/playCards'
 import { hasSpellComponent } from '~/utils/spellComponents'
 import type { WeaponStats } from './useCharacterInventory'
 import type { CharacterSpellWithSpell, SlotType } from './useCharacterSpells'
@@ -65,6 +65,7 @@ const FREE_ACTIONS: readonly PlayActionKey[] = ['spell-damage', 'damage', 'end']
 export interface PlayContext {
   blockedBy: string | null
   isInCombat: boolean
+  turn: PlayTurn | null
 }
 
 export interface PlayAction {
@@ -89,7 +90,7 @@ export interface PlayDetail {
   rollTableId: number | null
 }
 
-const isMeleeAttack = (weapon: WeaponStats): boolean => !weapon.isRanged && !weapon.throwing
+export const isMeleeAttack = (weapon: Pick<WeaponStats, 'isRanged' | 'throwing'>): boolean => !weapon.isRanged && !weapon.throwing
 
 export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLevel, classTraits, getFeatureFacts, spellSlots, pointCasting, grantedCasting, spellCasting }: PlayCardDetailsDeps) => {
   const { t } = useI18n()
@@ -206,7 +207,10 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
           ...getWeaponSmites(source.weapon).map(smite => ({ icon: 'note' as const, text: smite.name, damageType: smite.damageType })),
         ]
       default: {
-        if (card.payment) return [{ icon: 'note', text: getPaymentLabel(card.payment) }]
+        if (card.payment) {
+          const note = card.waitsForAttack ? t('sheet.play.after_attack') : card.summary
+          return [{ icon: 'note', text: getPaymentLabel(card.payment) }, ...(note ? [{ icon: 'note' as const, text: note }] : [])]
+        }
         if (card.points) return [{ icon: 'note', text: t('ds.count_of', { value: card.points.remaining, max: card.points.max }) }]
         const recharge = getRechargeLabel(card)
         return recharge && !card.uses ? [{ icon: 'recharge', text: recharge }] : []
@@ -447,10 +451,12 @@ export const usePlayCardDetails = ({ statsForSpell, statsForGrant, characterLeve
     }
   }
 
-  const getActions = (card: PlayCard, source: PlayCardSource, slot: PlaySlotOption | null, { blockedBy, isInCombat }: PlayContext): PlayAction[] =>
-    getAllActions(card, source, slot, isInCombat).map(action => (blockedBy && needsToAct(card) && !FREE_ACTIONS.includes(action.key)
-      ? { ...action, detail: blockedBy, isDisabled: true }
-      : action))
+  const getActions = (card: PlayCard, source: PlayCardSource, slot: PlaySlotOption | null, { blockedBy, isInCombat, turn }: PlayContext): PlayAction[] =>
+    getAllActions(card, source, slot, isInCombat).map((action) => {
+      if (blockedBy && needsToAct(card) && !FREE_ACTIONS.includes(action.key)) return { ...action, detail: blockedBy, isDisabled: true }
+      if (isWaitingForAttack(card, turn)) return { ...action, detail: t('sheet.play.after_attack'), isDisabled: true }
+      return action
+    })
 
   return { getWeaponSmites, getCardFacts, getCardUsesLabel, getDetail, getActions }
 }

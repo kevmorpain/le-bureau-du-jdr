@@ -118,7 +118,7 @@
               :facts="getFacts(card)"
               :uses-label="getCardUsesLabel(card)"
               :is-selected="card.key === selectedKey"
-              :is-blocked="(!!blockedBy && needsToAct(card)) || isSpentThisTurn(card, turn)"
+              :is-blocked="(!!blockedBy && needsToAct(card)) || isSpentThisTurn(card, turn) || isWaitingForAttack(card, turn)"
               @click="handleSelect(card.key)"
             />
           </div>
@@ -173,6 +173,12 @@
           @extra="dice => rollExtraDice(selectedCard!.id, dice)"
           @smite="rollSlotDamage"
         />
+        <SheetAttackSpends
+          :key="selectedSource.weapon.entryId"
+          :character-sheet="characterSheet"
+          :weapon="selectedSource.weapon"
+          :attack="lastAttack"
+        />
       </template>
       <template
         v-else-if="selectedStore"
@@ -200,13 +206,13 @@
 <script lang="ts" setup>
 import type { DsOption } from '~/components/ds/DsSegmented.vue'
 import type { AttackCost } from '~/components/sheet/SheetWeaponOptions.vue'
+import type { AttackRecord } from '~/composables/character/useAttackSpends'
 import type { SlotsByType } from '~/composables/character/useCharacterSpellcasting'
 import { useClassResources } from '~/composables/character/useClassResources'
 import { useCombatTracker } from '~/composables/character/useCombatTracker'
 import type { CharacterSpellWithSpell } from '~/composables/character/useCharacterSpells'
 import { usePlayCardDetails, type PlayActionKey } from '~/composables/character/usePlayCardDetails'
 import { usePlayCards } from '~/composables/character/usePlayCards'
-import { splitPayment } from '~~/shared/rules/classResources'
 import { useGrantedCasting } from '~/composables/character/useGrantedCasting'
 import { usePointCasting } from '~/composables/character/usePointCasting'
 import { usePointStores } from '~/composables/character/usePointStores'
@@ -226,6 +232,7 @@ import {
   filterPlayCards,
   groupPlayCardsByCost,
   isSpentThisTurn,
+  isWaitingForAttack,
   needsToAct,
   type PlayCard,
   type PlayCardKind,
@@ -245,7 +252,7 @@ const {
   resourceGroups, spellcastingBlockedWarning, armorSpellcastingWarning, updateInventoryEntry, blockingConditions, disabledConditions, setConditionDisabled,
   isDying, setThrowing, setRangeChoice, setUsingTwoHanded,
 } = sheet
-const { roll } = useDiceRoller()
+const { roll, rollsEnabled, history } = useDiceRoller()
 const { stores, getStore } = usePointStores(sheet)
 const { getSpellBonuses, getItemsWithoutMaterial, recordCast, getLastCast, rollBonusDamage } = useStoreSpellBonuses({ stores, roll })
 const spellCasting = useSpellCasting(characterSheetRef, { ...sheet, spellSlots, onCast: recordCast })
@@ -257,9 +264,11 @@ const { cards, getSource } = usePlayCards({ ...sheet, spellSlots, spellCasting, 
 const { getCardFacts, getCardUsesLabel, getDetail, getActions, getWeaponSmites } = usePlayCardDetails({ ...sheet, getFeatureFacts, spellSlots, spellCasting, pointCasting, grantedCasting })
 const { rollAttack, rollDamage, rollOffhandDamage, rollExtraDice } = useWeaponAttacks({ ...sheet, roll })
 const { slots, rollSlotDamage } = useSlotDamage({ spellSlots, roll })
-const { remaining, spend, spendParts, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
-const { isActive: isInCombat, spentCosts, attacksLeft, spendAction, recordAttack } = useCombatTracker(characterSheet.id)
-const turn = computed<PlayTurn | null>(() => (isInCombat.value ? { spentCosts: spentCosts.value, attacksLeft: attacksLeft.value } : null))
+const { spend, payTogether, setFeatureSpent, setActive } = useClassResources(characterSheetRef, spellSlots)
+const { isActive: isInCombat, spentCosts, attacksLeft, hasTakenAttackAction, spendAction, recordAttack } = useCombatTracker(characterSheet.id)
+const turn = computed<PlayTurn | null>(() => (isInCombat.value
+  ? { spentCosts: spentCosts.value, attacksLeft: attacksLeft.value, hasTakenAttackAction: hasTakenAttackAction.value }
+  : null))
 const { openReserve } = useSheetWindows(characterSheetRef)
 
 const liftedConditions = computed(() => disabledConditions.value.filter(condition => conditionMechanics[condition]?.incapacitating))
@@ -322,10 +331,20 @@ const selectedStore = computed(() => (selectedSource.value?.kind === 'feature' ?
 const selectedDetail = computed(() => (selectedCard.value && selectedSource.value ? getDetail(selectedCard.value, selectedSource.value) : null))
 const selectedSlot = computed(() => selectedDetail.value?.slotOptions.find(slot => slot.key === selectedSlotKey.value) ?? null)
 const selectedActions = computed(() => (selectedCard.value && selectedSource.value
-  ? getActions(selectedCard.value, selectedSource.value, selectedSlot.value, { blockedBy: blockedBy.value, isInCombat: isInCombat.value })
+  ? getActions(selectedCard.value, selectedSource.value, selectedSlot.value, { blockedBy: blockedBy.value, isInCombat: isInCombat.value, turn: turn.value })
   : []))
 
 const attackCost = ref<AttackCost>('action')
+const lastAttack = ref<AttackRecord | null>(null)
+
+// `roll` writes its entry first in the history it shares with this view.
+const recordLastAttack = () => {
+  const entry = rollsEnabled.value ? history.entries.value[0] : undefined
+  lastAttack.value = {
+    serial: (lastAttack.value?.serial ?? 0) + 1,
+    roll: entry ? { natural: entry.natural, modifier: entry.modifier, total: entry.result } : null,
+  }
+}
 
 const getDefaultSlotKey = () => selectedDetail.value?.slotOptions.find(slot => slot.isAvailable)?.key ?? null
 
@@ -340,6 +359,7 @@ const handleSelect = (key: string) => {
   resetReduction()
   selectedSlotKey.value = getDefaultSlotKey()
   attackCost.value = 'action'
+  lastAttack.value = null
 }
 
 const damageSpell = ref<CharacterSpellWithSpell | null>(null)
@@ -369,8 +389,7 @@ const handleSetRemaining = async (remaining: number) => {
 const handleUse = async (card: PlayCard, upgradeAmount = 0) => {
   if (card.payment) {
     const groups = card.payment.resources.flatMap(resource => resourceGroups.value.find(({ key }) => key === resource) ?? [])
-    const parts = splitPayment(card.payment.amount + upgradeAmount, groups.map(remaining))
-    if (!parts || !await spendParts(groups, parts)) return
+    if (!await payTogether(groups, card.payment.amount + upgradeAmount)) return
   }
   if (card.uses) await handleSetRemaining(card.uses.remaining - 1)
   spendAction(card.cost)
@@ -415,7 +434,10 @@ const handleAction = (key: PlayActionKey) => {
     return
   }
   if (key === 'attack') {
-    if (source.kind === 'weapon' && rollAttack(card.id)) recordAttack(attackCost.value, source.weapon.attacksPerAction)
+    if (source.kind === 'weapon' && rollAttack(card.id)) {
+      recordAttack(attackCost.value, source.weapon.attacksPerAction)
+      recordLastAttack()
+    }
   } else if (key === 'damage') rollDamage(card.id)
   else if (key === 'offhand-damage') {
     rollOffhandDamage(card.id)

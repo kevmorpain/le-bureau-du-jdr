@@ -1029,6 +1029,35 @@
         "smite": "Châtier",
         "counts_as": "Compte comme"
       },
+      "after_attack": "Après Attaquer",
+      "spends": {
+        "attack_roll": "Jet d'attaque",
+        "d20": "d20 : {n}",
+        "your_d20": "Ton d20",
+        "attack": "attaque {bonus}",
+        "your_die": "{name} : ton d{sides}",
+        "after_d20": "Après avoir vu le d20",
+        "after_table_roll": "Après ton jet sur la table",
+        "on_roll": "{bonus} à ce jet, avant que le MD annonce s'il touche.",
+        "paid": "Payé",
+        "result": "Résultat de l'attaque",
+        "hit": "Touché",
+        "miss": "Raté",
+        "after_hit": "Après avoir touché",
+        "none": "Aucune",
+        "choose_maneuver": "Choisir une manœuvre · une seule · DD {dc}",
+        "choice_blocked": {
+          "used": "Une manœuvre a déjà servi pour cette attaque.",
+          "cannot_pay": "Plus de dé de supériorité."
+        },
+        "roll_die": "Lancer le dé",
+        "pay_cost": "Payer {cost}",
+        "to_damage": "{bonus} aux dégâts.",
+        "save": "Jet de {ability} DD {dc} de la cible, sinon {effect}.",
+        "save_without_dc": "Jet de {ability} de la cible, sinon {effect}.",
+        "rolled_damage": "{name} : {die} → {value}, ajouté aux dégâts.",
+        "table_damage": "{name} : {cost} dépensé. Ajoute ton d{sides} aux dégâts."
+      },
       "lifted": ": désactivé."
     },
     "nav_label": "Vues de la fiche",

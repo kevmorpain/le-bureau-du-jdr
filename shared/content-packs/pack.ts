@@ -230,6 +230,22 @@ export const choiceSchema = z.object({
 
 const spendSchema = z.object({ label: textSchema, amount: positiveIntSchema, minClassLevel: classLevelSchema.optional() }).strict()
 
+const actionTypeSchema = z.enum(['action', 'bonus_action', 'reaction', 'free'])
+
+const namedSpendSchema = spendSchema.extend({
+  actionType: actionTypeSchema.optional(),
+  afterAttackAction: z.boolean().optional(),
+  summary: textSchema.optional(),
+}).strict()
+
+const spendTriggerSchema = z.object({
+  on: z.enum(['attack_roll', 'hit']),
+  meleeOnly: z.boolean().optional(),
+  adds: z.object({ to: z.enum(['attack', 'damage']), amount: z.union([z.literal('die'), positiveIntSchema]) }).strict().optional(),
+  save: abilityEnum.optional(),
+  effect: textSchema.optional(),
+}).strict()
+
 export const featureMetaSchema = z.object({
   slotLevelFormula: formulaSchema.optional(),
   hideCounter: z.boolean().optional(),
@@ -244,13 +260,14 @@ export const featureMetaSchema = z.object({
   persistentFromClassLevel: classLevelSchema.optional(),
   blocksSpellcasting: z.boolean().optional(),
   saveDcAbility: z.union([abilityEnum, z.array(abilityEnum).min(1)]).optional(),
-  spends: z.array(spendSchema).optional(),
+  spends: z.array(namedSpendSchema).optional(),
   regains: z.array(spendSchema.extend({ whenEmpty: z.boolean().optional() }).strict()).optional(),
   cost: z.object({
     resource: resourceKeySchema,
     amount: z.union([positiveIntSchema, z.literal('spell_level')]),
     upgrades: z.array(spendSchema).min(1).optional(),
   }).strict().optional(),
+  trigger: spendTriggerSchema.optional(),
   freeCast: z.object({ spellLevel: z.number().int().min(1).max(9) }).strict().optional(),
   reducedCasting: z.object({
     reduction: formulaSchema, minCost: z.number().int().min(0), ignoresOneFromClassLevel: classLevelSchema.optional(),
@@ -338,7 +355,7 @@ const featureSchema = z.object({
   tag: featureTagEnum.nullable(),
   /** Group of a `class_option` or of an `origin_option`, as its choice names it. Its owner is what offers it. */
   optionKey: contentKeySchema.nullable(),
-  actionType: z.enum(['action', 'bonus_action', 'reaction', 'free']).nullable(),
+  actionType: actionTypeSchema.nullable(),
   maxUsesFormula: formulaSchema.nullable(),
   rechargeType: rechargeSchema.nullable(),
   meta: featureMetaSchema.nullable(),

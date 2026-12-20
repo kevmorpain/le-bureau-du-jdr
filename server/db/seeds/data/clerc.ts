@@ -267,7 +267,7 @@ export const clercSubclasses: SubclassDef[] = [
         actionType: null,
         rechargeType: null,
         maxUsesFormula: null,
-        meta: { cost: { resource: 'channel_divinity', amount: 1 } },
+        meta: { cost: { resource: 'channel_divinity', amount: 1 }, trigger: { on: 'attack_roll', adds: { to: 'attack', amount: 10 } } },
         effects: [],
       },
       {

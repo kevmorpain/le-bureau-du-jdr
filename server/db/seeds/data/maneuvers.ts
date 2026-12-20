@@ -1,3 +1,4 @@
+import type { SpendTrigger } from '~~/server/db/schema/features'
 import type { Formula } from '~~/shared/utils/formula'
 import type { FeatureDef } from '../lib/seedClass'
 
@@ -20,18 +21,23 @@ interface ManeuverDef {
   name: string
   description: string
   actionType: 'bonus_action' | 'reaction' | null
+  trigger?: SpendTrigger
 }
+
+const onHit = (trigger: Omit<SpendTrigger, 'on' | 'adds'> = {}): SpendTrigger => ({ on: 'hit', adds: { to: 'damage', amount: 'die' }, ...trigger })
 
 const MANEUVERS: ManeuverDef[] = [
   {
     name: 'Attaque menaçante',
     description: `Quand vous touchez une créature avec une attaque d'arme, vous pouvez dépenser un dé de supériorité et l'ajouter aux dégâts. La cible fait un jet de sauvegarde de Sagesse ; en cas d'échec, elle est effrayée jusqu'à la fin de votre prochain tour.`,
     actionType: null,
+    trigger: onHit({ save: 'wis', effect: 'elle est effrayée jusqu\'à la fin de ton prochain tour' }),
   },
   {
     name: 'Attaque précise',
     description: `Quand vous faites une attaque avec une arme, vous pouvez dépenser un dé de supériorité et l'ajouter au jet d'attaque, avant ou après le jet, mais avant que les effets de l'attaque ne s'appliquent.`,
     actionType: null,
+    trigger: { on: 'attack_roll', adds: { to: 'attack', amount: 'die' } },
   },
   {
     name: 'Balayage',
@@ -42,16 +48,19 @@ const MANEUVERS: ManeuverDef[] = [
     name: 'Croc-en-jambe',
     description: `Quand vous touchez une créature avec une attaque d'arme, vous pouvez dépenser un dé de supériorité et l'ajouter aux dégâts. Si la cible est de taille G ou inférieure, elle fait un jet de sauvegarde de Force ; en cas d'échec, vous la jetez à terre.`,
     actionType: null,
+    trigger: onHit({ save: 'str', effect: 'elle tombe à terre (taille G ou moins)' }),
   },
   {
     name: 'Désarmement',
     description: `Quand vous touchez une créature avec une attaque d'arme, vous pouvez dépenser un dé de supériorité et l'ajouter aux dégâts. La cible fait un jet de sauvegarde de Force ; en cas d'échec, elle lâche l'objet de votre choix, qui tombe à ses pieds.`,
     actionType: null,
+    trigger: onHit({ save: 'str', effect: 'elle lâche un objet de ton choix qu\'elle tient' }),
   },
   {
     name: 'Diversion',
     description: `Quand vous touchez une créature avec une attaque d'arme, vous pouvez dépenser un dé de supériorité et l'ajouter aux dégâts. Jusqu'au début de votre prochain tour, la prochaine attaque d'un allié contre cette cible a l'avantage.`,
     actionType: null,
+    trigger: onHit({ effect: 'la prochaine attaque d\'un allié contre elle a l\'avantage, jusqu\'au début de ton prochain tour' }),
   },
   {
     name: 'Feinte',
@@ -77,6 +86,7 @@ const MANEUVERS: ManeuverDef[] = [
     name: 'Manœuvre tactique',
     description: `Quand vous touchez une créature avec une attaque d'arme, vous pouvez dépenser un dé de supériorité et l'ajouter aux dégâts. Un allié qui peut vous voir ou vous entendre peut alors utiliser sa réaction pour se déplacer de la moitié de sa vitesse sans provoquer d'attaque d'opportunité de la part de la cible.`,
     actionType: null,
+    trigger: onHit({ effect: 'un allié peut, par sa réaction, se déplacer de la moitié de sa vitesse sans attaque d\'opportunité de la cible' }),
   },
   {
     name: 'Parade',
@@ -87,6 +97,7 @@ const MANEUVERS: ManeuverDef[] = [
     name: 'Provocation',
     description: `Quand vous touchez une créature avec une attaque d'arme, vous pouvez dépenser un dé de supériorité et l'ajouter aux dégâts. La cible fait un jet de sauvegarde de Sagesse ; en cas d'échec, elle a le désavantage à ses jets d'attaque contre toute cible autre que vous jusqu'à la fin de votre prochain tour.`,
     actionType: null,
+    trigger: onHit({ save: 'wis', effect: 'elle a le désavantage à ses attaques contre d\'autres que toi jusqu\'à la fin de ton prochain tour' }),
   },
   {
     name: 'Regain',
@@ -97,6 +108,7 @@ const MANEUVERS: ManeuverDef[] = [
     name: 'Repousser',
     description: `Quand vous touchez une créature avec une attaque d'arme, vous pouvez dépenser un dé de supériorité et l'ajouter aux dégâts. Si la cible est de taille G ou inférieure, elle fait un jet de sauvegarde de Force ; en cas d'échec, vous la repoussez jusqu'à 4,50 m de vous.`,
     actionType: null,
+    trigger: onHit({ save: 'str', effect: 'elle est repoussée jusqu\'à 4,50 m (taille G ou moins)' }),
   },
   {
     name: 'Riposte',
@@ -116,5 +128,5 @@ export const maneuverFeatures: FeatureDef[] = MANEUVERS.map(m => ({
   maxUsesFormula: null,
   tag: 'maneuver',
   effects: [],
-  meta: { cost: { resource: 'superiority_dice', amount: 1 } },
+  meta: { cost: { resource: 'superiority_dice', amount: 1 }, ...(m.trigger && { trigger: m.trigger }) },
 }))

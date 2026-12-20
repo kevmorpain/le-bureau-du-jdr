@@ -378,11 +378,11 @@ describe('armes', () => {
 })
 
 describe('réserves', () => {
-  it('le ki est dans la colonne, sans carte : ses cases et sa fenêtre dépensent la même réserve', async () => {
+  it('le ki est dans la colonne, sans carte à lui : ses cases et sa fenêtre dépensent la même réserve', async () => {
     const ki = featureRow(named(moineFeatures, 'Ki'), CLASS_ID)
     sheet = buildSheet('Moine', 5, { features: [ki] })
     const wrapper = await mountView()
-    expect(cardNames(wrapper)).toEqual([])
+    expect(cardNames(wrapper)).toEqual(['Défense patiente', 'Déluge de coups', 'Déplacement aérien'])
 
     const cells = () => rail(wrapper).querySelectorAll('.reserve .counter__cell[aria-pressed="true"]').length
     expect(cells()).toBe(5)
