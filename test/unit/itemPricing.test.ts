@@ -52,6 +52,8 @@ describe('poids et prix du catalogue', () => {
 })
 
 describe('migration 0155 ↔ seed', () => {
+  // Added after 0155, with its price, by its own migration (0200).
+  const priced = itemsData.filter(i => (i.weightG !== undefined || i.costCp !== undefined) && i.name !== 'Potion de guérison')
   const UPDATE = /^UPDATE items SET weight_g = (NULL|\d+), cost_cp = (NULL|\d+) WHERE id = (\d+);$/gm
   const rows = [...sql.matchAll(UPDATE)].map(m => ({
     id: Number(m[3]),

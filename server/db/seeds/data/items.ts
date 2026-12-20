@@ -580,8 +580,24 @@ const magicItems: ItemSeed[] = [
   },
 ]
 
+// Added to existing databases by migration 0200: change both together.
+const healingPotions: ItemSeed[] = ([
+  [201, 'Potion de guérison', 'common', '2d4 + 2'],
+  [202, 'Potion de guérison majeure', 'uncommon', '4d4 + 4'],
+  [203, 'Potion de guérison supérieure', 'rare', '8d4 + 8'],
+  [204, 'Potion de guérison suprême', 'very_rare', '10d4 + 20'],
+] as const).map(([id, name, rarity, healing]) => ({
+  id,
+  name,
+  itemType: 'equipment',
+  properties: { category: 'Potion' } satisfies EquipmentProperties,
+  rarity,
+  description: `Lorsque vous buvez cette potion, vous regagnez ${healing} points de vie. Quelle que soit sa puissance, le liquide rouge de la potion se met à luire lorsqu'il est agité. Boire ou administrer une potion prend une action.`,
+}))
+
 export const itemsData: ItemSeed[] = [
   ...magicItems,
+  ...healingPotions,
   ...simpleMeleeWeapons,
   ...simpleRangedWeapons,
   ...martialMeleeWeapons,
